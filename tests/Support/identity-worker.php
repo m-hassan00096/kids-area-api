@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Actions\ProvisionActivityCatalogueAction;
 use Modules\Identity\Actions\ProvisionCustomerCatalogueAction;
+use Modules\Identity\Actions\ProvisionFamilyCatalogueAction;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
@@ -56,7 +57,7 @@ try {
 
     $input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     $mode = $input['mode'];
-    if (in_array($mode, ['provision', 'provision-cache-probe', 'customer-provision'], true) && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1' || ! str_starts_with($server->principal, 'kids_area_ci@'))) {
+    if (in_array($mode, ['provision', 'provision-cache-probe', 'customer-provision', 'family-provision'], true) && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1' || (string) $connection->getConfig('port') !== '3306' || ! empty($connection->getConfig('unix_socket')) || ! str_starts_with($server->principal, 'kids_area_ci@'))) {
         throw new RuntimeException('Unsafe provisioning worker.');
     }
     $barrier = $input['barrier'];
@@ -99,7 +100,7 @@ try {
     };
 
     // Warm each independent process's package cache before the serialized write.
-    if (in_array($mode, ['seed', 'bootstrap', 'access', 'provision', 'customer-provision'], true)) {
+    if (in_array($mode, ['seed', 'bootstrap', 'access', 'provision', 'customer-provision', 'family-provision'], true)) {
         app(PermissionRegistrar::class)->getPermissions();
     }
 
@@ -110,7 +111,7 @@ try {
         $managerLock = str_contains($sql, 'from roles') && str_contains($sql, 'for update');
         $attempt = match ($mode) {
             'seed' => str_starts_with($sql, 'insert into roles'),
-            'bootstrap', 'access', 'provision', 'customer-provision' => $managerLock,
+            'bootstrap', 'access', 'provision', 'customer-provision', 'family-provision' => $managerLock,
             'unique' => str_starts_with($sql, 'insert into users'),
             'provision-cache-probe' => false,
         };
@@ -123,16 +124,16 @@ try {
         $holdPoint = match ($mode) {
             'seed' => str_starts_with($sql, 'insert into permissions'),
             'bootstrap' => str_starts_with($sql, 'insert into users'),
-            'provision', 'customer-provision' => str_starts_with($sql, 'insert into identity_feature_provisions'),
+            'provision', 'customer-provision', 'family-provision' => str_starts_with($sql, 'insert into identity_feature_provisions'),
             default => false,
         };
 
         if ($input['hold'] && $holdPoint && ! $held) {
             $held = true;
             $pause();
-            if ($mode === 'provision' && ($input['fault_marker'] ?? false)) {
+            if (in_array($mode, ['provision', 'family-provision'], true) && ($input['fault_marker'] ?? false)) {
                 $stmt = $connection->getPdo()->prepare('INSERT INTO identity_feature_provisions(feature_key, completed_at) VALUES (?, ?)');
-                $stmt->execute(['activities.catalogue.v1', '2026-11-26 00:00:00']);
+                $stmt->execute([$mode === 'family-provision' ? 'people.children_guardians.v1' : 'activities.catalogue.v1', '2026-11-26 00:00:00']);
             }
         }
     });
@@ -145,7 +146,7 @@ try {
             $cache = Cache::store('file');
             $key = config('permission.cache.key');
             $cachedBefore = $cache->has($key);
-            $permission = app(PermissionRegistrar::class)->getPermissions(['name' => 'activities.store', 'guard_name' => 'web'])->sole();
+            $permission = app(PermissionRegistrar::class)->getPermissions(['name' => $input['permission'] ?? 'activities.store', 'guard_name' => 'web'])->sole();
             identityWorkerEvent('result', [
                 'code' => 'ok', 'cachedBefore' => $cachedBefore, 'cachedAfter' => $cache->has($key),
                 'granted' => $permission->roles->contains(fn ($role) => (int) $role->id === $input['target']),
@@ -157,6 +158,10 @@ try {
             exit(0);
         case 'customer-provision':
             $applied = app(ProvisionCustomerCatalogueAction::class)->execute();
+            identityWorkerEvent('result', ['code' => 'ok', 'applied' => $applied]);
+            exit(0);
+        case 'family-provision':
+            $applied = app(ProvisionFamilyCatalogueAction::class)->execute();
             identityWorkerEvent('result', ['code' => 'ok', 'applied' => $applied]);
             exit(0);
         case 'bootstrap':
@@ -213,7 +218,7 @@ try {
     }
 
     identityWorkerEvent('result', ['code' => $index === null ? 'unexpected-query' : 'duplicate', 'index' => $index]
-        + (($mode ?? null) === 'provision' ? ['native_code' => (int) ($exception->errorInfo[1] ?? 0)] : []));
+        + (in_array($mode ?? null, ['provision', 'family-provision'], true) ? ['native_code' => (int) ($exception->errorInfo[1] ?? 0)] : []));
     exit(10);
 } catch (Throwable $exception) {
     identityWorkerEvent('result', ['code' => 'unexpected', 'class' => $exception::class]);

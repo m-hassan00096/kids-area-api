@@ -461,5 +461,15 @@ jobs:
           grep -q '^FAMILY_FORWARD_MIGRATION {' "$RUNNER_TEMP/family-forward.log"
       - name: Verify existing Customer and scope schema regression
         run: php artisan test --filter='CustomerSchema|IdentityScope'
+      - name: Verify focused Family provisioning and concurrency test discovery
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilyProvisioning|overlapping_family_provisions|family_shared_native_permission_cache' > "$RUNNER_TEMP/family-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\FamilyProvisioningTest::' "$RUNNER_TEMP/family-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_family_provisions_serialize_once' "$RUNNER_TEMP/family-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_family_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/family-provisioning-tests.txt"
+      - name: Run guarded Family provisioning and concurrency tests
+        run: php artisan test --filter='FamilyProvisioning|overlapping_family_provisions|family_shared_native_permission_cache'
+      - name: Run affected Identity and grant regression
+        run: php artisan test --filter='IdentityCatalogue|IdentityBootstrap|ActivityProvisioning|CustomerProvisioning|IdentityConcurrency'
       - name: Verify formatting before advancing schema checkpoint
         run: vendor/bin/pint --test -v
