@@ -1,6 +1,6 @@
 # People F02 — Children & Guardians Management: Implementation Tasks
 
-> Status: T01–T37 verified on guarded MySQL/native HTTP/filesystem and focused regression/Pint (37/41, 90.2%). T38 performance implementation pending actual results; T39–T41 remain open. AC08 Passed; final mapping of remaining ACs pending T39–T40. No merge or live operation.
+> Status: T01–T38 verified on guarded MySQL/native HTTP/filesystem and measured performance (38/41, 92.7%). Focused AC evidence reconciled: 26/28 Passed; AC19 complete empty-option assertion and AC28 exact-head full CI/final review pending. T39–T41 open. No merge or live operation.
 > Sources: [spec](spec.md), [technical plan](plan.md), [People reference](../../../docs/03-modules/people.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md), [handoff](../../../docs/00-overview/kids-area-conversation-handoff.md).
 > Verified baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged F01 PR #19; prior CI [46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) passed on identical reviewed F01 tree (293 tests / 23,124 assertions, Pint 257, 27 route entries). Current docs PR [#20](https://github.com/m-hassan00096/kids-area-api/pull/20), plan commit `699912ed3f0102df813a46a1e5128429ff63f758`. Prior results are F01/baseline evidence only, not F02.
 > Implementation branch: feature/people-children-guardians-management from verified merged documentation commit 4ab04873d2df08970e863b3b06cee132517646f2. User separately authorized implementation. Draft implementation PR opened after first commit.
@@ -92,45 +92,45 @@
 
 | Task | Dependency | Work and required evidence |
 |---|---|---|
-| [ ] T38 | T32,T33,T34,T35,T36,T37 | FamilyPerformanceTest guarded synthetic 200/500/2,000/10,000 children with varied active/inactive/unlinked Guardians, sibling distribution, names/optional data/photos; >=3 samples per relevant read/write, median/max, full option cardinality, query counts, returned/examined rows where measurable, EXPLAIN, bytes/memory, lock wait/transaction/commit/throughput and image CPU/elapsed/output. Verify 3/1/2/1 targets and one per data select, zero enum, no N+1. Report growth and justify any index change via review, no fabricated SLA/cache. |
+| [x] T38 | T32,T33,T34,T35,T36,T37 | FamilyPerformanceTest guarded synthetic 200/500/2,000/10,000 children with varied active/inactive/unlinked Guardians, sibling distribution, names/optional data/photos; >=3 samples per relevant read/write, median/max, full option cardinality, query counts, returned/examined rows where measurable, EXPLAIN, bytes/memory, lock wait/transaction/commit/throughput and image CPU/elapsed/output. Verify 3/1/2/1 targets and one per data select, zero enum, no N+1. Report growth and justify any index change via review, no fabricated SLA/cache. |
 | [ ] T39 | T07,T12,T37,T38 | Complete fourth family-preflight job in ci.yml, retain existing foundation/activity/customer jobs and earlier preflight/test coverage. Nonzero test discovery for required groups, real schema/forward, grants, native HTTP, photo/race/fault/privacy/performance. Composer locked validate/platform/audit, full PHPUnit, Pint, scope/module and route cache. Expected 13 migrations/37 route entries/27 definitions/11 providers verify actual counts. Inspect exact-head four job logs, actual results/ACs; repair scoped issues, rerun full checks. |
 | [ ] T40 | T39 | Finalize implementation PR summary and task/AC evidence with exact commit/tree/run/job IDs, actual migration/provision safety, measured plans, known risks and deferred owning-module obligations. Verify all applicable tests passed, exact diff and unchanged dependencies. If evidence-only commit changes head, require exact new green CI before readiness. No production operations. Ready for Review only with all required runtime evidence. |
 | [ ] T41 | T40 | Obtain explicit feature merge approval, recheck exact reviewed head/base and required CI, merge only feature PR to develop; verify merged commit/tree/HEAD. Update single handoff and task/AC checkpoint with actual evidence (avoid repeated status-only commits), next Employees Core review per approved delivery order. Production release/backup verification/migrations/grants remain separate protected approvals. |
 
 ## 3. Acceptance criteria traceability
 
-AC08 is Passed on actual guarded MySQL schema evidence. The remaining 27 criteria are Not Run for full feature acceptance; partial database evidence is not proof of HTTP/business behavior. The definitions remain authoritative in spec section 8. Evidence must be recorded against exact implementation SHA and real CI runs/jobs.
+The following functional criteria are reconciled against real focused CI evidence at `6afe88787f314f78b962aa06aa8e763e31d1d5a2`, CI 46266206717 Family job 141356627901, with earlier schema evidence for AC08 and full-regression baseline 46265331892. Passed means the applicable F02 scope has focused evidence, not production release readiness. AC19 awaits explicit empty options response verification; AC28 awaits the exact full Foundation regression and final review. Definitions remain authoritative in spec section 8.
 
 | Criterion | Related tasks | Result |
 |---|---|---|
-| AC01 | T20,T32 | Not Run |
-| AC02 | T16,T20,T32 | Not Run |
-| AC03 | T19,T20,T32,T36 | Not Run |
-| AC04 | T13,T14,T32,T34 | Not Run |
-| AC05 | T04,T06,T24,T32,T35 | Not Run |
-| AC06 | T04,T06,T20,T21,T32,T35 | Not Run |
-| AC07 | T06,T07,T32 | Not Run |
+| AC01 | T20,T32 | Passed — FamilyApiHttp, FamilyWriteHttp, FamilyActions, FamilyRaceHttp |
+| AC02 | T16,T20,T32 | Passed — FamilyApiHttp, FamilyActions, FamilyFaultHttp, FamilyRaceHttp |
+| AC03 | T19,T20,T32,T36 | Passed — FamilyFaultHttp, FamilyActions, FamilyMutationBoundary, ChildPhotoInfrastructure |
+| AC04 | T13,T14,T32,T34 | Passed — FamilyInput, FamilyTransportHttp, FamilyWriteHttp, ChildPhotoHttp |
+| AC05 | T04,T06,T24,T32,T35 | Passed — FamilySchema, FamilyConstraintErrors, FamilyMutationBoundary, FamilyActions, FamilyRaceHttp |
+| AC06 | T04,T06,T20,T21,T32,T35 | Passed — FamilySchema, FamilyConstraintErrors, FamilyWriteHttp, FamilyRaceHttp |
+| AC07 | T06,T07,T32 | Passed — FamilySchema, FamilyWriteHttp |
 | AC08 | T04–T07 | Passed — CI 46256801573, Family job 141327134218 |
-| AC09 | T21,T32,T34 | Not Run |
-| AC10 | T24,T26,T32 | Not Run |
-| AC11 | T23,T32,T35 | Not Run |
-| AC12 | T16,T23,T32,T35 | Not Run |
-| AC13 | T22,T24,T32 | Not Run |
-| AC14 | T16,T23,T24,T32,T35 | Not Run |
-| AC15 | T19,T22,T32,T34 | Not Run |
-| AC16 | T05,T22,T32,T36 (F02 actual scope only; downstream owner evidence deferred) | Not Run |
-| AC17 | T25,T26,T32,T35,T38 | Not Run |
-| AC18 | T26–T28,T32,T37 | Not Run |
-| AC19 | T29,T33,T38 | Not Run |
-| AC20 | T29,T33,T37 | Not Run |
-| AC21 | T08–T12,T14,T15,T33,T35 | Not Run |
-| AC22 | T14,T15,T31,T33,T35,T37 | Not Run |
-| AC23 | T13,T14,T17–T21,T28,T34 | Not Run |
-| AC24 | T27,T30,T34,T37 | Not Run |
-| AC25 | T35 | Not Run |
-| AC26 | T15,T36 | Not Run |
-| AC27 | T18,T19,T34–T36 | Not Run |
-| AC28 | T38–T40 | Not Run |
+| AC09 | T21,T32,T34 | Passed — FamilyActions, FamilyWriteHttp, ChildPhotoHttp, FamilyRaceHttp |
+| AC10 | T24,T26,T32 | Passed — FamilyActions, FamilyRaceHttp, FamilyReadHttp |
+| AC11 | T23,T32,T35 | Passed — FamilyActions, FamilyWriteHttp, FamilyRaceHttp |
+| AC12 | T16,T23,T32,T35 | Passed — FamilyActions, FamilyWriteHttp, FamilyRaceHttp, FamilyMutationBoundary |
+| AC13 | T22,T24,T32 | Passed — FamilyActions, FamilyApiHttp, FamilyRaceHttp, FamilyPerformance |
+| AC14 | T16,T23,T24,T32,T35 | Passed — FamilyActions, FamilyWriteHttp, FamilyRaceHttp; downstream eligibility documented only |
+| AC15 | T19,T22,T32,T34 | Passed — FamilyApiHttp, FamilyActions, ChildPhotoHttp, FamilyRaceHttp |
+| AC16 | T05,T22,T32,T36 (F02 actual scope only; downstream owner evidence deferred) | Passed — FamilySchema (real FK RESTRICT), FamilyActions, FamilyApiHttp, IdentityScope; F02 scope only; actual future owning-module guards deferred |
+| AC17 | T25,T26,T32,T35,T38 | Passed — FamilyReadHttp, FamilyRaceHttp, FamilyPerformance (3/1 reads across all scales) |
+| AC18 | T26–T28,T32,T37 | Passed — FamilyReadHttp, FamilyApiHttp, FamilyPrivacy, IdentityScope |
+| AC19 | T29,T33,T38 | Pending final empty-options assertion; full nonempty, exact labels, order, authorization and four-scale cardinality already Passed |
+| AC20 | T29,T33,T37 | Passed — FamilySelectHttp, SelectRegistryHttp and existing provider regression, exact registry and route scope |
+| AC21 | T08–T12,T14,T15,T33,T35 | Passed — FamilyProvisioning, grant regression, FamilyAuthorizationHttp, FamilyRaceHttp |
+| AC22 | T14,T15,T31,T33,T35,T37 | Passed — FamilyAuthorizationHttp, FamilyTransportHttp, FamilyMutationBoundary, FamilyRaceHttp |
+| AC23 | T13,T14,T17–T21,T28,T34 | Passed — FamilyActions, FamilyTransportHttp, ChildPhotoHttp, FamilyApiHttp, IdentityScope |
+| AC24 | T27,T30,T34,T37 | Passed — ChildPhotoHttp, ChildPhotoInfrastructure, FamilyPrivacy, FamilyAuthorizationHttp |
+| AC25 | T35 | Passed — FamilyRaceHttp (actual independent native clients and MySQL duplicate/authority races) |
+| AC26 | T15,T36 | Passed — FamilyFaultHttp, FamilyMutationBoundary, FamilyConstraintErrors (real 1205/1213 and actual commit acknowledgement) |
+| AC27 | T18,T19,T34–T36 | Passed — ChildPhotoInfrastructure, FamilyActions, ChildPhotoHttp, FamilyRaceHttp, FamilyFaultHttp |
+| AC28 | T38–T40 | Pending full exact-head CI/final review; T38 measured Passed |
 
 AC16: verify F02's actual FK design, unused Child delete and Guardian retention, and record downstream obligation; no claim of running non-existent subscription, attendance or financial dependency tests. Future eligibility/financial behavior in AC14/AC16 is not F02 runtime scope. AC28 requires actual measurement and all required checks, not a hard-coded latency SLA.
 
@@ -143,14 +143,14 @@ AC16: verify F02's actual FK design, unused Child delete and Guardian retention,
 | Documentation-only PR merge | Passed: PR #20 merged at 2026-11-29T11:12:35Z; develop 4ab04873d2df08970e863b3b06cee132517646f2; identical reviewed tree 42484adeb41c0ed862b551c48c8a012072cb2549 |
 | Implementation authorization and branch | Passed: user explicitly approved; branch created from exact verified develop |
 | F02 schema/collation and forward migration | Passed — actual MySQL8.0.46 FamilySchema 4/232, FamilyForwardMigration 1/98; 42 preflight checks, 14 collation pairs, 8 literal search cases |
-| Permission provisioning and regression | Not Run |
-| F02 HTTP / native multipart / private file | Not Run |
-| Concurrent and fault tests | Not Run |
-| Synthetic performance (200/500/2k/10k) | Not Run |
-| Full PHPUnit/Pint/Composer/scope/route cache | Not Run for F02 |
-| Exact implementation-head CI (four jobs expected) | Not Run |
-| ACs | 1/28 Passed (AC08); remaining 27 Not Run |
-| Tasks | 37/41 completed |
+| Permission provisioning and regression | Passed — Family 22/579, grant/provider regression 69/1663 |
+| F02 HTTP / native multipart / private file | Passed — boundary 61/395, Actions/photo 7/319, native integration 21/2563, Avatar 11/646 |
+| Concurrent and fault tests | Passed — native 1205/1213, commit/cleanup faults, real independent native races and authority changes |
+| Synthetic performance (200/500/2k/10k) | Passed — 5 tests/14558 assertions; all four size markers; detailed evidence below |
+| Full PHPUnit/Pint/Composer/scope/route cache | Previous exact T37 head all four green: 410/27842, Pint333, 37 routes; benchmark head Family Pint334/cache Passed, full Foundation pending |
+| Exact implementation-head CI (four jobs expected) | T37 CI 46265331892 all four Passed; T38 CI 46266206717 Family/Activity/Customer Passed, Foundation still running at evidence preparation; final new head recheck required |
+| ACs | 26/28 Passed on focused evidence; AC19/AC28 pending |
+| Tasks | 38/41 completed |
 | Feature merge | Pending separate explicit approval |
 | Production operations | Not authorized / not run |
 
@@ -213,3 +213,87 @@ User subsequently authorized T08–T12 continuation. T07 exact evidence-head c02
 ## 11. T25–T37 verification and T38 performance checkpoint
 - Exact tested head `7cd8c077bdeb43f175cd55b1b314cef221a664fe`, [CI 46265331892](https://github.com/m-hassan00096/kids-area-api/actions/runs/46265331892), Family job 141353919215 success: 21 native API/integration tests/2530 assertions, including all nine capabilities, actual 1205/1213, corrected authority race and privacy, reverse interleavings, concurrent photo reads/writes, exact projections/selects; schema 4/232, forward 1/98, Customer/scope 4/214, provisioning 22/579, grant/provider 69/1663, boundary 61/395, Actions/photo infrastructure 7/319, Avatar 11/653, cached route scope 1/72, 37 route entries, Pint 333 files. Activity and Customer jobs successful; Foundation full suite still running at observation. T25–T37 checked on focused evidence; final AC evidence mapping and full exact-head review remain T39–T40. No merge/live operation.
 - T38 benchmark authored against real native HTTP and guarded MySQL using synthetic 200/500/2,000/10,000 child fixtures, bounded image normalization and actual lock/commit timings. Handler-read deltas are whole-request physical handler operations, not exact rows examined per query; EXPLAIN rows are optimizer estimates. No absolute latency threshold, production load claim or automatic index change. Pending exact-head results.
+
+
+## 12. T38 measured results and final evidence review
+
+- Exact benchmark source `6afe88787f314f78b962aa06aa8e763e31d1d5a2`, tree `4cb1114223d2a9796a6243d2400d62889fa821ce`, [CI 46266206717](https://github.com/m-hassan00096/kids-area-api/actions/runs/46266206717), Family job 141356627901 all steps Passed. Actual PHP 8.2.36, MySQL 8.0.46, isolated guarded CI. Performance 5/14558; native integration 21/2563, schema 4/232, forward 1/98, Customer/scope 4/214, provisioning 22/579, grant/provider 69/1663, boundary 61/395, Actions/photo 7/319, Avatar 11/646, cached scope 1/72; Pint334, 37 route entries. Activity job 141356627784 and Customer job 141356627816 successful. Foundation job 141356627568 running at observation; no all-four claim yet. Prior T37 exact head `7cd8c077bdeb43f175cd55b1b314cef221a664fe` [CI 46265331892](https://github.com/m-hassan00096/kids-area-api/actions/runs/46265331892) all four jobs success, full PHPUnit 410/27842, Pint333, route inventory 37 before/after cache. Benchmark changes since T37 are test/CI/docs only. Actual tested counts: 13 migrations, 27 catalogue definitions, 11 registered providers, 37 route entries. No dependency changes from base `4ab04873d2df08970e863b3b06cee132517646f2`; exactly two reviewed new migrations. PR #21 Draft, no live operations.
+
+### Synthetic distribution
+
+| Children | Guardians | Active guardians | Linked guardians | Unlinked guardians | Inactive children | Photos |
+|---:|---:|---:|---:|---:|---:|---:|
+| 200 | 80 | 64 | 67 | 13 | 50 | 3 |
+| 500 | 200 | 160 | 167 | 33 | 125 | 6 |
+| 2000 | 800 | 640 | 667 | 133 | 500 | 21 |
+| 10000 | 4000 | 3200 | 3334 | 666 | 2500 | 101 |
+
+### Read measurements
+
+Each wall time cell is median / maximum milliseconds from three native HTTP samples. Last four columns are for 10k scale (domain SELECTs, max total HTTP SQL, max raw response bytes, median whole-request handler operations). Handler operations include authorization/session overhead and are not exact statement-level examined rows. EXPLAIN uses fixed reconstructed query shapes, optimizer estimates, not measured EXPLAIN ANALYZE. Full safe plans and all samples are in the Family job logs.
+
+| Case | 200 | 500 | 2000 | 10000 | Domain reads | HTTP SQL | Bytes | Handler reads |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| default | 34.610 / 52.424 | 34.210 / 55.886 | 34.244 / 53.200 | 35.875 / 59.170 | 3 | 11 | 2815 | 10093 |
+| large_page | 34.053 / 42.660 | 34.499 / 42.492 | 35.461 / 41.669 | 36.703 / 47.314 | 3 | 11 | 18594 | 10306 |
+| sort_name | 31.912 / 32.603 | 31.788 / 32.148 | 33.715 / 37.013 | 42.091 / 44.596 | 3 | 11 | 17230 | 20174 |
+| sort_name_desc | 26.012 / 26.308 | 26.514 / 27.580 | 28.556 / 28.973 | 37.973 / 38.537 | 3 | 11 | 3178 | 20086 |
+| child_literal | 26.522 / 28.104 | 27.268 / 28.250 | 28.746 / 29.459 | 46.229 / 47.271 | 3 | 11 | 2700 | 19354 |
+| guardian_name | 25.773 / 26.252 | 26.066 / 26.651 | 26.780 / 26.838 | 45.064 / 45.205 | 3 | 11 | 2733 | 20259 |
+| guardian_phone | 26.171 / 27.052 | 26.193 / 26.744 | 29.894 / 30.342 | 65.488 / 66.017 | 3 | 11 | 590 | 40074 |
+| arabic_search | 26.109 / 26.147 | 26.913 / 28.431 | 25.247 / 26.419 | 37.890 / 40.714 | 3 | 11 | 3103 | 16120 |
+| combined | 24.885 / 26.602 | 25.477 / 27.032 | 24.106 / 24.637 | 28.545 / 30.240 | 3 | 11 | 412 | 10080 |
+| no_match | 22.749 / 22.851 | 23.854 / 24.252 | 25.720 / 26.363 | 44.534 / 44.937 | 1 | 9 | 116 | 20071 |
+| past_page | 21.299 / 25.401 | 21.826 / 23.051 | 21.584 / 22.470 | 23.147 / 23.647 | 1 | 9 | 141 | 10071 |
+| detail | 22.826 / 23.400 | 23.144 / 23.771 | 23.207 / 23.232 | 24.079 / 24.818 | 2 | 10 | 269 | 71 |
+| photo | 20.729 / 23.440 | 20.506 / 23.792 | 20.183 / 22.742 | 21.660 / 24.008 | 1 | 8 | 100 | 70 |
+| guardians | 20.458 / 21.241 | 21.721 / 22.311 | 22.130 / 22.504 | 30.449 / 32.835 | 1 | 8 | 228712 | 4072 |
+| linked_guardians | 20.343 / 20.414 | 20.919 / 20.969 | 23.840 / 25.982 | 35.490 / 38.588 | 1 | 8 | 237921 | 13405 |
+| enum_selects | 20.361 / 20.522 | 20.393 / 20.434 | 20.281 / 22.792 | 20.172 / 20.395 | 0 | 7 | 899 | 69 |
+| batch_selects | 22.265 / 22.402 | 23.262 / 24.469 | 25.909 / 26.062 | 44.828 / 45.533 | 2 | 9 | 467456 | 17408 |
+
+### Write measurements
+
+Wall times median / max ms from three samples per case/scale; additional timing columns at 10k. Create samples increase rows and delete removes temporary rows; measured samples record actual rows before each write. Photo normalization occurs outside the mutation transaction. Lock span/commit and transaction samples for all scales in job logs.
+
+| Case | 200 | 500 | 2000 | 10000 | Max lock wait ms | Transaction median/max ms | Commit median/max ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| create_existing | 36.616 / 48.577 | 30.788 / 44.209 | 31.272 / 42.928 | 32.576 / 45.002 | 0.221 | 9.049 / 16.174 | 0.965 / 1.017 |
+| create_new_guardian | 33.618 / 34.126 | 30.736 / 31.791 | 32.374 / 33.006 | 31.036 / 34.434 | 0.222 | 8.654 / 9.556 | 0.838 / 0.869 |
+| update | 31.345 / 33.067 | 31.518 / 32.082 | 31.062 / 33.164 | 31.370 / 33.020 | 0.245 | 8.391 / 8.445 | 0.874 / 0.927 |
+| reassign | 34.146 / 36.231 | 33.982 / 34.894 | 33.499 / 33.526 | 35.543 / 35.915 | 0.220 | 11.455 / 11.507 | 0.871 / 0.878 |
+| guardian_update | 31.937 / 32.467 | 31.941 / 33.157 | 32.017 / 32.750 | 31.092 / 34.021 | 0.206 | 8.415 / 8.454 | 0.795 / 0.906 |
+| status | 31.198 / 35.597 | 31.021 / 32.442 | 30.684 / 32.396 | 30.473 / 30.826 | 0.200 | 8.160 / 8.274 | 0.818 / 0.929 |
+| photo_replace | 66.736 / 68.904 | 67.113 / 74.420 | 64.596 / 71.368 | 64.300 / 70.187 | 0.260 | 8.774 / 8.898 | 0.878 / 1.125 |
+| delete | 29.293 / 30.166 | 30.619 / 32.208 | 29.667 / 30.181 | 29.305 / 31.500 | 0.222 | 7.975 / 8.428 | 0.762 / 0.833 |
+
+### Two-client contention and bounded image processing
+
+| Children | Pair wall median/max ms | Median operations/s | Max second-client lock wait ms |
+|---:|---:|---:|---:|
+| 200 | 144.141 / 163.737 | 13.875 | 25.185 |
+| 500 | 163.713 / 164.629 | 12.216 | 23.606 |
+| 2000 | 163.758 / 164.035 | 12.213 | 23.446 |
+| 10000 | 163.784 / 164.183 | 12.211 | 25.426 |
+
+Three deliberately held pairs per scale; harness barriers and polling are included. Not organic traffic throughput, capacity estimate or production SLA.
+
+| Image format | Input bytes | Normalized bytes | Normalize median/max ms |
+|---|---:|---:|---:|
+| png | 21254 | 2225 | 113.769 / 113.998 |
+| jpg | 66226 | 4786 | 59.199 / 59.269 |
+| webp | 7760 | 602 | 94.898 / 95.460 |
+
+Synthetic flat-color 2048x2048 inputs normalized to 512x512. Not a representative distribution of all image entropy/CPU/RSS or real network traffic.
+
+### Actual EXPLAIN findings and V1 decision
+
+- Default page uses PRIMARY backward scan (15 estimated rows); eager guardian read uses PRIMARY. Exact count scans the nullable photo key index (10000 estimated rows), so fixed query count is not constant DB work. Detail/normal photo are PRIMARY const (1 estimated row). Bounded list page max 100; all nonempty lists use 3 domain SELECTs, empty/past page 1, detail 2, normal photo 1, one per data select and zero for enums. No measured N+1.
+- Name sort uses table scan + filesort (10000 estimated rows). Grouped literal `%term%` search uses child index scan and dependent Guardian PRIMARY lookup; phone substring at 10k median 65.488ms/max66.017ms with 40074 median handler operations vs 874 at 200. No-match count 44.534ms median. Existing unique phone index is for integrity, not a cure for leading wildcard and OR search. Combined filter count uses uq_children_guardian_name (3 estimated rows); page optimizer selected backwards PRIMARY with 10000 estimated rows; monitor selective filters with larger distributions.
+- Active Guardian select scans 4000 estimated rows and filesorts. Linked options use uq_children_guardian_name LooseScan/temporary/filesort + Guardian PRIMARY eq_ref. At 10k children 3200 active options +3334 linked +15 static enum options; exact full batch 6549 options, 467456 raw JSON bytes, max PHP peak 8388608 bytes, median44.828ms. Full options intentionally not paginated/capped/cached; payload and memory grow with guardians and are V1 watchpoints, including frontend/network overhead not tested.
+- Retain approved schema and query semantics for V1, based on current measured scale and absence of a pre-agreed absolute latency limit. No speculative index/cache change. If actual workload shows growth, benchmark (guardian_id,id) for selective page, (name,id) for name sorting and active/name/id for select ordering on representative data; verify read/write trade-offs, exact collation and ordering. Search prefix/exact or alternate search index changes require separate product/architecture review because substring/grouped behavior must remain intact. Manager mutex intentionally serializes mutations and remains a contention watchpoint; no extrapolation to concurrent production users.
+- Hosting daily protected coherent DB+private-file backup and real restore verification, quiesced reviewed upgrade, real capacity/network, downstream subscription/attendance/financial owner FKs/guards and eligibility remain separate release gates. No live DB, provision, deployment, merge or production SLA verified.
+
+### Final acceptance review follow-up
+
+Reconciled AC01–18 and AC20–27 (26/28 total including AC08) against actual focused test logs and test source. AC19's nonempty exact values/order/authorization and full-scale cardinality passed, but explicit empty data-backed provider response was not asserted by the current focused suite (the capability matrix asserts only status/read counts on empty fixtures). Add a narrow real HTTP empty-response assertion before inserting fixtures, plus mixed existing/Family provider no-partial-read assertion; no runtime changes. Keep AC19 pending until new test passes. AC28 and T39/T40 remain pending exact head complete CI and review. T41 requires explicit merge approval. No readiness claim before final all-four green.

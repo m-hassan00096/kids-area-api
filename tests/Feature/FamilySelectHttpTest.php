@@ -25,6 +25,13 @@ class FamilySelectHttpTest extends AuthenticationHttpTestCase
         $manager = $this->user('Family.Select.Manager');
         $browser = $this->browser($server);
         $this->assertSame(200, $browser->login($manager->username)->status);
+        $empty = $browser->request('GET', '/api/v1/selects?selects=guardians,childFilterGuardians');
+        $this->assertSame(200, $empty->status);
+        $this->assertSame([
+            ['label' => 'guardians', 'options' => []],
+            ['label' => 'childFilterGuardians', 'options' => []],
+        ], $empty->json()['data']);
+        $this->assertSame('2', $empty->header('X-Test-Select-Reads'));
         $first = DB::table('guardians')->insertGetId(['name' => 'Alpha', 'phone' => '01000000001', 'address' => 'Private address']);
         $second = DB::table('guardians')->insertGetId(['name' => 'Beta', 'phone' => '01000000002', 'is_active' => 0]);
         $third = DB::table('guardians')->insertGetId(['name' => 'Alpha', 'phone' => '01000000003']);
@@ -76,10 +83,11 @@ class FamilySelectHttpTest extends AuthenticationHttpTestCase
         $enums = $viewer->request('GET', '/api/v1/selects?selects=genders,guardianRelationships,peopleStatuses');
         $this->assertSame(200, $enums->status);
         $this->assertSame('0', $enums->header('X-Test-Family-Reads'));
-        foreach (['guardians', 'childFilterGuardians', 'genders,guardians', 'guardians,genders'] as $denied) {
+        foreach (['guardians', 'childFilterGuardians', 'genders,guardians', 'guardians,genders', 'genders,customers', 'customers,genders'] as $denied) {
             $response = $viewer->request('GET', '/api/v1/selects?selects='.$denied);
             $this->assertSame(403, $response->status);
             $this->assertSame('0', $response->header('X-Test-Family-Reads'));
+            $this->assertSame('0', $response->header('X-Test-Select-Reads'));
             $this->assertArrayNotHasKey('data', $response->json());
         }
     }

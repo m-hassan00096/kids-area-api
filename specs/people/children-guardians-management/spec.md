@@ -1,6 +1,6 @@
 # People Feature 02 — Children & Guardians Management
 
-> Status: Approved documentation merged in PR #20; implementation active on PR #21. T01–T37 verified on focused guarded MySQL/native HTTP/filesystem/regression/Pint (37/41). T38 performance authored pending results; T39–T41 open. AC08 Passed; final remaining AC mapping pending exact evidence review. No merge or live operation.
+> Status: Approved documentation merged in PR #20; implementation active on PR #21. T01–T38 verified on guarded MySQL/native HTTP/filesystem and measured performance (38/41, 92.7%). Focused AC evidence reconciled: 26/28 Passed; AC19 complete empty-option assertion and AC28 exact-head full CI/final review pending. T39–T41 open. No merge or live operation.
 > Baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged [PR #19](https://github.com/m-hassan00096/kids-area-api/pull/19); [CI 46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) verified on its identical final feature tree. No other feature in scope.
 > Sources: [People reference](../../../docs/03-modules/people.md), [Overview](../../../docs/00-overview/project-overview.md), [Architecture](../../../docs/01-architecture/backend-architecture.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Localization](../../../docs/02-standards/localization-standards.md), [Code](../../../docs/02-standards/code-standards.md), [Errors](../../../docs/02-standards/error-handling-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md), [Core Select Registry](../../foundation/select-registry-simplification/spec.md), [merged Customers F01](../customers-management/spec.md).
 
@@ -191,38 +191,38 @@ All abbreviated capabilities in the table carry `people.` prefix. Registry shape
 
 ## 8. R07 — Acceptance criteria
 
-AC08 Passed on actual guarded MySQL; the other 27 criteria remain Not Run for full acceptance. These 28 criteria define functional and safety evidence; real native HTTP and real guarded MySQL 8 tests required where appropriate, not mocked-only integrity evidence. Future owning-module behavior is a stated integration obligation, not a currently implemented subscription/attendance/payment test.
+Focused evidence from CI 46266206717 Family job 141356627901 and earlier schema CI 46256801573 reconciles 26/28 criteria. AC19 and AC28 remain pending as documented in tasks.md; this is not production release readiness. These 28 criteria define functional and safety evidence; real native HTTP and real guarded MySQL 8 tests required where appropriate, not mocked-only integrity evidence. Future owning-module behavior is a stated integration obligation, not a currently implemented subscription/attendance/payment test.
 
 | ID | Criterion | Status |
 |---|---|---|
-| AC01 | Register Child with an existing active Guardian; required fields, defaults, 201 minimal response. | Not Run |
-| AC02 | Register new Guardian and Child atomically; both ACTIVE; correct relation. | Not Run |
-| AC03 | Invalid/duplicate/storage/domain failure leaves no new orphan Guardian or partial row. Existing Guardian preserved. | Not Run |
-| AC04 | Required/optional fields, normalization, lengths, 11 ASCII phone, integer enums, valid date, unknown/nested field and transport rejection. | Not Run |
-| AC05 | Guardian phone unique including inactive; same own phone accepted; known conflict 409. | Not Run |
-| AC06 | Child name unique per Guardian including inactive, create/rename conflicts 409. | Not Run |
-| AC07 | Same Child name different Guardian valid; same phone independently in Customers and Guardians valid. | Not Run |
+| AC01 | Register Child with an existing active Guardian; required fields, defaults, 201 minimal response. | Passed — focused CI 46266206717 (F02 scope) |
+| AC02 | Register new Guardian and Child atomically; both ACTIVE; correct relation. | Passed — focused CI 46266206717 (F02 scope) |
+| AC03 | Invalid/duplicate/storage/domain failure leaves no new orphan Guardian or partial row. Existing Guardian preserved. | Passed — focused CI 46266206717 (F02 scope) |
+| AC04 | Required/optional fields, normalization, lengths, 11 ASCII phone, integer enums, valid date, unknown/nested field and transport rejection. | Passed — focused CI 46266206717 (F02 scope) |
+| AC05 | Guardian phone unique including inactive; same own phone accepted; known conflict 409. | Passed — focused CI 46266206717 (F02 scope) |
+| AC06 | Child name unique per Guardian including inactive, create/rename conflicts 409. | Passed — focused CI 46266206717 (F02 scope) |
+| AC07 | Same Child name different Guardian valid; same phone independently in Customers and Guardians valid. | Passed — focused CI 46266206717 (F02 scope) |
 | AC08 | Actual MySQL FK RESTRICT/unique/CHECK, casts, default values and schema verification; exact collation behavior. | Passed — guarded CI 46256801573 |
-| AC09 | Child ordinary update changes only approved fields, preserves Guardian/status, optional full PUT null and explicit photo rules. | Not Run |
-| AC10 | Shared Guardian edit updates authorized projections for siblings, no duplicated contact data or status change. | Not Run |
-| AC11 | Change to existing active/new Guardian atomically, stable Child ID, relationship replaced, previous Guardian retained. | Not Run |
-| AC12 | Duplicate name under destination/inactive/missing destination rejected without partial writes. | Not Run |
-| AC13 | Independent status changes/reactivation and repeated same-state success, no cascade. | Not Run |
-| AC14 | Inactive Guardian blocks new association; document future subscription eligibility for either inactive flag without implementing downstream feature. | Not Run |
-| AC15 | Authorized unused Child hard delete, keep Guardian, safe image cleanup. | Not Run |
-| AC16 | Protected real references restrict delete when present; future owners add FK/guard/test when introduced, no fake business tables; Guardian never deleted by F02. | Not Run |
-| AC17 | Literal grouped search, exact filters, stable sorting, pagination default/clamp/rejections, bounded count and no N+1. | Not Run |
-| AC18 | Exact minimal list/detail/response fields, computed age/null, no unapproved route/operation. | Not Run |
-| AC19 | All five providers return complete eligible authorized options, correct order/value/labels/null/empty behavior and enum values. | Not Run |
-| AC20 | Shared Core max five distinct keys and all-or-nothing authorization; mixed denied provider no option reads; previous six unaffected. | Not Run |
-| AC21 | Independent nine permissions, exact additive 27 catalogue, default/custom role grants, fresh authority, safe one-time upgrade/rerun. | Not Run |
-| AC22 | Denied/expired/revoked/disabled access rejected before domain reads/writes; native CSRF/method admission. | Not Run |
-| AC23 | Optional photo create, ordinary update keep/replace/explicit remove; conflict invalid, no separate write endpoint. | Not Run |
-| AC24 | Private authorized photo GET, no path/notes/private data in list/select/errors/logs, no public exposure. | Not Run |
-| AC25 | Native concurrent create/rename/reassociate/phone duplicate, Guardian deactivation and live permission changes; safe final state. | Not Run |
-| AC26 | Known rollback, native timeout/deadlock, unknown commit/postcommit outcome, no blind retry or false success; actual DB effects. | Not Run |
-| AC27 | Storage/normalization/cleanup failure, race and uncertain outcome; no removal of referenced file; preserve recoverability. | Not Run |
-| AC28 | Four-scale performance, full existing regression/Pint/Composer/module/scope/route cache and exact-head CI; no production SLA. | Not Run |
+| AC09 | Child ordinary update changes only approved fields, preserves Guardian/status, optional full PUT null and explicit photo rules. | Passed — focused CI 46266206717 (F02 scope) |
+| AC10 | Shared Guardian edit updates authorized projections for siblings, no duplicated contact data or status change. | Passed — focused CI 46266206717 (F02 scope) |
+| AC11 | Change to existing active/new Guardian atomically, stable Child ID, relationship replaced, previous Guardian retained. | Passed — focused CI 46266206717 (F02 scope) |
+| AC12 | Duplicate name under destination/inactive/missing destination rejected without partial writes. | Passed — focused CI 46266206717 (F02 scope) |
+| AC13 | Independent status changes/reactivation and repeated same-state success, no cascade. | Passed — focused CI 46266206717 (F02 scope) |
+| AC14 | Inactive Guardian blocks new association; document future subscription eligibility for either inactive flag without implementing downstream feature. | Passed — focused CI 46266206717 (F02 scope) |
+| AC15 | Authorized unused Child hard delete, keep Guardian, safe image cleanup. | Passed — focused CI 46266206717 (F02 scope) |
+| AC16 | Protected real references restrict delete when present; future owners add FK/guard/test when introduced, no fake business tables; Guardian never deleted by F02. | Passed — focused CI 46266206717 (F02 scope) |
+| AC17 | Literal grouped search, exact filters, stable sorting, pagination default/clamp/rejections, bounded count and no N+1. | Passed — focused CI 46266206717 (F02 scope) |
+| AC18 | Exact minimal list/detail/response fields, computed age/null, no unapproved route/operation. | Passed — focused CI 46266206717 (F02 scope) |
+| AC19 | All five providers return complete eligible authorized options, correct order/value/labels/null/empty behavior and enum values. | Pending explicit empty-options assertion (other focused evidence Passed) |
+| AC20 | Shared Core max five distinct keys and all-or-nothing authorization; mixed denied provider no option reads; previous six unaffected. | Passed — focused CI 46266206717 (F02 scope) |
+| AC21 | Independent nine permissions, exact additive 27 catalogue, default/custom role grants, fresh authority, safe one-time upgrade/rerun. | Passed — focused CI 46266206717 (F02 scope) |
+| AC22 | Denied/expired/revoked/disabled access rejected before domain reads/writes; native CSRF/method admission. | Passed — focused CI 46266206717 (F02 scope) |
+| AC23 | Optional photo create, ordinary update keep/replace/explicit remove; conflict invalid, no separate write endpoint. | Passed — focused CI 46266206717 (F02 scope) |
+| AC24 | Private authorized photo GET, no path/notes/private data in list/select/errors/logs, no public exposure. | Passed — focused CI 46266206717 (F02 scope) |
+| AC25 | Native concurrent create/rename/reassociate/phone duplicate, Guardian deactivation and live permission changes; safe final state. | Passed — focused CI 46266206717 (F02 scope) |
+| AC26 | Known rollback, native timeout/deadlock, unknown commit/postcommit outcome, no blind retry or false success; actual DB effects. | Passed — focused CI 46266206717 (F02 scope) |
+| AC27 | Storage/normalization/cleanup failure, race and uncertain outcome; no removal of referenced file; preserve recoverability. | Passed — focused CI 46266206717 (F02 scope) |
+| AC28 | Four-scale performance, full existing regression/Pint/Composer/module/scope/route cache and exact-head CI; no production SLA. | Pending exact full CI/final review; T38 Passed |
 
 ## 9. Verification boundaries
 
@@ -237,4 +237,4 @@ TP01–TP10 conversation review completed. The [technical plan](plan.md) records
 - Blank trimmed search ignored; name sort stable id ASC tie-break; enum Selects also permitted for child.show-only roles (no Guardian data/extra write grants). Unique nullable photo reference, independent status enums, no added business tables.
 - Real MySQL name collation/DDL/date behavior, exact storage and native parsing, query budgets and performance, concurrency, rollback, CI and operational backup checks require actual evidence. Section 12 of plan records implementation details included in the written-plan review (date lower bound/optional blank tokens/leap-day handling, detail snapshot and safe cache headers, external stale-association rejection, implementation factoring). Actual verification remains pending; do not silently change these details if evidence conflicts.
 
-Current checkpoint: T37 verified (37/41 tasks); T38 performance evidence pending; T39–T40 full review, T41 explicit merge approval. See tasks.md for exact CI evidence. No deployment or merge.
+Current checkpoint: T38 verified (38/41 tasks); 26/28 focused ACs Passed, AC19/AC28 pending final verification. See tasks.md for measured performance and exact evidence; T39/T40 pending full CI, T41 explicit merge approval.
