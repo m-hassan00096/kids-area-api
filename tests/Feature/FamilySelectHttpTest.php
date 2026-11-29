@@ -35,9 +35,9 @@ class FamilySelectHttpTest extends AuthenticationHttpTestCase
                 ['value' => $first, 'label' => 'Alpha - 01000000001'],
                 ['value' => $second, 'label' => 'Beta - 01000000002'],
             ]],
-            ['label' => 'genders', 'options' => $this->options(ChildGender::cases())],
-            ['label' => 'guardianRelationships', 'options' => $this->options(GuardianRelationship::cases())],
-            ['label' => 'peopleStatuses', 'options' => $this->options([ChildStatus::ACTIVE, ChildStatus::INACTIVE])],
+            ['label' => 'genders', 'options' => $this->enumOptions(ChildGender::cases())],
+            ['label' => 'guardianRelationships', 'options' => $this->enumOptions(GuardianRelationship::cases())],
+            ['label' => 'peopleStatuses', 'options' => $this->enumOptions([ChildStatus::ACTIVE, ChildStatus::INACTIVE])],
         ], $response->json()['data']);
         $this->assertSame('2', $response->header('X-Test-Select-Reads'));
         $this->assertSame('2', $response->header('X-Test-Family-Reads'));
@@ -62,7 +62,7 @@ class FamilySelectHttpTest extends AuthenticationHttpTestCase
         }
     }
 
-    private function options(array $cases): array
+    private function enumOptions(array $cases): array
     {
         return array_map(static fn ($case): array => ['value' => $case->value, 'label' => $case->label()], $cases);
     }
