@@ -13,7 +13,7 @@ Employees owns job titles, employee records and employment contract history. Kee
 | F01 — Employees Core | Jobs, employee general information, optional login account creation/editing from the employee, status lifecycle and read/select contracts |
 | F02 — Employment Contracts | Effective-dated compensation terms and contract history, future feature review |
 
-F01 does not implement shifts, attendance, schedules, class delivery, leave, deductions, payroll calculation/payout, Finance posting, trainer assignment, frontend implementation, public file access, generic HR/audit infrastructure, queues, scheduler, Redis, or new dependencies. Workforce owns shifts/attendance and operational schedule changes. Activities owns group/class scheduling and trainer assignments; Payroll owns compensation calculations and approved snapshots; Finance owns actual payments.
+F01 does not implement shifts, attendance, schedules, class delivery, leave, deductions, payroll calculation/payout, Finance posting, trainer assignment, frontend implementation, public file access other than the explicitly approved Employee photo exception, generic HR/audit infrastructure, queues, scheduler, Redis, or new dependencies. Workforce owns shifts/attendance and operational schedule changes. Activities owns group/class scheduling and trainer assignments; Payroll owns compensation calculations and approved snapshots; Finance owns actual payments.
 
 ## 2. Jobs
 
@@ -33,7 +33,7 @@ Each employee has one required job and zero or one login account. Multiple emplo
 | name | name | Required nonblank UTF-8, max 255, trimmed; names may repeat |
 | phone | phone | Optional string, exactly 11 ASCII digits when supplied; unique including inactive; preserve leading zeros, no extra prefix rule |
 | address | address | Optional max 500 characters |
-| photo_path | photo | Optional private generated image reference, never expose storage key/path |
+| photo_path | photo | Optional generated employee-photo reference; expose only the approved public image URL, never a raw server filesystem path |
 | attendance_type | attendanceType | Required integer enum SHIFT=1, CLASS=2 |
 | notes | notes | Optional max 2000 characters |
 | is_active | isActive | Integer 0/1, default 1 |
@@ -81,7 +81,7 @@ List item shape:
 }
 ```
 
-Photo is string URL or null, not hasPhoto or a filesystem path. Detail includes ordinary fields plus authorized login account projection; no independent GET account. With identity.users.view, account is null if absent, or {userId, username, email, role: {id, name}, isActive} using existing Identity boolean account flag; preserve role anomaly/visibility protections. Without account view permission omit account rather than misrepresenting unauthorized data as absent (proposed exact Resource rule for spec). No account payload in list. Jobs list/detail exposes id/name/isActive; table lists paginate. Employee create should return minimal data {id: newId} (reviewed proposal, needed for opening independent account tab); other ordinary writes data: []. Exact required/nullable/omitted fields, phone normalization, multipart transport and errors in F01 spec.
+Photo is a direct public image URL string or null in both list and detail, not hasPhoto or a server filesystem path. The user explicitly approved this employee-photo-only exception to private-by-default storage. Detail includes ordinary fields plus authorized login account projection; no independent GET account. With identity.users.view, account is null if absent, or {userId, username, email, role: {id, name}, isActive} using existing Identity boolean account flag; preserve role anomaly/visibility protections. Without account view permission omit account rather than misrepresenting unauthorized data as absent (proposed exact Resource rule for spec). No account payload in list. Jobs list/detail exposes id/name/isActive; table lists paginate. Employee create should return minimal data {id: newId} (reviewed proposal, needed for opening independent account tab); other ordinary writes data: []. Exact required/nullable/omitted fields, phone normalization, multipart transport and errors in F01 spec.
 
 ## 7. Routes and capabilities
 
@@ -102,13 +102,15 @@ All routes /api/v1, stateful Sanctum, active staff/role/session and CSRF, existi
 | POST | /employees/{id}/account | identity.users.create; authorized employee context |
 | PUT | /employees/{id}/account | identity.users.update; authorized employee context |
 
-12 business route definitions; no /jobs/{id}/status, /employees/{id}/status, independent GET account or dedicated GET /employees/{id}/photo. Proposed account mutation target scope also requires employees.employees.show; confirm in spec (avoid bypass via guessed ID). No standalone account delete, arbitrary userId or independent photo write. Exact legacy Identity route change and image read mechanism below remain review gates; do not claim final total registered routes yet.
+12 business route definitions; no /jobs/{id}/status, /employees/{id}/status, independent GET account or dedicated GET /employees/{id}/photo. Proposed account mutation target scope also requires employees.employees.show; confirm in spec (avoid bypass via guessed ID). No standalone account delete, arbitrary userId or independent photo write. Exact legacy Identity route change remains a review gate; image delivery is approved as direct public URL only, with no dedicated read endpoint or photo query representation. Do not claim final total registered routes yet.
 
 ## 8. Images and privacy
 
-Employee owns optional photo, including when no account exists. Create/update upload uses multipart/form-data, one static JPG/JPEG/PNG/WebP <=2 MiB; reuse already implemented shared neutral normalization (bounded input <=2048 per axis/area, output <=512, re-encode/remove metadata, no upscale). Retain on omission, explicit replacement/removal through general edit. Private Filesystem, safe immutable keys and known-commit/rollback cleanup; unknown outcome must retain possibly referenced files. Same private-file backup and restore prerequisites as People. No public symlink, raw path or duplicated User photo.
+Employee owns optional photo, including when no account exists. Create/update upload uses multipart/form-data, one static JPG/JPEG/PNG/WebP <=2 MiB; reuse already implemented shared neutral normalization (bounded input <=2048 per axis/area, output <=512, re-encode/remove metadata, no upscale). Retain on omission, explicit replacement/removal through general edit. Safe immutable generated filenames, ownership references, and known-commit/rollback cleanup; unknown outcome must retain possibly referenced files. No duplicated User photo.
 
-**Review gate — delivery of image bytes:** User explicitly removed dedicated GET /employees/{id}/photo and requested photo string/null. Keep private storage, as already required by the shared API standard; a private path cannot be loaded directly by the browser. Do not silently introduce public storage or a new standalone photo route. Minimal candidate respecting both decisions: use existing GET /employees/{id} with explicit `?photo=1` representation, returning verified image bytes rather than JSON only in this mode; photo field points to that authorized URL. Define independent list-or-detail authorization for photo mode (never grant detail JSON to list-only actors), actual content type, private/no-store, nosniff, input validation and safe missing-file handling. This is a proposed delivery contract, not an approved route behavior or implemented feature. Alternative dedicated authorized read route would require user's explicit reversal of the earlier decision. Resolve before spec approval; no generic file service or anonymous signed/public link as a workaround.
+**Explicitly approved FS02 correction (2026-11-29):** Return a directly browser-loadable image URL string or null as `photo` in both Employee list and detail. Use publicly accessible employee-photo storage as the narrow feature-level exception permitted by API Standards §12.1. No dedicated API image GET, no `?photo=1`, no binary image/base64 in JSON, no separate upload endpoint, no generic media system. Anyone possessing the image URL can view it without authentication; user approved this consequence. Only employee profile photos are included in this exception. Other Identity, People (including child photos), contracts, payroll and sensitive attachments keep their existing private storage/access policies.
+
+Implementation plan must select a narrowly scoped public photo directory, opaque generated filenames (not employee names, phones or sequential IDs), no directory listing, non-executable static image content, bounded validation and canonical image re-encoding, and safe replacement/removal cleanup with cache limitations. Never expose raw server paths or unrelated private files through the public web root/symlink. Upload/replace/remove and Employee JSON remain permission-protected. Public URL possession is not an authorization boundary; replacement/deletion cannot recall copies already downloaded or cached. Include this public-photo directory with the daily DB/private-file backup and isolated restore verification. Exact hosting serving setup and fault/backup tests belong to the approved technical plan.
 
 ## 9. Select Registry
 
@@ -122,7 +124,7 @@ Already approved project rules: monthly fixed, per actually delivered class, or 
 
 All F01 criteria Not Run; exact traceable tests belong to feature spec/plan/tasks. Cover:
 - Unique job name, default active, rename/state full PUT, referenced job deactivation/delete conflicts including inactive employees.
-- General employee create/edit without account, nullable unique phone, job eligibility, photo input/replace/removal/private authorization, valid enum and exact output.
+- General employee create/edit without account, nullable unique phone, job eligibility, photo input/replace/removal, authenticated write permissions, direct public photo URL or null, no exposure of other private files, valid enum and exact output.
 - Optional account create/edit via employee, duplicate concurrent creation, atomic rollback/no orphan, name projection, no credential leak, protected founder and last viable administration, disabled employee cannot acquire active account.
 - Atomic employee and account deactivation with session revocation, reactivation independent, protected deletion, fresh effective authority under races.
 - List/detail/filter/pagination/Select contracts, no N+1, independent permissions and all-or-nothing lookups, safe Arabic errors and privacy. Native MySQL constraints/concurrency/fault tests, real HTTP session/CSRF, performance measurement, locked Composer/Pint/route cache and previous feature regression.
