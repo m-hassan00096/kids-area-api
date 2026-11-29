@@ -60,7 +60,7 @@ class CustomerSelectHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(200, $response->status);
         $this->assertSame($five, array_column($response->json()['data'], 'label'));
         $this->assertSame($expected, $response->json()['data'][0]['options']);
-        $this->assertCount(18, $response->json()['data'][2]['options']);
+        $this->assertCount(27, $response->json()['data'][2]['options']);
         $this->assertSame('5', $response->header('X-Test-Select-Reads'));
         $this->assertSame('1', $response->header('X-Test-Customer-Reads'));
         $this->assertSame('0', $response->header('X-Test-Select-Has-Limit'));

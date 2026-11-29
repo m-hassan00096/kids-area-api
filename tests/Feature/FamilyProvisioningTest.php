@@ -6,6 +6,7 @@ use App\Exceptions\BusinessException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Activities\Support\ActivityPermissions;
 use Modules\Identity\Actions\ProvisionFamilyCatalogueAction;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
@@ -265,6 +266,42 @@ class FamilyProvisioningTest extends IdentityDatabaseTestCase
         $this->assertSame(0, DB::transactionLevel());
         $this->assertNull($this->marker());
         $this->assertTrue(app(ProvisionFamilyCatalogueAction::class)->execute());
+    }
+
+    public function test_committed_grants_remain_committed_after_cache_invalidation_failure(): void
+    {
+        [$manager, $reception] = $this->legacyCatalogue();
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $registrar = app(PermissionRegistrar::class);
+        $oldManager = $this->keys($manager);
+        $oldReception = $this->keys($reception);
+        $armed = true;
+        Log::spy();
+        DB::connection()->beforeExecuting(function (string $query) use (&$armed): void {
+            if ($armed && DB::transactionLevel() === 0 && str_starts_with(strtolower($query), 'set session innodb_lock_wait_timeout = ')
+                && DB::table('identity_feature_provisions')->where('feature_key', FamilyCatalogueGrants::FEATURE_KEY)->exists()) {
+                $armed = false;
+                app()->forgetInstance(PermissionRegistrar::class);
+                app()->bind(PermissionRegistrar::class, static fn () => throw new RuntimeException('Synthetic postcommit cache failure.'));
+            }
+        });
+
+        try {
+            $this->assertTrue(app(ProvisionFamilyCatalogueAction::class)->execute());
+            $this->assertFalse($armed);
+            Log::shouldHaveReceived('warning')->with('Family provisioning cache invalidation failed.', ['exception_class' => RuntimeException::class])->once();
+        } finally {
+            app()->instance(PermissionRegistrar::class, $registrar);
+            $registrar->forgetCachedPermissions();
+        }
+
+        $this->assertEqualsCanonicalizing([...$oldManager, ...FamilyPermissions::keys()], $this->keys($manager));
+        $this->assertEqualsCanonicalizing([...$oldReception, ...FamilyPermissions::RECEPTION], $this->keys($reception));
+        $this->assertNotNull($this->marker());
+        $reception->fresh()->revokePermissionTo(Permission::findByName('people.children.update', 'web'));
+        $before = $this->snapshot();
+        $this->assertFalse(app(ProvisionFamilyCatalogueAction::class)->execute());
+        $this->assertSame($before, $this->snapshot());
     }
 
     private function rejectNextFamilyMarker(int $expectedGrants): void
