@@ -183,7 +183,7 @@ class FamilyRaceHttpTest extends AuthenticationHttpTestCase
         $path = '/api/v1/children/'.$target;
         foreach ([true, false] as $active) {
             [$first, $second] = $this->race(
-                $admin->prepare('PUT', $rolePath, ['name' => $role->name, 'isActive' => $active, 'permissions' => $active ? [] : ['people.children.update']], $this->familyMode('hold-role-write', 'first')),
+                $admin->prepare('PUT', $rolePath, ['name' => $active ? 'family-race-revoked' : 'family-race-disabled', 'isActive' => $active, 'permissions' => $active ? [] : ['people.children.update']], $this->familyMode('hold-role-write', 'first')),
                 $writer->prepare('PUT', $path, ['name' => 'Must not commit', 'gender' => 1], $this->familyMode('family-real-observe', 'second')),
                 'manager',
             );
@@ -195,6 +195,17 @@ class FamilyRaceHttpTest extends AuthenticationHttpTestCase
             $this->assertSame($before, $this->familySnapshot());
             if ($active) {
                 $this->assertSame(200, $admin->request('PUT', $rolePath, ['name' => $role->name, 'isActive' => true, 'permissions' => ['people.children.update']])->status);
+                [$first, $second] = $this->race(
+                    $writer->prepare('PUT', $path, ['name' => 'Authorized before revoke', 'gender' => 1], $this->familyMode('family-real-hold-update', 'first')),
+                    $admin->prepare('PUT', $rolePath, ['name' => 'family-race-revoked-after-write', 'isActive' => true, 'permissions' => []], $this->familyMode('family-real-normal', 'second')),
+                    'manager',
+                );
+                $this->familyCommitted($first);
+                $this->assertSame(200, $second->status);
+                $this->assertSame('Authorized before revoke', DB::table('children')->where('id', $target)->value('name'));
+                $this->assertSame(403, $writer->request('PUT', $path, ['name' => 'Denied after revoke', 'gender' => 1])->status);
+                $this->assertSame(200, $admin->request('PUT', $rolePath, ['name' => $role->name, 'isActive' => true, 'permissions' => ['people.children.update']])->status);
+                $before = $this->familySnapshot();
             }
         }
     }
