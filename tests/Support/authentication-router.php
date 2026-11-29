@@ -26,6 +26,7 @@ use Modules\People\Http\Middleware\RequireFamilyCapability;
 use Modules\People\Models\Customer;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\AuthenticationCommitFault;
+use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\RolesCacheBarrier;
 use Tests\Support\UsersBoundaryProbe;
@@ -144,7 +145,9 @@ if (is_string($mode) && str_starts_with($mode, 'family-')) {
         http_response_code(503);
         exit;
     }
-    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+    config()->set('filesystems.disks.people-child-photos.root', $barrierDir.DIRECTORY_SEPARATOR.'child-photos');
+    $familyProbe = str_starts_with($mode, 'family-action-') ? FamilyActionsProbe::class : FamilyBoundaryProbe::class;
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function () use ($familyProbe): void {
         foreach ([
             ['POST', 'children', 'store', 'people.children.store'],
             ['PUT', 'children/{child}', 'update', 'people.children.update'],
@@ -155,9 +158,9 @@ if (is_string($mode) && str_starts_with($mode, 'family-')) {
             ['GET', 'children', 'read', 'people.children.index'],
             ['GET', 'children/{child}', 'read', 'people.children.show'],
             ['GET', 'children/{child}/photo', 'read', 'people.children.show'],
-            ['DELETE', 'children/{child}', 'read', 'people.children.delete'],
+            ['DELETE', 'children/{child}', $familyProbe === FamilyActionsProbe::class ? 'destroy' : 'read', 'people.children.delete'],
         ] as [$method, $path, $action, $capability]) {
-            Route::match([$method], '/api/v1/'.$path, [FamilyBoundaryProbe::class, $action])
+            Route::match([$method], '/api/v1/'.$path, [$familyProbe, $action])
                 ->where(['child' => '[1-9][0-9]*', 'guardian' => '[1-9][0-9]*'])
                 ->middleware([RequireFamilyCapability::class.':'.$capability, NormalizeChildrenInput::class]);
         }

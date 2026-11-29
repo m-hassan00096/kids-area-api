@@ -41,6 +41,10 @@ abstract class AuthenticationHttpTestCase extends IdentityDatabaseTestCase
                 }
                 rmdir($avatars);
             }
+            $photos = $this->barrierDir.DIRECTORY_SEPARATOR.'child-photos';
+            if (is_dir($photos) && ! is_link($photos)) {
+                $this->assertTrue(File::deleteDirectory($photos));
+            }
             $permissionCache = $this->barrierDir.DIRECTORY_SEPARATOR.'permission-cache';
             if (is_dir($permissionCache) && ! is_link($permissionCache)) {
                 $this->assertTrue(File::deleteDirectory($permissionCache));

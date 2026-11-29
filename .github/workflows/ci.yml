@@ -479,5 +479,15 @@ jobs:
           done
       - name: Run guarded Family input transport and mutation boundary tests
         run: php artisan test --filter='FamilyInput|FamilyTransportHttp|FamilyMutationBoundary|FamilyConstraintErrors'
+      - name: Verify Child photo and seven Actions test discovery
+        run: |
+          vendor/bin/phpunit --list-tests --filter='ChildPhotoInfrastructure|FamilyActions' > "$RUNNER_TEMP/family-actions-tests.txt"
+          for test in ChildPhotoInfrastructureTest FamilyActionsTest; do
+            grep -Fq "Tests\\Feature\\$test::" "$RUNNER_TEMP/family-actions-tests.txt"
+          done
+      - name: Run guarded Child photo and real Family Actions tests
+        run: php artisan test --filter='ChildPhotoInfrastructure|FamilyActions'
+      - name: Verify existing Avatar compatibility after neutral image extraction
+        run: php artisan test --filter='AvatarInfrastructure|AvatarHttp|UsersAvatarFkRace'
       - name: Verify formatting before advancing schema checkpoint
         run: vendor/bin/pint --test -v

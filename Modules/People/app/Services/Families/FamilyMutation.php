@@ -28,7 +28,9 @@ final readonly class FamilyMutation
 
     public function execute(#[SensitiveParameter] Request $request, string $permission, Closure $mutation): mixed
     {
+        $this->assertAdmitted($request, $permission);
         $this->mutex->ensureOuterTransactionAvailable();
+        $request->attributes->set('family_outcome', 'rolled_back');
         if (! in_array($permission, [
             'people.children.store', 'people.children.update', 'people.children.delete',
             'people.children.change_status', 'people.children.change_guardian',
@@ -109,6 +111,15 @@ final readonly class FamilyMutation
         }
 
         return $result;
+    }
+
+    // Photo Actions invoke this before any decoding or filesystem staging.
+    // The original actor/session is then checked again inside execute().
+    public function assertAdmitted(#[SensitiveParameter] Request $request, string $permission): void
+    {
+        $context = $request->attributes->get('staff_context');
+        abort_unless($request === request() && is_object($request->attributes->get('staff_binding'))
+            && is_array($context) && in_array($permission, $context['permissions'] ?? [], true), 403);
     }
 
     private function connectionFailure(#[SensitiveParameter] Throwable $failure): bool
