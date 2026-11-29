@@ -471,5 +471,13 @@ jobs:
         run: php artisan test --filter='FamilyProvisioning|overlapping_family_provisions|family_shared_native_permission_cache'
       - name: Run affected Identity and grant regression
         run: php artisan test --filter='IdentityCatalogue|IdentityBootstrap|ActivityProvisioning|CustomerProvisioning|IdentityConcurrency'
+      - name: Verify Family input transport and mutation boundary discovery
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilyInput|FamilyTransportHttp|FamilyMutationBoundary|FamilyConstraintErrors' > "$RUNNER_TEMP/family-boundary-tests.txt"
+          for test in FamilyInputTest FamilyTransportHttpTest FamilyMutationBoundaryTest FamilyConstraintErrorsTest; do
+            grep -Fq "Tests\\Feature\\$test::" "$RUNNER_TEMP/family-boundary-tests.txt"
+          done
+      - name: Run guarded Family input transport and mutation boundary tests
+        run: php artisan test --filter='FamilyInput|FamilyTransportHttp|FamilyMutationBoundary|FamilyConstraintErrors'
       - name: Verify formatting before advancing schema checkpoint
         run: vendor/bin/pint --test -v

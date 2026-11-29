@@ -21,9 +21,12 @@ use Modules\Identity\Http\Middleware\RequireStatefulBrowser;
 use Modules\Identity\Services\Avatar\AvatarStorage;
 use Modules\Identity\Services\Avatar\NormalizedAvatar;
 use Modules\Identity\Services\LoginThrottle;
+use Modules\People\Http\Middleware\NormalizeChildrenInput;
+use Modules\People\Http\Middleware\RequireFamilyCapability;
 use Modules\People\Models\Customer;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\AuthenticationCommitFault;
+use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\RolesCacheBarrier;
 use Tests\Support\UsersBoundaryProbe;
 use Tests\Support\UsersMeasuredCommit;
@@ -129,6 +132,34 @@ if ($mode === 'users-action-cleanup') {
         public function delete(string $key): void
         {
             throw new RuntimeException('Synthetic avatar cleanup failure: '.$key);
+        }
+    });
+}
+
+// The Family transport and coordinator are exercised without registering any
+// production domain routes before the Actions/API tasks.
+if (is_string($mode) && str_starts_with($mode, 'family-')) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['POST', 'children', 'store', 'people.children.store'],
+            ['PUT', 'children/{child}', 'update', 'people.children.update'],
+            ['PUT', 'children/{child}/status', 'status', 'people.children.change_status'],
+            ['PUT', 'children/{child}/guardian', 'guardian', 'people.children.change_guardian'],
+            ['PUT', 'guardians/{guardian}', 'updateGuardian', 'people.guardians.update'],
+            ['PUT', 'guardians/{guardian}/status', 'guardianStatus', 'people.guardians.change_status'],
+            ['GET', 'children', 'read', 'people.children.index'],
+            ['GET', 'children/{child}', 'read', 'people.children.show'],
+            ['GET', 'children/{child}/photo', 'read', 'people.children.show'],
+            ['DELETE', 'children/{child}', 'read', 'people.children.delete'],
+        ] as [$method, $path, $action, $capability]) {
+            Route::match([$method], '/api/v1/'.$path, [FamilyBoundaryProbe::class, $action])
+                ->where(['child' => '[1-9][0-9]*', 'guardian' => '[1-9][0-9]*'])
+                ->middleware([RequireFamilyCapability::class.':'.$capability, NormalizeChildrenInput::class]);
         }
     });
 }
@@ -730,6 +761,15 @@ $response->headers->set('X-Test-Select-Reads', (string) $selectReads);
 $response->headers->set('X-Test-Select-Has-Limit', $selectHasLimit ? '1' : '0');
 $response->headers->set('X-Test-Customer-Reads', (string) $customerReads);
 $response->headers->set('X-Test-Customer-Writes', (string) $customerWrites);
+$familyOutcome = $request->attributes->get('family_outcome');
+if (is_string($familyOutcome)) {
+    $response->headers->set('X-Test-Family-Outcome', $familyOutcome);
+}
+foreach (['calls', 'wait', 'commits'] as $metric) {
+    if ($request->attributes->has('_test_family_'.$metric)) {
+        $response->headers->set('X-Test-Family-'.ucfirst($metric), (string) $request->attributes->get('_test_family_'.$metric));
+    }
+}
 $customerOutcome = $request->attributes->get('customers_outcome');
 if (is_string($customerOutcome)) {
     $response->headers->set('X-Test-Customer-Outcome', $customerOutcome);
