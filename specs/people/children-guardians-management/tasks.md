@@ -1,6 +1,6 @@
 # People F02 — Children & Guardians Management: Implementation Tasks
 
-> Status: T01–T38 verified on guarded MySQL/native HTTP/filesystem and measured performance (38/41, 92.7%). Focused AC evidence reconciled: 26/28 Passed; AC19 complete empty-option assertion and AC28 exact-head full CI/final review pending. T39–T41 open. No merge or live operation.
+> Status: F02 Children & Guardians Management merged and verified in [PR #21](https://github.com/m-hassan00096/kids-area-api/pull/21) at develop `a355c8dc1ca2ec82b3deb6a3d5d74abd0751ffc2` on 2026-11-29T18:04:50Z. Exact reviewed head `4b023a10be469d0b56a47bea3be8b58e43afe59d`, identical reviewed/merged tree `59c5c6d56ec4c77d237cb2fb3edd7714cdf57b8b`, [CI 46267040288](https://github.com/m-hassan00096/kids-area-api/actions/runs/46267040288) all four jobs successful (Foundation 141359211774, Family 141359212070, Customer 141359211965, Activity 141359212117); 415 PHPUnit tests / 42,588 assertions, Pint 334 files, 37 routes before/after route cache. 41/41 tasks and 28/28 applicable backend ACs Passed. Exact merge parents old develop `4ab04873d2df08970e863b3b06cee132517646f2` and tested feature head; explicit user approval recorded in PR. No separate post-merge test run asserted, no production operation. This is factual closure from the verified PR, recorded in the next documentation-only review.
 > Sources: [spec](spec.md), [technical plan](plan.md), [People reference](../../../docs/03-modules/people.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md), [handoff](../../../docs/00-overview/kids-area-conversation-handoff.md).
 > Verified baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged F01 PR #19; prior CI [46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) passed on identical reviewed F01 tree (293 tests / 23,124 assertions, Pint 257, 27 route entries). Current docs PR [#20](https://github.com/m-hassan00096/kids-area-api/pull/20), plan commit `699912ed3f0102df813a46a1e5128429ff63f758`. Prior results are F01/baseline evidence only, not F02.
 > Implementation branch: feature/people-children-guardians-management from verified merged documentation commit 4ab04873d2df08970e863b3b06cee132517646f2. User separately authorized implementation. Draft implementation PR opened after first commit.
@@ -93,9 +93,9 @@
 | Task | Dependency | Work and required evidence |
 |---|---|---|
 | [x] T38 | T32,T33,T34,T35,T36,T37 | FamilyPerformanceTest guarded synthetic 200/500/2,000/10,000 children with varied active/inactive/unlinked Guardians, sibling distribution, names/optional data/photos; >=3 samples per relevant read/write, median/max, full option cardinality, query counts, returned/examined rows where measurable, EXPLAIN, bytes/memory, lock wait/transaction/commit/throughput and image CPU/elapsed/output. Verify 3/1/2/1 targets and one per data select, zero enum, no N+1. Report growth and justify any index change via review, no fabricated SLA/cache. |
-| [ ] T39 | T07,T12,T37,T38 | Complete fourth family-preflight job in ci.yml, retain existing foundation/activity/customer jobs and earlier preflight/test coverage. Nonzero test discovery for required groups, real schema/forward, grants, native HTTP, photo/race/fault/privacy/performance. Composer locked validate/platform/audit, full PHPUnit, Pint, scope/module and route cache. Expected 13 migrations/37 route entries/27 definitions/11 providers verify actual counts. Inspect exact-head four job logs, actual results/ACs; repair scoped issues, rerun full checks. |
-| [ ] T40 | T39 | Finalize implementation PR summary and task/AC evidence with exact commit/tree/run/job IDs, actual migration/provision safety, measured plans, known risks and deferred owning-module obligations. Verify all applicable tests passed, exact diff and unchanged dependencies. If evidence-only commit changes head, require exact new green CI before readiness. No production operations. Ready for Review only with all required runtime evidence. |
-| [ ] T41 | T40 | Obtain explicit feature merge approval, recheck exact reviewed head/base and required CI, merge only feature PR to develop; verify merged commit/tree/HEAD. Update single handoff and task/AC checkpoint with actual evidence (avoid repeated status-only commits), next Employees Core review per approved delivery order. Production release/backup verification/migrations/grants remain separate protected approvals. |
+| [x] T39 | T07,T12,T37,T38 | Complete fourth family-preflight job in ci.yml, retain existing foundation/activity/customer jobs and earlier preflight/test coverage. Nonzero test discovery for required groups, real schema/forward, grants, native HTTP, photo/race/fault/privacy/performance. Composer locked validate/platform/audit, full PHPUnit, Pint, scope/module and route cache. Expected 13 migrations/37 route entries/27 definitions/11 providers verify actual counts. Inspect exact-head four job logs, actual results/ACs; repair scoped issues, rerun full checks. |
+| [x] T40 | T39 | Finalize implementation PR summary and task/AC evidence with exact commit/tree/run/job IDs, actual migration/provision safety, measured plans, known risks and deferred owning-module obligations. Verify all applicable tests passed, exact diff and unchanged dependencies. If evidence-only commit changes head, require exact new green CI before readiness. No production operations. Ready for Review only with all required runtime evidence. |
+| [x] T41 | T40 | Obtain explicit feature merge approval, recheck exact reviewed head/base and required CI, merge only feature PR to develop; verify merged commit/tree/HEAD. Update single handoff and task/AC checkpoint with actual evidence (avoid repeated status-only commits), next Employees Core review per approved delivery order. Production release/backup verification/migrations/grants remain separate protected approvals. |
 
 ## 3. Acceptance criteria traceability
 
@@ -121,7 +121,7 @@ The following functional criteria are reconciled against real focused CI evidenc
 | AC16 | T05,T22,T32,T36 (F02 actual scope only; downstream owner evidence deferred) | Passed — FamilySchema (real FK RESTRICT), FamilyActions, FamilyApiHttp, IdentityScope; F02 scope only; actual future owning-module guards deferred |
 | AC17 | T25,T26,T32,T35,T38 | Passed — FamilyReadHttp, FamilyRaceHttp, FamilyPerformance (3/1 reads across all scales) |
 | AC18 | T26–T28,T32,T37 | Passed — FamilyReadHttp, FamilyApiHttp, FamilyPrivacy, IdentityScope |
-| AC19 | T29,T33,T38 | Pending final empty-options assertion; full nonempty, exact labels, order, authorization and four-scale cardinality already Passed |
+| AC19 | T29,T33,T38 | Passed — exact-head Family 141359212070; explicit empty options and denied mixed batches, 21 native API/integration tests / 2575 assertions |
 | AC20 | T29,T33,T37 | Passed — FamilySelectHttp, SelectRegistryHttp and existing provider regression, exact registry and route scope |
 | AC21 | T08–T12,T14,T15,T33,T35 | Passed — FamilyProvisioning, grant regression, FamilyAuthorizationHttp, FamilyRaceHttp |
 | AC22 | T14,T15,T31,T33,T35,T37 | Passed — FamilyAuthorizationHttp, FamilyTransportHttp, FamilyMutationBoundary, FamilyRaceHttp |
@@ -130,7 +130,7 @@ The following functional criteria are reconciled against real focused CI evidenc
 | AC25 | T35 | Passed — FamilyRaceHttp (actual independent native clients and MySQL duplicate/authority races) |
 | AC26 | T15,T36 | Passed — FamilyFaultHttp, FamilyMutationBoundary, FamilyConstraintErrors (real 1205/1213 and actual commit acknowledgement) |
 | AC27 | T18,T19,T34–T36 | Passed — ChildPhotoInfrastructure, FamilyActions, ChildPhotoHttp, FamilyRaceHttp, FamilyFaultHttp |
-| AC28 | T38–T40 | Pending full exact-head CI/final review; T38 measured Passed |
+| AC28 | T38–T40 | Passed — CI 46267040288 all four jobs, four scales repeated and full regression/Pint/cache |
 
 AC16: verify F02's actual FK design, unused Child delete and Guardian retention, and record downstream obligation; no claim of running non-existent subscription, attendance or financial dependency tests. Future eligibility/financial behavior in AC14/AC16 is not F02 runtime scope. AC28 requires actual measurement and all required checks, not a hard-coded latency SLA.
 
@@ -147,10 +147,10 @@ AC16: verify F02's actual FK design, unused Child delete and Guardian retention,
 | F02 HTTP / native multipart / private file | Passed — boundary 61/395, Actions/photo 7/319, native integration 21/2563, Avatar 11/646 |
 | Concurrent and fault tests | Passed — native 1205/1213, commit/cleanup faults, real independent native races and authority changes |
 | Synthetic performance (200/500/2k/10k) | Passed — 5 tests/14558 assertions; all four size markers; detailed evidence below |
-| Full PHPUnit/Pint/Composer/scope/route cache | Previous exact T37 head all four green: 410/27842, Pint333, 37 routes; benchmark head Family Pint334/cache Passed, full Foundation pending |
-| Exact implementation-head CI (four jobs expected) | T37 CI 46265331892 all four Passed; T38 CI 46266206717 Family/Activity/Customer Passed, Foundation still running at evidence preparation; final new head recheck required |
-| ACs | 26/28 Passed on focused evidence; AC19/AC28 pending |
-| Tasks | 38/41 completed |
+| Full PHPUnit/Pint/Composer/scope/route cache | Exact CI 46267040288 Passed; Foundation 415/42588, Pint334, 37 routes, scope/module/cache and locked dependency checks Passed |
+| Exact implementation-head CI (four jobs expected) | CI 46267040288 all four jobs Passed on 4b023a10; reviewed tree exactly matches merged tree |
+| ACs | 28/28 Passed on applicable reviewed evidence |
+| Tasks | 41/41 completed |
 | Feature merge | Pending separate explicit approval |
 | Production operations | Not authorized / not run |
 
@@ -297,3 +297,11 @@ Synthetic flat-color 2048x2048 inputs normalized to 512x512. Not a representativ
 ### Final acceptance review follow-up
 
 Reconciled AC01–18 and AC20–27 (26/28 total including AC08) against actual focused test logs and test source. AC19's nonempty exact values/order/authorization and full-scale cardinality passed, but explicit empty data-backed provider response was not asserted by the current focused suite (the capability matrix asserts only status/read counts on empty fixtures). Add a narrow real HTTP empty-response assertion before inserting fixtures, plus mixed existing/Family provider no-partial-read assertion; no runtime changes. Keep AC19 pending until new test passes. AC28 and T39/T40 remain pending exact head complete CI and review. T41 requires explicit merge approval. No readiness claim before final all-four green.
+
+## 13. Final verification and merge closure
+
+F02 Children & Guardians Management merged and verified in [PR #21](https://github.com/m-hassan00096/kids-area-api/pull/21) at develop `a355c8dc1ca2ec82b3deb6a3d5d74abd0751ffc2` on 2026-11-29T18:04:50Z. Exact reviewed head `4b023a10be469d0b56a47bea3be8b58e43afe59d`, identical reviewed/merged tree `59c5c6d56ec4c77d237cb2fb3edd7714cdf57b8b`, [CI 46267040288](https://github.com/m-hassan00096/kids-area-api/actions/runs/46267040288) all four jobs successful (Foundation 141359211774, Family 141359212070, Customer 141359211965, Activity 141359212117); 415 PHPUnit tests / 42,588 assertions, Pint 334 files, 37 routes before/after route cache. 41/41 tasks and 28/28 applicable backend ACs Passed. Exact merge parents old develop `4ab04873d2df08970e863b3b06cee132517646f2` and tested feature head; explicit user approval recorded in PR. No separate post-merge test run asserted, no production operation. This is factual closure from the verified PR, recorded in the next documentation-only review.
+
+- T39: exact Family job 141359212070 all checks passed, schema 4/232, populated forward 1/98, Customer/scope 4/214, provisioning 22/579, grants/provider regression 69/1663, input/boundary 61/395, actions/photos 7/319, Avatar 11/645, real API/integration 21/2575, performance 5/14553 (200/500/2000/10000), cached scope 1/72; Pint334 and 37 routes. AC19 explicit empty and mixed forbidden Select evidence Passed. Foundation/Activity/Customer also succeeded; AC28 Passed.
+- T40: 22 ahead/0 behind, 115 reviewed changed files, exactly two new migrations, no changed historical migrations or dependency manifests/lockfile; 13 migrations, 37 routes, 27 definitions, 11 providers. Prior measured plans and limits in section 12 remain the scope evidence, not production SLA. Final review and exact CI recorded in PR before Ready for Review; no new premerge evidence-only commit.
+- T41: actual GitHub merge and exact tree/parents/develop HEAD verified; user authorized conditional merge then continued. No hosting restore, production release, migration/grant execution or deployment. Actual downstream dependency protection remains future owner work. Next approved delivery order: Employees Core review. Earlier checkpoint paragraphs are historical observations, not open blockers.

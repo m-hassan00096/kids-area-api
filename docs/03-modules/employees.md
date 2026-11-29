@@ -1,0 +1,131 @@
+# Employees — Module Reference
+
+> Status: User-reviewed business decisions recorded for module-reference review, 2026-11-29. Documentation only. No Employees runtime code, schema, permissions, routes or tests implemented. Items explicitly marked **Review gate** remain proposals; do not implement until resolved and the feature spec/plan/tasks are approved.
+> Baseline: develop `a355c8dc1ca2ec82b3deb6a3d5d74abd0751ffc2`, People F02 merged and verified in PR #21. Delivery order: Employees Core before Groups/Schedules/Class Generation.
+> Sources: [Project Overview](../00-overview/project-overview.md), [Backend Architecture](../01-architecture/backend-architecture.md), [Identity](identity.md), [API](../02-standards/api-standards.md), [Database](../02-standards/database-standards.md), [Permissions](../02-standards/permissions-standards.md), [AI Workflow](../02-standards/ai-workflow-rules.md).
+
+## 1. Purpose and scope
+
+Employees owns job titles, employee records and employment contract history. Keep the solution simple: one location, one job per employee, an optional individual login, ordinary CRUD, no speculative relationship tables, no duplicated authentication subsystem. Job titles are not Identity roles or permissions. Employment pay type does not determine attendance mode.
+
+| Feature | Scope |
+|---|---|
+| F01 — Employees Core | Jobs, employee general information, optional login account creation/editing from the employee, status lifecycle and read/select contracts |
+| F02 — Employment Contracts | Effective-dated compensation terms and contract history, future feature review |
+
+F01 does not implement shifts, attendance, schedules, class delivery, leave, deductions, payroll calculation/payout, Finance posting, trainer assignment, frontend implementation, public file access, generic HR/audit infrastructure, queues, scheduler, Redis, or new dependencies. Workforce owns shifts/attendance and operational schedule changes. Activities owns group/class scheduling and trainer assignments; Payroll owns compensation calculations and approved snapshots; Finance owns actual payments.
+
+## 2. Jobs
+
+- Independent management screen with list, detail, create, update and conditional delete. Name required, trimmed nonblank, maximum 255 characters, unique among all retained jobs including inactive ones. Exact MySQL collation/equality behavior is a plan verification gate.
+- New job active by default. Ordinary full update includes name and integer status (0 inactive / 1 active). A job may be renamed. It cannot be deactivated or deleted if any employee references it, including inactive employees. Reactivation allowed. No cascade or automatic employee reassignment. Check under lock and enforce restrictive FK.
+- Assignment Select returns only active jobs. Validate eligibility at actual employee create/update. No connection to technical roles, permissions or pay type.
+
+## 3. Employee general information
+
+Each employee has one required job and zero or one login account. Multiple employees may share a name, but a supplied phone is unique even among inactive employees. Use nullable uniqueness, not empty-string uniqueness. Employee can exist before any account or contract. No gender, birth date, national ID, employee code, stored age, salary, stored hire date or soft-delete field is introduced.
+
+| DB field | Public field | Rule |
+|---|---|---|
+| id | id | Unsigned BIGINT primary key |
+| job_id | jobId / job | Required job FK; active selection |
+| user_id | account.userId (authorized detail only) | Nullable unique FK to Identity users.id; server-managed, never client-selected in ordinary edit |
+| name | name | Required nonblank UTF-8, max 255, trimmed; names may repeat |
+| phone | phone | Optional string, exactly 11 ASCII digits when supplied; unique including inactive; preserve leading zeros, no extra prefix rule |
+| address | address | Optional max 500 characters |
+| photo_path | photo | Optional private generated image reference, never expose storage key/path |
+| attendance_type | attendanceType | Required integer enum SHIFT=1, CLASS=2 |
+| notes | notes | Optional max 2000 characters |
+| is_active | isActive | Integer 0/1, default 1 |
+| created_at, updated_at | — | Ordinary internal timestamps |
+
+Job table: id, name, is_active, created_at, updated_at. Employee table above. Two proposed new tables only. Unsigned BIGINT FKs, unique nullable user_id/phone (and generated photo reference as appropriate), restrictive delete rules, CHECKs for representable enum/boolean/length invariants. Exact types, lengths, indexes, collations and migration names belong to F01 plan and actual MySQL evidence. No cross-entity phone uniqueness with Customers, Guardians or unrelated Identity accounts. Do not automatically match persons by name/phone.
+
+Attendance type is per employee, independent of job and pay. SHIFT = 1 (operational shift attendance), CLASS = 2 (actual class attendance). Schedules are not salary contracts; Workforce will own fixed/variable shifts and day-specific overrides, preserving past attendance facts. Future changes of attendance type must not reinterpret historical evidence; downstream owner rules are required before those features go live.
+
+## 4. Employee lifecycle
+
+- New employee is active; no client-supplied user_id or arbitrary initial status override. Ordinary edit updates general data including job, attendance type and isActive. Changing job requires an active destination. Update name and linked account display name coherently; phone/image are employee-owned.
+- Stop an employee: atomically stop any active linked login, invalidate its sessions using existing Identity rules, and preserve all historical records. Do not remove role/account/employee. Re-enabling the employee does not automatically enable the account. Do not create or activate a login for an inactive employee. Reject protected/unauthorized transitions without partial change.
+- Delete only an employee without a linked account or protected contract/attendance/activity/payroll/history dependency. Actual future owner modules must add real FK/guard/tests when they introduce references; no dummy dependency tables. Otherwise deactivate. Delete never implicitly deletes a User, contract, job or history. Use restrictive relationships, no cascade deletion of business history.
+- Keep protected data reads/write permissions separate. With a linked active login, a deactivation requires employee update and Identity user update authority (also revalidate both in the transaction). Do not permit an HR-only operator to disable an account via ordinary employee PUT.
+
+## 5. Login account tab and Identity boundary
+
+The UI has two separate Tabs: General Information and Login Account. Save general data first, then optionally create the account for the saved employee; independent saves and permissions. An employee with an account can edit login details and its status. No separate ordinary Users Management screen, no existing-user picker, no auto-created account when employee is registered. No second account, account relink/delete/unlink workflow in F01. Employee photo and phone only in the general tab; login tab uses username, email (optional), active role, password/confirmation on creation, optional new password on edit, and account status on update. No plaintext/password hash, auth_version, session identifiers or role grants returned.
+
+Identity remains owner of the canonical User, authentication, passwords, roles, sessions and access invariants. Reuse installed Actions/validation/Argon2id/credential revocation and common manager-row serialization. Existing create/update Actions presently own an outer transaction; adapt shared Identity-owned internals to a single enclosing business transaction for employee/account linkage, not nested independent commits or direct Employee writes to Identity tables. Account creation and employee linkage are atomic; duplicate account creation is rejected even under concurrency; failed creation/link leaves neither an orphan nor changed employee. Validate current role/employee/session under lock, preserve exact username/email/role/password rules and self-reset prohibition.
+
+Employee is the authoritative personal record. Keep existing required users.name as a synchronized display projection; set from employee on account creation and maintain on employee rename, not from a separate input in account tab. Do not copy phone/photo into new linked User records. Existing users.phone/avatar_key remain for compatibility and standalone founding account; no destructive migration or duplicate image copies. Account responses must not silently expose unrelated Identity private fields.
+
+**Review gates — Identity integration:**
+- Founding User ID 1 must remain bootstrap-compatible before any employee exists and permanently protected. Proposed exception: keep it unlinked, with an authorized self-management path for its ordinary details and role plus existing Profile password flow. No automatic link, no change to founder protections.
+- Existing /users routes and permissions were already approved/implemented. Ordinary account creation/editing must not bypass the employee flow; define precisely which legacy routes are retained/read-only/restricted or retired, and how the founder can manage its own account. Do not delete/disable existing routes or change their contracts before the corresponding Identity and feature documentation is reviewed. Existing non-founder unlinked accounts, if any, require a safe separately reviewed upgrade policy; do not auto-create employees, delete accounts or guess links.
+- Preserve last viable administrative path. Existing six essential Identity permissions are implemented. With account administration moved to the employee screen, proposed addition of employees.employees.index/show/store to the protected essential set (nine total); confirm this policy, migration/provision ordering and all affected Identity/Role checks in the F01 spec before implementation. Do not silently modify the current invariant, strand an existing usable administrator or auto-restore revoked grants. The name projection update must not bypass founder/target protections or enable credential changes without Identity authorization.
+
+## 6. List, detail and write contracts
+
+Employee list: photo, name, phone, job, attendance type, active status and actions. No salary, account credentials/details, address, notes, timestamps or stored hire date in rows. Filter search by name OR phone (literal bound search), exact jobId, attendanceType, isActive; default newest first, name sorting and stable tie-break. Installed Spatie Query Builder, positive page, default 15, valid oversize perPage clamped 100, allowlists, no N+1. Use explicit Resource fields.
+
+List item shape:
+
+```json
+{
+  "id": 12,
+  "name": "Example Employee",
+  "phone": "01000001234",
+  "job": {"id": 3, "name": "Reception"},
+  "attendanceType": 1,
+  "photo": null,
+  "isActive": 1
+}
+```
+
+Photo is string URL or null, not hasPhoto or a filesystem path. Detail includes ordinary fields plus authorized login account projection; no independent GET account. With identity.users.view, account is null if absent, or {userId, username, email, role: {id, name}, isActive} using existing Identity boolean account flag; preserve role anomaly/visibility protections. Without account view permission omit account rather than misrepresenting unauthorized data as absent (proposed exact Resource rule for spec). No account payload in list. Jobs list/detail exposes id/name/isActive; table lists paginate. Employee create should return minimal data {id: newId} (reviewed proposal, needed for opening independent account tab); other ordinary writes data: []. Exact required/nullable/omitted fields, phone normalization, multipart transport and errors in F01 spec.
+
+## 7. Routes and capabilities
+
+All routes /api/v1, stateful Sanctum, active staff/role/session and CSRF, existing ApiResponse, Arabic localized messages, camelCase API, snake_case DB, exact permissions before private lookup; fresh authority and current state under locks for writes. Ten new independent permission definitions, Manager default only, no role-name bypass; custom roles supported. No separate status permissions because status is part of ordinary update. No automatic grant by ordinary reseeding. Use the existing additive one-time catalogue provisioning flow after reviewed plan.
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | /jobs | employees.jobs.index |
+| GET | /jobs/{id} | employees.jobs.show |
+| POST | /jobs | employees.jobs.store |
+| PUT | /jobs/{id} | employees.jobs.update |
+| DELETE | /jobs/{id} | employees.jobs.delete |
+| GET | /employees | employees.employees.index |
+| GET | /employees/{id} | employees.employees.show; account projection separately requires identity.users.view |
+| POST | /employees | employees.employees.store |
+| PUT | /employees/{id} | employees.employees.update; linked active account deactivation additionally identity.users.update |
+| DELETE | /employees/{id} | employees.employees.delete |
+| POST | /employees/{id}/account | identity.users.create; authorized employee context |
+| PUT | /employees/{id}/account | identity.users.update; authorized employee context |
+
+12 business route definitions; no /jobs/{id}/status, /employees/{id}/status, independent GET account or dedicated GET /employees/{id}/photo. Proposed account mutation target scope also requires employees.employees.show; confirm in spec (avoid bypass via guessed ID). No standalone account delete, arbitrary userId or independent photo write. Exact legacy Identity route change and image read mechanism below remain review gates; do not claim final total registered routes yet.
+
+## 8. Images and privacy
+
+Employee owns optional photo, including when no account exists. Create/update upload uses multipart/form-data, one static JPG/JPEG/PNG/WebP <=2 MiB; reuse already implemented shared neutral normalization (bounded input <=2048 per axis/area, output <=512, re-encode/remove metadata, no upscale). Retain on omission, explicit replacement/removal through general edit. Private Filesystem, safe immutable keys and known-commit/rollback cleanup; unknown outcome must retain possibly referenced files. Same private-file backup and restore prerequisites as People. No public symlink, raw path or duplicated User photo.
+
+**Review gate — delivery of image bytes:** User explicitly removed dedicated GET /employees/{id}/photo and requested photo string/null. Keep private storage, as already required by the shared API standard; a private path cannot be loaded directly by the browser. Do not silently introduce public storage or a new standalone photo route. Minimal candidate respecting both decisions: use existing GET /employees/{id} with explicit `?photo=1` representation, returning verified image bytes rather than JSON only in this mode; photo field points to that authorized URL. Define independent list-or-detail authorization for photo mode (never grant detail JSON to list-only actors), actual content type, private/no-store, nosniff, input validation and safe missing-file handling. This is a proposed delivery contract, not an approved route behavior or implemented feature. Alternative dedicated authorized read route would require user's explicit reversal of the earlier decision. Resolve before spec approval; no generic file service or anonymous signed/public link as a workaround.
+
+## 9. Select Registry
+
+Use /api/v1/selects?selects=jobs,attendanceTypes,employeeStatuses,jobStatuses,roles. All authorized before reads, one to five keys, complete eligible options, value/label only, no option cap or pagination, stable order. Four new providers; reuse existing roles (active web roles, existing Identity authorization). jobs active only, numeric id and name, deterministic name/id; attendanceTypes SHIFT/CLASS Arabic labels; employeeStatuses/jobStatuses 0/1 Arabic labels. Exact provider allowlists by purpose in spec: jobs for employee create/update/index filter; static attendance/status providers for relevant views/writes, no grant to unrelated actors. Existing roles provider unchanged unless separately reviewed. No users Select, no speculative trainers/employees Select before owning Groups/Workforce requirements. Inactive details remain visible when authorized; eligibility rechecked at save.
+
+## 10. Contracts and downstream rules (F02, deferred)
+
+Already approved project rules: monthly fixed, per actually delivered class, or fixed plus per-class compensation; required start date, optional end date; preserve effective-dated history and prevent overlapping applicable terms. Material pay change makes a new effective-dated contract/version. No pay columns on employees. Hire date is derived automatically from earliest contract start; before first contract null, no persisted hire_date. No contract tables or salary calculation in F01. Review exact dates, end-date semantics, future-dated contracts, pay amounts, corrections, rehire/history, proration, eligibility and permissions separately. Keep shift assignment and schedule changes in Workforce, not inside salary contract. Trainers may have fixed pay yet class-based attendance; do not infer compensation from job or attendance type. Payroll snapshots remain immutable and use effective terms and actual delivery; Finance records actual payout.
+
+## 11. Acceptance review and delivery gates
+
+All F01 criteria Not Run; exact traceable tests belong to feature spec/plan/tasks. Cover:
+- Unique job name, default active, rename/state full PUT, referenced job deactivation/delete conflicts including inactive employees.
+- General employee create/edit without account, nullable unique phone, job eligibility, photo input/replace/removal/private authorization, valid enum and exact output.
+- Optional account create/edit via employee, duplicate concurrent creation, atomic rollback/no orphan, name projection, no credential leak, protected founder and last viable administration, disabled employee cannot acquire active account.
+- Atomic employee and account deactivation with session revocation, reactivation independent, protected deletion, fresh effective authority under races.
+- List/detail/filter/pagination/Select contracts, no N+1, independent permissions and all-or-nothing lookups, safe Arabic errors and privacy. Native MySQL constraints/concurrency/fault tests, real HTTP session/CSRF, performance measurement, locked Composer/Pint/route cache and previous feature regression.
+- Existing historical migrations and dependencies unchanged; real guarded MySQL 8 and synthetic fixtures only. No production data, migration, grants, hosting operation or deployment approval implied.
+
+Next: review this module reference and unresolved gates. Reconcile approved changes to Identity/permissions canonical docs before implementing affected behavior. Then separately review F01 spec.md, plan.md and tasks.md. Merge documentation only with explicit approval; implementation on separate feature branch after separate authorization. Keep F02 contracts and other modules deferred.
