@@ -497,6 +497,17 @@ jobs:
           done
       - name: Run guarded actual Family API, selects and privacy tests
         run: php artisan test --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy|FamilyWriteHttp|FamilyAuthorizationHttp|FamilyRaceHttp|FamilyFaultHttp'
+      - name: Discover guarded Family performance tests
+        run: |
+          vendor/bin/phpunit --list-tests --filter=FamilyPerformanceTest > "$RUNNER_TEMP/family-performance-tests.txt"
+          grep -Fq 'Tests\Feature\FamilyPerformanceTest::test_measure_reads_and_writes_at_four_scales' "$RUNNER_TEMP/family-performance-tests.txt"
+      - name: Measure guarded Family performance
+        run: |
+          set -o pipefail
+          php artisan test --filter=FamilyPerformanceTest | tee "$RUNNER_TEMP/family-performance.log"
+          for size in 200 500 2000 10000; do
+            grep -q "^FAMILY_PERF_SCALE {\"size\":$size," "$RUNNER_TEMP/family-performance.log"
+          done
       - name: Verify Family route cache compatibility
         run: |
           php artisan route:cache
