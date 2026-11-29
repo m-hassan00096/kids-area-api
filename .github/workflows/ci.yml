@@ -470,7 +470,7 @@ jobs:
       - name: Run guarded Family provisioning and concurrency tests
         run: php artisan test --filter='FamilyProvisioning|overlapping_family_provisions|family_shared_native_permission_cache'
       - name: Run affected Identity and grant regression
-        run: php artisan test --filter='IdentityCatalogue|IdentityBootstrap|ActivityProvisioning|CustomerProvisioning|IdentityConcurrency'
+        run: php artisan test --filter='IdentityCatalogue|IdentityBootstrap|ActivityProvisioning|CustomerProvisioning|IdentityConcurrency|SelectRegistryProvider'
       - name: Verify Family input transport and mutation boundary discovery
         run: |
           vendor/bin/phpunit --list-tests --filter='FamilyInput|FamilyTransportHttp|FamilyMutationBoundary|FamilyConstraintErrors' > "$RUNNER_TEMP/family-boundary-tests.txt"
