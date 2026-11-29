@@ -51,6 +51,7 @@ class ChildPhotoHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(200, $browser->request('PUT', $path, ['name' => 'Photo child', 'gender' => 1, 'removePhoto' => true])->status);
         $this->assertSame(404, $browser->request('GET', $path.'/photo')->status);
     }
+
     public function test_real_multipart_rejects_invalid_bytes_and_preserves_the_previous_reference(): void
     {
         $actor = $this->user('Family.Photo.Native');

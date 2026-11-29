@@ -51,6 +51,7 @@ class FamilyPrivacyTest extends AuthenticationHttpTestCase
         $this->assertSame('1', $fault->header('X-Test-Error-Report-Count'));
         $this->assertStringNotContainsString(str_repeat('b', 32), $fault->body);
     }
+
     public function test_nested_scope_restores_prior_dispatcher_and_query_logging_on_failure(): void
     {
         $connection = DB::connection();

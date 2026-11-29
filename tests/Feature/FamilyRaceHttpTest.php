@@ -284,6 +284,7 @@ class FamilyRaceHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(0, DB::table('children')->count());
         $this->assertSame(1, DB::table('guardians')->count());
     }
+
     public function test_reverse_conflicts_shared_guardian_same_target_and_edit_then_delete(): void
     {
         $actor = $this->user('Family.Race.Reverse');
