@@ -1,9 +1,9 @@
 # People F02 — Children & Guardians Management: Implementation Tasks
 
-> Status: R01–R07 / TP01–TP10 reviewed; written plan including section 12 accepted for task preparation in conversation (2026-11-29, "تمام كمل"). This task list is prepared for review; no F02 implementation or verification has been authorized/executed. 0/41 completed tasks, all 28 F02 ACs Not Run. Documentation PR #20 remains Draft pending review and explicit merge approval. Separate implementation and feature merge gates remain.
+> Status: Documentation PR #20 merged and verified; user explicitly authorized implementation (2026-11-29, "تمام موافق"). Implementation branch feature/people-children-guardians-management created from exact develop 4ab04873d2df08970e863b3b06cee132517646f2. T01–T02 verified; T03 static inventory complete, runtime environment verification pending; T04 candidate DDL probe authored, Not Run at commit preparation. 2/41 completed tasks, all 28 F02 ACs Not Run. No feature merge or production operation authorized.
 > Sources: [spec](spec.md), [technical plan](plan.md), [People reference](../../../docs/03-modules/people.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md), [handoff](../../../docs/00-overview/kids-area-conversation-handoff.md).
 > Verified baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged F01 PR #19; prior CI [46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) passed on identical reviewed F01 tree (293 tests / 23,124 assertions, Pint 257, 27 route entries). Current docs PR [#20](https://github.com/m-hassan00096/kids-area-api/pull/20), plan commit `699912ed3f0102df813a46a1e5128429ff63f758`. Prior results are F01/baseline evidence only, not F02.
-> Proposed implementation branch after documentation merge and explicit implementation approval: feature/people-children-guardians-management. No runtime branch yet.
+> Implementation branch: feature/people-children-guardians-management from verified merged documentation commit 4ab04873d2df08970e863b3b06cee132517646f2. User separately authorized implementation. Draft implementation PR opened after first commit.
 
 ## 1. Execution rules and scope
 
@@ -20,8 +20,8 @@
 
 | Task | Dependency | Work and required evidence |
 |---|---|---|
-| [ ] T01 | — | Verify PR #20 and exact current develop/head; review spec, plan including section 12 and all tasks/AC traceability. Written plan approved in conversation ("تمام كمل"); task list remains for review. Inspect exact documentation-head CI and docs-only diff, distinguish baseline checks from F02. Resolve review discrepancies before merge. |
-| [ ] T02 | T01 | Obtain explicit documentation merge approval, verify reviewed head/base and green required existing CI, merge only PR #20 into develop and confirm resulting tree/HEAD. Obtain separate implementation authorization; create feature/people-children-guardians-management from that verified develop, one implementation branch/PR. Do not infer either authorization from document review. |
+| [x] T01 | — | Verify PR #20 and exact current develop/head; review spec, plan including section 12 and all tasks/AC traceability. Written plan approved in conversation ("تمام كمل"); task list remains for review. Inspect exact documentation-head CI and docs-only diff, distinguish baseline checks from F02. Resolve review discrepancies before merge. |
+| [x] T02 | T01 | Obtain explicit documentation merge approval, verify reviewed head/base and green required existing CI, merge only PR #20 into develop and confirm resulting tree/HEAD. Obtain separate implementation authorization; create feature/people-children-guardians-management from that verified develop, one implementation branch/PR. Do not infer either authorization from document review. |
 | [ ] T03 | T02 | Inventory locked Laravel/PHP/nwidart/Spatie versions, actual module/routes/migrations/permissions/markers/providers and test consumers. Confirm existing 11 migrations, 27 route entries, 18 definitions, six providers and historical fixtures. Verify disposable DB guards and actual MySQL/GD/fileinfo environment; preserve composer.lock, existing schema and scope. |
 
 ### Phase B — Database preflight, migrations and models (T04–T07)
@@ -139,10 +139,10 @@ AC16: verify F02's actual FK design, unused Child delete and Guardian retention,
 | Gate | Status / evidence |
 |---|---|
 | Written spec and technical plan | Reviewed in conversation; documentation files on PR #20 |
-| Task list review | Pending user review |
-| Documentation-only PR merge | Pending explicit approval; check exact current head existing CI |
-| Implementation authorization and branch | Pending |
-| F02 schema/collation and forward migration | Not Run |
+| Task list review | Passed: 41 ordered tasks, no invalid dependencies, exact 28 AC mappings, 77 valid relative links; PR #20 exact reviewed head a7f8ee0d7001a46897d5260a02501f4b8bea37d8 CI 46254891517 all 3 jobs successful (293/23,119, 257 Pint files, 27 routes) |
+| Documentation-only PR merge | Passed: PR #20 merged at 2026-11-29T11:12:35Z; develop 4ab04873d2df08970e863b3b06cee132517646f2; identical reviewed tree 42484adeb41c0ed862b551c48c8a012072cb2549 |
+| Implementation authorization and branch | Passed: user explicitly approved; branch created from exact verified develop |
+| F02 schema/collation and forward migration | Candidate preflight authored; real CI evidence pending; migrations not yet authored |
 | Permission provisioning and regression | Not Run |
 | F02 HTTP / native multipart / private file | Not Run |
 | Concurrent and fault tests | Not Run |
@@ -150,10 +150,16 @@ AC16: verify F02's actual FK design, unused Child delete and Guardian retention,
 | Full PHPUnit/Pint/Composer/scope/route cache | Not Run for F02 |
 | Exact implementation-head CI (four jobs expected) | Not Run |
 | ACs | 0/28 verified |
-| Tasks | 0/41 completed |
+| Tasks | 2/41 completed |
 | Feature merge | Pending separate explicit approval |
 | Production operations | Not authorized / not run |
 
 At each milestone record: task IDs, exact commit/tree, command and environment, actual job/test result and safe counts, any unresolved issue, next dependency. Do not create a second handoff. For final merge verify reviewed tree and actual develop; use PR evidence and handoff to avoid an infinite documentation-only CI cycle.
 
-Next: review tasks.md; verify exact docs-only PR #20 diff and existing CI; request explicit documentation merge approval. After verified merge, separate implementation authorization. No runtime changes, production access, dependency changes or automatic merges.
+## 5. Initial implementation checkpoint (T01–T04)
+
+- T01: verified final docs-only head a7f8ee0d7001a46897d5260a02501f4b8bea37d8, 10 Markdown files/3 ahead/0 behind, 41 tasks and 28 AC mappings, 77 valid links, exact baseline CI [46254891517](https://github.com/m-hassan00096/kids-area-api/actions/runs/46254891517): all 3 jobs successful, Foundation 293 tests / 23,119 assertions, 257 Pint files, 27 routes. T02: user approved docs merge ("تمام كمل"), GitHub confirms merge 4ab04873d2df08970e863b3b06cee132517646f2 and exact reviewed tree 42484adeb41c0ed862b551c48c8a012072cb2549; separate implementation approval "تمام موافق", branch created from exact develop. No runtime changes on develop.
+- T03: verified source inventory eleven migrations, three active module definitions (Identity, Activities, People), locked Laravel 12.73.0, Sanctum 4.5.0, nwidart 12.0.6, Spatie Permission 6.25.0, Query Builder 6.4.4, Pint 1.30.4, PHPUnit 11.5.58. Existing baseline runtime 27 routes/18 permissions/6 providers from verified prior CI; fourth job rechecks runtime environment, module/routes and exact empty baseline. T03 unchecked until real guard/inventory evidence.
+- T04: added tests/Support/family-catalogue-preflight.php with exact candidate plan DDL, isolated empty-service guard, eleven historical migrations, actual schema/constraint checks, direct rejected writes, collation equality vs unique index, literal grouped LIKE, rollback and baseline preservation. New family-preflight CI job only; existing jobs unchanged. Arabic/Unicode pair outcomes are observations for review, not fabricated expected values; explicit invariants tested. No registered Family migrations or data/grant changes yet. T04 unchecked pending actual CI logs and collation review.
+
+Next: inspect exact feature-head Family preflight CI and other checks; verify T03/T04 evidence. If candidate collation results require review or DDL fails, record blocker; only after T04 acceptance author the two forward migrations (T05). No production access, dependency changes or automatic merges.
