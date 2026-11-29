@@ -420,7 +420,7 @@ This is **one read-only Core registry/aggregator**, not a separate business modu
 
 - Fixed workflow statuses are **integer-backed PHP enums** with stable published numeric meanings.
 - When a human-readable label is needed, a Resource may expose the numeric value plus Arabic `statusLabel`.
-- Boolean active/disabled flags are real JSON booleans (`isActive: true`), not enums.
+- Boolean active/disabled flags are real JSON booleans (`isActive: true`), not enums, unless a reviewed feature explicitly defines an integer-backed status field. People F02 Children/Guardians use integer `isActive` 0/1 per their reviewed discussion/spec; no change to existing boolean API contracts or F01 Customer projection. Implementation follows separate plan/tasks approval.
 - User-managed activities, jobs and catalogues are relational records and **not** fixed enum sets.
 - Actual enum values and transitions are determined by the owning module's approved feature spec, **not by illustrative examples**.
 

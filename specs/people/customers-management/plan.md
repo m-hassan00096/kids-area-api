@@ -1,6 +1,6 @@
 # People F01 — Customers Management: Technical Plan
 
-> Status: TP01–TP08 approved on 2026-11-28; approved [implementation tasks](tasks.md) executed and verified on implementation head `fde4464fcd5c024e07a7eeac5e945468897c5250` ([CI 46181775152](https://github.com/m-hassan00096/kids-area-api/actions/runs/46181775152)). Original baseline and planning descriptions below are historical design evidence; actual verification/results are in tasks.md. Final documentation-head CI and explicit feature merge approval remain required. No production operations.
+> Status: F01 merged and verified at develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`; exact final head `e024b9d58a2abfe744e4665c360fffa6d77b35a8`, [CI 46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) all 3 jobs success, 293 PHPUnit / 23,124 assertions, Pint 257, 27 route entries, identical reviewed and merged tree `662adc7153c1b786e25b19f3b4466216d51a14ec`; 32/32 tasks and 12/12 backend ACs Passed. No production operations. Original planning descriptions remain historical; actual results in tasks.md.
 > Baseline: develop `746f36d86a41817b9577badcefddb317fa98bfd8` (merged PR #17); documentation PR #18 branch docs/people-customers-management.
 > Sources: [approved spec](spec.md), [People](../../../docs/03-modules/people.md), [architecture](../../../docs/01-architecture/backend-architecture.md), [standards](../../../docs/02-standards/), [Core Select](../../foundation/select-registry-simplification/spec.md), actual Activities/Identity/Core files at the baseline. Preserve Laravel 12, PHP ^8.2, MySQL 8, stateful Sanctum and installed package versions. No new dependency.
 
@@ -160,4 +160,4 @@ Run focused Customer tests, existing suites, full PHPUnit, Pint and real GitHub 
 
 ## 9. Delivery and non-goals
 
-Next: [tasks.md](tasks.md) records executed verification and all 12 backend AC outcomes. Documentation PR #18 was merged before implementation. Feature PR #19 requires exact final documentation-head CI and separate explicit merge approval. No production migration, data access, grants, dependencies, UI, F02, session/POS changes, new cache, or merge without separate authorization.
+Next: [tasks.md](tasks.md) records executed verification and all 12 backend AC outcomes. Documentation PR #18 was merged before implementation. Feature PR #19 was explicitly approved, exact final-head CI passed and merged tree verified. No production migration, data access, grants, dependencies, UI, F02, session/POS changes, new cache, or merge without separate authorization.
