@@ -191,7 +191,7 @@ UNIQUE (model_type, model_id)
 
 **Approved administrative capability scope and safeguards**
 
-- **Users:** `identity.users.view`, `identity.users.create`, `identity.users.update`, and independent `identity.users.delete`. `identity.users.update` covers user data, role, activation and password reset for **another** account through the same `PUT /users/{user}`. Password remains unchanged if omitted/empty. Self password changes always use Profile with current password.
+- **Users:** `identity.users.view`, `identity.users.create`, `identity.users.update`, and independent `identity.users.delete` are retained definitions. Original Users CRUD applies before Employees F01 cutover. **Approved Employees F01 target:** ordinary account administration moves to employee-scoped detail/POST/PUT using the same Identity view/create/update capabilities plus `employees.employees.show`; old index/create/delete routes retire, existing detail/update/private avatar routes are founder-self only. `identity.users.delete` becomes a retained definition with no live delete route. `identity.users.update` still covers role, activation and reset of another account; no separate reset permission. Employee update that stops an active linked account additionally requires user update. Password omitted/empty retains the hash; self password change always uses Profile/current password. See [Employees Core spec](../../specs/employees/employees-core/spec.md).
 - **Roles:** independent `identity.roles.index`, `identity.roles.store`, `identity.roles.show`, `identity.roles.update`, `identity.roles.delete`; `identity.roles.update` includes all predefined Role Permission grants/revocations and custom-role activation.
 - **Grants are intentionally broad:** the holder of `identity.roles.update` may grant/revoke **any existing approved web catalogue Permission**, including one they do not personally possess. **Approved F04 D01 (2026-11-26):** the holder of `identity.roles.store` may grant any such Permission on creation of a custom Role; this does not automatically assign the Role or change the creator's grants. There is no per-permission dominance restriction or implicit manager bypass. Treat these as sensitive delegation capabilities.
 - **Account targets are intentionally broad:** the holder of `identity.users.update` may edit another Manager just like other Users, **except User ID 1**. No generic higher-role target restriction is added. Changing a User's own password through Users PUT remains prohibited.
@@ -242,7 +242,7 @@ A **viable administrative User** must meet **all** of the following:
 
 1. A usable, active staff User account, not disabled/deleted.
 2. Exactly **one assigned active Role**, with no invalid direct grants or multi-role anomaly.
-3. Effective membership, through that Role, of **all six approved essential technical permissions**:
+3. Effective membership, through that Role, of **all applicable approved essential technical permissions**. Verified original Identity baseline (six):
    - `identity.users.view`
    - `identity.users.create`
    - `identity.users.update`
@@ -250,16 +250,23 @@ A **viable administrative User** must meet **all** of the following:
    - `identity.roles.show`
    - `identity.roles.update`
 
-**Role name does not matter.** An active User in `manager`, an eligible custom Role or any other active Role can count if its effective permissions include **all six**. Having fewer than six does not count. `identity.users.delete`, `identity.roles.delete` and `identity.audit.view` are **not** required for this viability check. This is not a new super-admin grant; each action still requires its own explicit permission and business checks.
+   **Approved Employees F01 target additions (nine total, effective at reviewed cutover only):**
+   - `employees.employees.index`
+   - `employees.employees.show`
+   - `employees.employees.store`
+
+   Preserve the six-capability baseline until the reviewed Employees catalogue provisioning and cutover can establish nine-capability viability atomically. No unsafe activation or automatic restoration of unrelated revoked grants. A failed preflight/provision must preserve the previous viable state. The plan defines the exact migration/marker/bootstrap ordering and verifies existing custom-role viability, fresh installs and all affected mutations.
+
+**Role name does not matter.** An active User in `manager`, an eligible custom Role or any other active Role can count if its effective permissions include **all applicable essentials** (six before cutover, nine after). Having fewer than the applicable set does not count. `identity.users.delete`, `identity.roles.delete` and `identity.audit.view` are **not** required for this viability check. This is not a new super-admin grant; each action still requires its own explicit permission and business checks.
 
 **Prohibited outcomes include:**
 
 - Disabling or deleting the final viable administrative User.
-- Reassigning that User to a Role without all six capabilities.
+- Reassigning that User to a Role without all applicable essential capabilities.
 - Disabling an assigned custom Role when doing so would remove the last viable path (seeded `manager`/`reception` cannot be disabled under their separate invariant).
-- Revoking any of the six essential grants from a Role if that strands every viable administrator, including through indirect changes affecting several Users.
+- Revoking any of the applicable essential grants from a Role if that strands every viable administrator, including through indirect changes affecting several Users.
 - Replacing Role grant mappings during deployment/seed updates or bypassing the invariant through another Action, CLI operation, bulk write or racing update.
-- Treating protected User ID 1 as automatically viable merely because it cannot be disabled/deleted: its effective six permissions must still be checked.
+- Treating protected User ID 1 as automatically viable merely because it cannot be disabled/deleted: its effective applicable essential permissions must still be checked.
 
 **Concurrency and transaction requirements**
 
@@ -528,7 +535,7 @@ Keep all details of [API Standards](api-standards.md) and [Error Handling Standa
 | Select Registry | Unknown key `422`; any forbidden key `403` with **no partial options** |
 | Role management | Only authorized actor can manage each eligible Role/permission set |
 | Administrative grants | `identity.roles.update` may grant/revoke and `identity.roles.store` may grant any existing approved web catalogue Permission (including not personally held); `identity.users.update` may manage other Managers except User ID 1; test Last Manager safeguards |
-| Last viable administrator | Any active single-Role User (including custom Roles) with all six essential effective permissions counts; no concurrent mutation may leave zero viable paths |
+| Last viable administrator | Any active single-Role User (including custom Roles) with all applicable essential effective permissions (six baseline, nine Employees F01 target) counts; no concurrent mutation may leave zero viable paths |
 | True concurrency | Two independently overlapping MySQL transactions cannot remove two final Managers |
 | Admin-grant race | Concurrent role permission removals honor the same serialization invariant |
 | Cache coherence | Role permission revocation during an active session is enforced on subsequent requests |
@@ -587,7 +594,7 @@ Keep all details of [API Standards](api-standards.md) and [Error Handling Standa
 
 1. Exact technical permission list and its owner module; initial `manager`/`reception` assignments.
 2. Exact request/Policy enforcement for the **already approved** broad `identity.roles.update` catalogue-grant scope, Users CRUD scope, and protected User ID 1; confirm target changes with audits and Last Manager Protection.
-3. Implement the **approved six essential access-management capabilities and Role-name-independent viability predicate**; specify shared InnoDB locking; secure one-time first-admin bootstrap at User ID 1 and a documented **manual technical recovery** runbook (no extra recovery command).
+3. Implement the **approved essential access-management capabilities (six baseline, nine after Employees F01 cutover) and Role-name-independent viability predicate**; specify shared InnoDB locking; secure one-time first-admin bootstrap at User ID 1 and a documented **manual technical recovery** runbook (no extra recovery command).
 4. Request/Resource/Action contracts for users, roles, role assignments, audits and account status; no endpoints invented in this standards file.
 5. Actual Spatie package version and published table structure; index/migration plan, guard settings, model class/trait and Teams configuration.
 6. Exact locking serialization strategy and MySQL test harness for parallel mutations; approved failure messages/machine codes.
