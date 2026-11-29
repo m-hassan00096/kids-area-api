@@ -1,6 +1,6 @@
 # People F02 — Children & Guardians Management: Technical Plan
 
-> Status: R01–R07 and TP01–TP10 reviewed in conversation, 2026-11-29; this written plan records the accepted direction and explicitly identified implementation-detail proposals for final review. No F02 runtime files, migrations, grant provisioning or tests executed. The next gate is written plan review followed by tasks review, separate documentation merge and implementation approval.
+> Status: R01–R07 / TP01–TP10 and written plan reviewed in conversation (2026-11-29); user continued with "تمام كمل" to task preparation. [tasks.md](tasks.md) prepared for separate review. Plan section 12 records reviewed implementation details and evidence gates; no F02 runtime files, migrations, grants or tests executed. Documentation merge and implementation approval remain separate.
 > Baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged People F01 PR #19; exact reviewed F01 tree 662adc7153c1b786e25b19f3b4466216d51a14ec, [CI 46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660), 293 tests / 23,124 assertions, 257 Pint files, 27 route entries, 11 applied migrations, 18 registered permission definitions, 6 Select providers. Documentation [PR #20](https://github.com/m-hassan00096/kids-area-api/pull/20) targets develop; starting spec head `02ca97ba6e8bc07c016a0f4532f53da516780e94`.
 > Sources: [functional spec](spec.md), [People module reference](../../../docs/03-modules/people.md), [architecture](../../../docs/01-architecture/backend-architecture.md), [standards](../../../docs/02-standards/), [F01 technical plan](../customers-management/plan.md), [Core Select](../../foundation/select-registry-simplification/spec.md) and actual source at the verified baseline. Laravel 12, PHP 8.2, MySQL 8 / InnoDB, nwidart modules, stateful Sanctum, locked Spatie Permission and Query Builder. No new package, production operation or frontend delivery.
 
@@ -19,7 +19,7 @@
 | TP09 | Reuse ApiResponse/ApiErrors/BusinessException, narrow known SQL mapper, Arabic message keys, privacy suppression for paths/providers, family_outcome and server Request ID, no PII in diagnostics. |
 | TP10 | Guarded real MySQL preflight/forward migration, native HTTP, concurrency/fault/photo/authorization/privacy/regression tests; synthetic four-scale measurement; fourth CI job; all applicable acceptance criteria verified before explicit merge. |
 
-Written plan review must cover section 12 technical clarifications and the preflight evidence gates. Do not treat proposed class spelling or synthetic performance targets as actual implementation/results.
+Written plan review completed in conversation; section 12 records implementation details included in the reviewed plan and preflight evidence gates. Do not treat proposed class spelling or synthetic performance targets as actual implementation/results.
 
 ## 2. TP01 — Module structure and scope
 
@@ -70,6 +70,7 @@ app/Services/Images/{ImageFormat,ImageNormalizer,NormalizedImage}.php
 Modules/Identity/app/Services/Avatar/             # narrow compatible processing wrappers
 Modules/Identity/app/Actions/ProvisionFamilyCatalogueAction.php
 Modules/Identity/app/Actions/SeedIdentityCatalogueAction.php
+Modules/Identity/app/Actions/BootstrapManagerAction.php           # extend existing marker prerequisite
 Modules/Identity/app/Console/ProvisionFamilyCatalogueCommand.php
 Modules/Identity/app/Services/FamilyCatalogueGrants.php
 Modules/Identity/app/Support/PermissionCatalogue.php
@@ -236,7 +237,7 @@ Reuse existing `identity_feature_provisions` (no schema change). New marker `peo
 php artisan identity:provision-family-catalogue --confirm-reviewed-upgrade
 ```
 
-Register command in IdentityServiceProvider console-only. Require confirmation flag, reviewed upgrade and quiesced staff traffic; operator errors safe; fresh and existing paths verified separately, marker once despite overlapping calls, no blind retry or automatic correction of inconsistent legacy data, preserve custom roles/direct-grant detection. Provisioning uses same outer transaction and finite lock timeout/outcome discipline as Customer; cache invalidation via existing PermissionRegistrar after completion/rollback, fresh authoritative staff checks, sanitized warnings and operational reconciliation if cache/commit outcome uncertain. No new Redis/cache infrastructure. Do not invoke CLI against actual installation in this feature. Use guarded synthetic tests.
+Register command in IdentityServiceProvider console-only. Extend the existing BootstrapManagerAction completed-marker prerequisite to include Family completion alongside Activity and Customer; preserve its existing genuine fresh-install, all-current-keys and founding ID protections. This is a narrow necessary integration (verified existing bootstrap checks both prior markers), not a new business rule. Require confirmation flag, reviewed upgrade and quiesced staff traffic; operator errors safe; fresh and existing paths verified separately, marker once despite overlapping calls, no blind retry or automatic correction of inconsistent legacy data, preserve custom roles/direct-grant detection. Provisioning uses same outer transaction and finite lock timeout/outcome discipline as Customer; cache invalidation via existing PermissionRegistrar after completion/rollback, fresh authoritative staff checks, sanitized warnings and operational reconciliation if cache/commit outcome uncertain. No new Redis/cache infrastructure. Do not invoke CLI against actual installation in this feature. Use guarded synthetic tests.
 
 ## 9. TP08 — Select providers
 
@@ -333,7 +334,7 @@ All 28 F02 ACs Not Run at this documentation checkpoint. AC16 evidence must dist
 
 ## 12. Written-plan clarifications and remaining evidence gates
 
-The accepted conversation decisions include same active target, photo:null retention, scoped multipart override, blank-search no filter, id ASC tie-break, child.show enum reads, UNIQUE(photo_path), new marker/CLI and fourth CI job. Exact implementation details below are proposed for review with this written plan, not separate previously approved behavior changes:
+The accepted conversation decisions include same active target, photo:null retention, scoped multipart override, blank-search no filter, id ASC tie-break, child.show enum reads, UNIQUE(photo_path), new marker/CLI and fourth CI job. The following implementation details were included in the written plan review and accepted for task preparation; they remain subject to actual verification, and any evidence-driven behavior change requires separate review:
 - Date: use strict representable YYYY-MM-DD from 1000-01-01 to Africa/Cairo today, date-only input and completed-year age; capture one Egypt date per request. Optional JSON date/relationship omitted/null accepted, invalid empty string rejected; multipart optional empty date/relationship normalizes to null. Define and test leap-day age consistently (propose completed calendar years with March 1 anniversary in non-leap years). No age-based restriction. Validate exact date semantics before implementation.
 - Native parser: require exactly one present non-null Guardian selector; no ambiguous arrays. Canonical positive integer tokens in multipart/route, strict enum decimal tokens and booleans as above. JSON photo null permitted on create (no photo) and update (retain), scalar text photo in multipart rejected unless omitted; ordinary blank optional text normalizes null. Explicit removePhoto:null invalid. Native PHP may collapse repeated keys before app; do not promise detection of unobservable duplicates.
 - Detail uses same short primary read-only snapshot as index for two SELECTs, not two inconsistent independent autocommit reads. Verify photo exceptional re-read once. Add private/no-store to sensitive JSON as well as mandatory binary privacy, preserving envelope and unrelated API behavior.
@@ -341,4 +342,4 @@ The accepted conversation decisions include same active target, photo:null reten
 - Exact shared image primitive API/wrappers, path isolation and storage capability checks, safe normalization errors, class names/test grouping and migration timestamps finalize during tasks/implementation review within approved behavior. No weakening Avatar contract.
 - Real MySQL comparison/constraint results, actual query plans, output/CPU/memory and concurrency evidence, actual host daily consistent backup/restore policy are not known yet. If any observed fact invalidates a decision, record blocker and seek review; don't silently change approved equality or security. Host verification/production backup remains separate protected operation.
 
-Next: explicit review of this written plan and its clarifications; create and review tasks.md; documentation-only PR #20 merge requires separate explicit approval; implementation branch from verified develop afterward. No runtime code, migration execution, grants, new dependency, production access, or feature merge authorized.
+Next: review the prepared [tasks.md](tasks.md); documentation-only PR #20 merge requires separate explicit approval; implementation branch from verified develop afterward and after separate implementation authorization. No runtime code, migration execution, grants, new dependency, production access, or feature merge authorized.
