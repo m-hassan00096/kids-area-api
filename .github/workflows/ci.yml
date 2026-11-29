@@ -382,3 +382,137 @@ jobs:
           done
           test "$(grep -c '^CUSTOMER_CONTENTION_PERF {' "$RUNNER_TEMP/customer-performance.log")" -eq 2
           grep -q '^CUSTOMER_PERF_ENV {' "$RUNNER_TEMP/customer-performance.log"
+
+  family-preflight:
+    name: Family guarded MySQL preflight
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: kids_area_test
+          MYSQL_USER: kids_area_ci
+          MYSQL_PASSWORD: isolated_ci_only
+          MYSQL_ROOT_PASSWORD: isolated_root_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: kids_area_test
+      DB_USERNAME: kids_area_ci
+      DB_PASSWORD: isolated_ci_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      FAMILY_PREFLIGHT_ISOLATED_JOB: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+      - name: Set up isolated application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+      - name: Inventory existing module, permissions, routes and test consumers
+        run: |
+          git ls-files 'Modules/*/module.json' 'Modules/*/composer.json' 'Modules/*/database/migrations/*' 'tests/Feature/*Test.php' 'tests/Support/*'
+          git grep -n -E 'PermissionCatalogue::|identity_feature_provisions|CustomerPermissions::|assert(Same|Count)\((11|18|27),|fixtureMigrationPaths|approvedRoutes|module:list|migrate:fresh' -- Modules app routes database tests .github/workflows/ci.yml
+          php artisan module:list --no-ansi
+          php artisan route:list --no-ansi
+          echo 'FAMILY_PREFLIGHT_INVENTORY verified tracked source consumers'
+      - name: Verify candidate Family DDL, collation and literal search in guarded MySQL
+        run: |
+          set -o pipefail
+          php -l tests/Support/family-catalogue-preflight.php
+          php tests/Support/family-catalogue-preflight.php | tee "$RUNNER_TEMP/family-preflight.log"
+          grep -q '^FAMILY_PREFLIGHT_ENV {' "$RUNNER_TEMP/family-preflight.log"
+          grep -q '^FAMILY_PREFLIGHT_BASELINE {' "$RUNNER_TEMP/family-preflight.log"
+          grep -q '^FAMILY_PREFLIGHT_DDL {' "$RUNNER_TEMP/family-preflight.log"
+          grep -q '^FAMILY_PREFLIGHT_COLLATION ' "$RUNNER_TEMP/family-preflight.log"
+          grep -q '^FAMILY_PREFLIGHT_LITERAL_SEARCH ' "$RUNNER_TEMP/family-preflight.log"
+          grep -q '^FAMILY_PREFLIGHT_CONSTRAINTS {' "$RUNNER_TEMP/family-preflight.log"
+          grep -q '^FAMILY_PREFLIGHT_RESULT {' "$RUNNER_TEMP/family-preflight.log"
+      - name: Verify actual Family schema and forward migration tests
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilySchema|FamilyForwardMigration' > "$RUNNER_TEMP/family-schema-tests.txt"
+          grep -Fq 'Tests\Feature\FamilySchemaTest::' "$RUNNER_TEMP/family-schema-tests.txt"
+          grep -Fq 'Tests\Feature\FamilyForwardMigrationTest::test_family_forward_migration_preserves_the_populated_eleven_migration_baseline' "$RUNNER_TEMP/family-schema-tests.txt"
+          php artisan test --filter=FamilySchema
+          set -o pipefail
+          php artisan test --filter=FamilyForwardMigration | tee "$RUNNER_TEMP/family-forward.log"
+          grep -q '^FAMILY_FORWARD_MIGRATION {' "$RUNNER_TEMP/family-forward.log"
+      - name: Verify existing Customer and scope schema regression
+        run: php artisan test --filter='CustomerSchema|IdentityScope'
+      - name: Verify focused Family provisioning and concurrency test discovery
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilyProvisioning|overlapping_family_provisions|family_shared_native_permission_cache' > "$RUNNER_TEMP/family-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\FamilyProvisioningTest::' "$RUNNER_TEMP/family-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_family_provisions_serialize_once' "$RUNNER_TEMP/family-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_family_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/family-provisioning-tests.txt"
+      - name: Run guarded Family provisioning and concurrency tests
+        run: php artisan test --filter='FamilyProvisioning|overlapping_family_provisions|family_shared_native_permission_cache'
+      - name: Run affected Identity and grant regression
+        run: php artisan test --filter='IdentityCatalogue|IdentityBootstrap|ActivityProvisioning|CustomerProvisioning|IdentityConcurrency|SelectRegistryProvider'
+      - name: Verify Family input transport and mutation boundary discovery
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilyInput|FamilyTransportHttp|FamilyMutationBoundary|FamilyConstraintErrors' > "$RUNNER_TEMP/family-boundary-tests.txt"
+          for test in FamilyInputTest FamilyTransportHttpTest FamilyMutationBoundaryTest FamilyConstraintErrorsTest; do
+            grep -Fq "Tests\\Feature\\$test::" "$RUNNER_TEMP/family-boundary-tests.txt"
+          done
+      - name: Run guarded Family input transport and mutation boundary tests
+        run: php artisan test --filter='FamilyInput|FamilyTransportHttp|FamilyMutationBoundary|FamilyConstraintErrors'
+      - name: Verify Child photo and seven Actions test discovery
+        run: |
+          vendor/bin/phpunit --list-tests --filter='ChildPhotoInfrastructure|FamilyActions' > "$RUNNER_TEMP/family-actions-tests.txt"
+          for test in ChildPhotoInfrastructureTest FamilyActionsTest; do
+            grep -Fq "Tests\\Feature\\$test::" "$RUNNER_TEMP/family-actions-tests.txt"
+          done
+      - name: Run guarded Child photo and real Family Actions tests
+        run: php artisan test --filter='ChildPhotoInfrastructure|FamilyActions'
+      - name: Verify existing Avatar compatibility after neutral image extraction
+        run: php artisan test --filter='AvatarInfrastructure|AvatarHttp|UsersAvatarFkRace'
+      - name: Discover actual Family API, selects and privacy tests
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy|FamilyWriteHttp|FamilyAuthorizationHttp|FamilyRaceHttp|FamilyFaultHttp' > "$RUNNER_TEMP/family-api-tests.txt"
+          for test in FamilyReadHttpTest FamilyApiHttpTest FamilySelectHttpTest ChildPhotoHttpTest FamilyPrivacyTest FamilyWriteHttpTest FamilyAuthorizationHttpTest FamilyRaceHttpTest FamilyFaultHttpTest; do
+            grep -Fq "Tests\\Feature\\$test::" "$RUNNER_TEMP/family-api-tests.txt"
+          done
+      - name: Run guarded actual Family API, selects and privacy tests
+        run: php artisan test --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy|FamilyWriteHttp|FamilyAuthorizationHttp|FamilyRaceHttp|FamilyFaultHttp'
+      - name: Discover guarded Family performance tests
+        run: |
+          vendor/bin/phpunit --list-tests --filter=FamilyPerformanceTest > "$RUNNER_TEMP/family-performance-tests.txt"
+          grep -Fq 'Tests\Feature\FamilyPerformanceTest::test_measure_reads_and_writes_at_four_scales' "$RUNNER_TEMP/family-performance-tests.txt"
+      - name: Measure guarded Family performance
+        run: |
+          set -o pipefail
+          php artisan test --filter=FamilyPerformanceTest | tee "$RUNNER_TEMP/family-performance.log"
+          for size in 200 500 2000 10000; do
+            grep -q "^FAMILY_PERF_SCALE {\"size\":$size," "$RUNNER_TEMP/family-performance.log"
+          done
+      - name: Verify Family route cache compatibility
+        run: |
+          php artisan route:cache
+          php artisan route:list --no-ansi
+          php artisan test --filter=IdentityScopeTest
+          php artisan route:clear
+      - name: Verify formatting before advancing schema checkpoint
+        run: vendor/bin/pint --test -v

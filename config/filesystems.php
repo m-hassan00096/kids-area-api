@@ -48,6 +48,16 @@ return [
             'report' => false,
         ],
 
+        'people-child-photos' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/people/children'),
+            'visibility' => 'private',
+            'directory_visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Images\NormalizedImage;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
@@ -21,9 +22,16 @@ use Modules\Identity\Http\Middleware\RequireStatefulBrowser;
 use Modules\Identity\Services\Avatar\AvatarStorage;
 use Modules\Identity\Services\Avatar\NormalizedAvatar;
 use Modules\Identity\Services\LoginThrottle;
+use Modules\People\Http\Middleware\NormalizeChildrenInput;
+use Modules\People\Http\Middleware\RequireFamilyCapability;
+use Modules\People\Models\Child;
 use Modules\People\Models\Customer;
+use Modules\People\Models\Guardian;
+use Modules\People\Services\Photos\ChildPhotoStorage;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\AuthenticationCommitFault;
+use Tests\Support\FamilyActionsProbe;
+use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\RolesCacheBarrier;
 use Tests\Support\UsersBoundaryProbe;
 use Tests\Support\UsersMeasuredCommit;
@@ -71,6 +79,7 @@ $barrierDir = getenv('IDENTITY_TEST_BARRIER_DIR');
 if (is_string($barrierDir) && dirname($barrierDir) === sys_get_temp_dir()
     && str_starts_with(basename($barrierDir), 'kids-auth-') && is_dir($barrierDir) && ! is_link($barrierDir)) {
     config()->set('filesystems.disks.identity-avatars.root', $barrierDir.DIRECTORY_SEPARATOR.'avatars');
+    config()->set('filesystems.disks.people-child-photos.root', $barrierDir.DIRECTORY_SEPARATOR.'child-photos');
 } else {
     http_response_code(503);
     exit;
@@ -85,6 +94,13 @@ if (is_string($mode) && str_starts_with($mode, 'activity-')
 }
 // Customer fault and barrier modes are confined to the existing disposable CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'customer-')
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket'))) {
+    http_response_code(503);
+    exit;
+}
+// Family production-route fault/barrier modes never replace the controller.
+if (is_string($mode) && str_starts_with($mode, 'family-real-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
         || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket'))) {
     http_response_code(503);
@@ -129,6 +145,39 @@ if ($mode === 'users-action-cleanup') {
         public function delete(string $key): void
         {
             throw new RuntimeException('Synthetic avatar cleanup failure: '.$key);
+        }
+    });
+}
+
+// The Family transport and coordinator are exercised without registering any
+// production domain routes before the Actions/API tasks.
+if (is_string($mode) && (str_starts_with($mode, 'family-action-') || in_array($mode, ['family-input', 'family-write', 'family-rollback', 'family-deadlock-code', 'family-ack', 'family-revoke', 'family-session'], true))) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    config()->set('filesystems.disks.people-child-photos.root', $barrierDir.DIRECTORY_SEPARATOR.'child-photos');
+    if (in_array($mode, ['family-action-photo-write-failure', 'family-action-photo-close-failure'], true)) {
+        require __DIR__.'/child-photo-io-faults.php';
+    }
+    $familyProbe = str_starts_with($mode, 'family-action-') ? FamilyActionsProbe::class : FamilyBoundaryProbe::class;
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function () use ($familyProbe): void {
+        foreach ([
+            ['POST', 'children', 'store', 'people.children.store'],
+            ['PUT', 'children/{child}', 'update', 'people.children.update'],
+            ['PUT', 'children/{child}/status', 'status', 'people.children.change_status'],
+            ['PUT', 'children/{child}/guardian', 'guardian', 'people.children.change_guardian'],
+            ['PUT', 'guardians/{guardian}', 'updateGuardian', 'people.guardians.update'],
+            ['PUT', 'guardians/{guardian}/status', 'guardianStatus', 'people.guardians.change_status'],
+            ['GET', 'children', 'read', 'people.children.index'],
+            ['GET', 'children/{child}', 'read', 'people.children.show'],
+            ['GET', 'children/{child}/photo', 'read', 'people.children.show'],
+            ['DELETE', 'children/{child}', $familyProbe === FamilyActionsProbe::class ? 'destroy' : 'read', 'people.children.delete'],
+        ] as [$method, $path, $action, $capability]) {
+            Route::match([$method], '/api/v1/'.$path, [$familyProbe, $action])
+                ->where(['child' => '[1-9][0-9]*', 'guardian' => '[1-9][0-9]*'])
+                ->middleware([RequireFamilyCapability::class.':'.$capability, NormalizeChildrenInput::class]);
         }
     });
 }
@@ -182,6 +231,26 @@ $pause = static function () use ($prefix): void {
     }
     throw new RuntimeException('Synthetic barrier timed out.');
 };
+
+// Pause after the real authorized PK read, before private file access.
+if ($mode === 'family-real-hold-photo-read') {
+    app()->instance(ChildPhotoStorage::class, new class($pause) extends ChildPhotoStorage
+    {
+        private bool $armed = true;
+
+        public function __construct(private Closure $pause) {}
+
+        public function read(string $key): NormalizedImage
+        {
+            if ($this->armed) {
+                $this->armed = false;
+                ($this->pause)();
+            }
+
+            return parent::read($key);
+        }
+    });
+}
 
 // A separate worker observes native Spatie's shared cache, not an imitation.
 // No sensitive payload, SQL or session information is returned.
@@ -306,6 +375,7 @@ $inspect = $request->headers->get('X-Identity-Test-Inspect') === '1';
 $logs = [];
 $queries = [];
 $secrets = ['synthetic-redaction-sentinel'];
+$familySecrets = [];
 if ($inspect) {
     $fields = ['password', 'currentPassword', 'passwordConfirmation'];
     if ($request->is('api/v1/users', 'api/v1/users/*')) {
@@ -314,6 +384,35 @@ if ($inspect) {
     }
     if ($request->is('api/v1/customers', 'api/v1/customers/*')) {
         $fields = [...$fields, 'name', 'mobile'];
+    }
+    if ($request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/selects')) {
+        // Authorized resources legitimately contain approved personal values.
+        // Always forbid these in logs/bindings and in error bodies; separately
+        // keep storage keys forbidden even in authorized success projections.
+        foreach (['name', 'phone', 'address', 'notes', 'birthDate', 'guardian.name', 'guardian.phone', 'guardian.address', 'filter.search'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value) && strlen($value) >= 8) {
+                $familySecrets[] = $value;
+            }
+        }
+        foreach (DB::table('children')->get(['name', 'birth_date', 'notes', 'photo_path']) as $row) {
+            foreach ((array) $row as $key => $value) {
+                if (is_string($value) && strlen($value) >= 8) {
+                    if ($key === 'photo_path') {
+                        $secrets[] = $value;
+                    } else {
+                        $familySecrets[] = $value;
+                    }
+                }
+            }
+        }
+        foreach (DB::table('guardians')->get(['name', 'phone', 'address']) as $row) {
+            foreach ((array) $row as $value) {
+                if (is_string($value) && strlen($value) >= 8) {
+                    $familySecrets[] = $value;
+                }
+            }
+        }
     }
     foreach ($fields as $field) {
         $value = $request->input($field);
@@ -370,6 +469,28 @@ if ($mode === 'customer-fault-other-constraint') {
     });
 }
 
+// Only the guarded native fixture registers these fault callbacks.
+if ($mode === 'family-real-fault-guardian') {
+    Guardian::created(static fn () => throw new RuntimeException('Synthetic Family failure: synthetic-redaction-sentinel'));
+}
+if ($mode === 'family-real-fault-child') {
+    Child::created(static fn () => throw new RuntimeException('Synthetic Family failure: synthetic-redaction-sentinel'));
+}
+if ($mode === 'family-real-fault-check') {
+    Child::created(static function (Child $child): void {
+        DB::table('children')->where('id', $child->id)->update(['gender' => 3]);
+    });
+}
+if ($mode === 'family-real-fault-cleanup') {
+    app()->instance(ChildPhotoStorage::class, new class extends ChildPhotoStorage
+    {
+        public function delete(string $key): void
+        {
+            throw new RuntimeException('Synthetic Family cleanup failure.');
+        }
+    });
+}
+
 $count = 0;
 $credentialReads = 0;
 $usersTargetReads = 0;
@@ -391,11 +512,13 @@ $selectReads = 0;
 $selectHasLimit = false;
 $customerReads = 0;
 $customerWrites = 0;
+$familyReads = 0;
+$familyWrites = 0;
 $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_start' => null];
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -440,6 +563,17 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     }
     // Shape-only counters; never capture Customer SQL bindings or values.
     // beforeExecuting remains active even inside SensitiveQueryScope.
+    // Count statements by shape, including a grouped EXISTS as one SELECT.
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom (children|guardians)\b/', $sql) === 1) {
+        $familyReads++;
+        if ($request->is('api/v1/selects')) {
+            $selectReads++;
+            $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
+        }
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) (children|guardians)\b/', $sql) === 1) {
+        $familyWrites++;
+    }
     $customerSelect = str_starts_with($sql, 'select') && preg_match('/\bfrom customers\b/', $sql) === 1;
     if ($customerSelect) {
         $customerReads++;
@@ -497,7 +631,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
             app()->forgetInstance(PermissionRegistrar::class);
             app()->bind(PermissionRegistrar::class, static fn () => throw new RuntimeException('Synthetic postcommit cache failure.'));
         }
-        if ($restoreStatements === 2 && in_array($mode, ['fault-restore-after-commit', 'fault-restore-with-timeout', 'users-probe-mutation-restore', 'users-probe-mutation-rollback-restore', 'users-action-timeout-restore', 'roles-action-timeout-restore', 'activity-timeout-restore', 'customer-timeout-restore'], true)) {
+        if ($restoreStatements === 2 && in_array($mode, ['fault-restore-after-commit', 'fault-restore-with-timeout', 'users-probe-mutation-restore', 'users-probe-mutation-rollback-restore', 'users-action-timeout-restore', 'roles-action-timeout-restore', 'activity-timeout-restore', 'customer-timeout-restore', 'family-real-timeout-restore'], true)) {
             throw new RuntimeException('Synthetic timeout restoration failure.');
         }
     }
@@ -564,7 +698,25 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         $armed = false;
         throw new RuntimeException('Synthetic postcommit native save failure.');
     }
+    if ($mode === 'family-real-fault-session' && $request->attributes->get('family_outcome') === 'committed'
+        && ($nativeSave || $nativeInsert)) {
+        $armed = false;
+        throw new RuntimeException('Synthetic Family session failure: synthetic-redaction-sentinel');
+    }
+    if ($mode === 'family-real-fault-reference' && str_starts_with($sql, 'select exists(')
+        && str_contains($sql, 'from children') && str_contains($sql, 'photo_path')
+        && $request->attributes->get('family_outcome') === 'committed') {
+        $armed = false;
+        throw new RuntimeException('Synthetic Family reference lookup failure.');
+    }
     $hit = match ($mode) {
+        'family-real-hold-insert' => str_starts_with($sql, 'insert into children '),
+        'family-real-hold-update', 'family-real-performance-hold-update' => str_starts_with($sql, 'update children set '),
+        'family-real-hold-guardian' => str_starts_with($sql, 'update guardians set '),
+        'family-real-hold-delete' => str_starts_with($sql, 'delete from children '),
+        'family-real-hold-detail-guardian' => str_starts_with($sql, 'select id, name, phone, address, is_active from guardians') && $request->is('api/v1/children/*'),
+        'family-real-hold-page' => str_starts_with($sql, 'select id, guardian_id, name, gender, birth_date, is_active from children') && $request->is('api/v1/children'),
+
         'hold-credentials', 'fault-report' => $credentialRead,
         'hold-manager', 'hold-manager-expire' => $managerLock,
         'hold-users-insert' => $userInsert,
@@ -625,7 +777,7 @@ if ($mode === 'cleanup') {
 
 // Simulate a lost acknowledgement only after a real MySQL COMMIT, without
 // changing production code, using a guarded disposable test connection.
-if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update'], true)) {
+if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
     $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
 }
 if ($mode === 'users-performance' && $request->isMethod('POST') && $request->is('api/v1/users')) {
@@ -647,17 +799,29 @@ if (in_array($mode, ['customer-performance', 'customer-performance-hold-update']
     && in_array($request->getMethod(), ['POST', 'PUT'], true)) {
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
+$familyPerformance = in_array($mode, ['family-real-performance', 'family-real-performance-hold-update'], true);
+$handlerCounters = static function (PDO $pdo): array {
+    $values = $pdo->query("SHOW SESSION STATUS WHERE Variable_name IN ('Handler_read_key', 'Handler_read_next', 'Handler_read_prev', 'Handler_read_rnd', 'Handler_read_rnd_next', 'Handler_read_first', 'Handler_read_last')")->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    return array_map(static fn ($value): int => (int) $value, $values);
+};
+$performancePdo = $familyPerformance ? $connection->getPdo() : null;
+$handlerBefore = $performancePdo === null ? [] : $handlerCounters($performancePdo);
+if ($familyPerformance && $request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians/*')
+    && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
+    $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
+}
 $commitFault = null;
-if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-action-commit-ack', 'roles-action-commit-ack', 'activity-commit-ack', 'customer-commit-ack'], true)) {
+if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-action-commit-ack', 'roles-action-commit-ack', 'activity-commit-ack', 'customer-commit-ack', 'family-real-commit-ack'], true)) {
     $commitFault = new AuthenticationCommitFault($connection->getPdo(), $connection);
     $connection->setPdo($commitFault);
 }
 
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update'], true)) {
+if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
     memory_reset_peak_usage();
 }
 $response = $kernel->handle($request);
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update'], true)) {
+if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
     $response->headers->set('X-Test-Php-Peak-Bytes', (string) memory_get_peak_usage(true));
     $usage = getrusage();
     if (is_array($usage) && isset($usage['ru_maxrss'])) {
@@ -670,10 +834,26 @@ if (in_array($mode, ['users-performance', 'roles-performance', 'activity-perform
                 'roles-performance' => 'X-Test-Roles-',
                 'activity-performance', 'activity-performance-hold-update' => 'X-Test-Activity-',
                 'customer-performance', 'customer-performance-hold-update' => 'X-Test-Customer-',
+                'family-real-performance', 'family-real-performance-hold-update' => 'X-Test-Family-',
                 default => 'X-Test-Users-',
             };
             $response->headers->set($prefix.$header, (string) round($value, 3));
         }
+    }
+}
+if ($performancePdo !== null) {
+    // Direct, metadata-only session counters; do not log queries or bindings.
+    // These are handler operations for the whole HTTP request, not exact
+    // per-statement rows examined. The observations are outside HTTP SQL count.
+    $handlerAfter = $handlerCounters($performancePdo);
+    $delta = [];
+    foreach ($handlerBefore as $key => $value) {
+        $delta[$key] = max(0, $handlerAfter[$key] - $value);
+    }
+    $response->headers->set('X-Test-Family-Handler-Reads', (string) array_sum($delta));
+    $transactionMs = $request->attributes->get('_test_users_transaction_ms');
+    if (is_float($transactionMs)) {
+        $response->headers->set('X-Test-Family-Transaction-Ms', (string) round($transactionMs, 3));
     }
 }
 if ($commitFault !== null) {
@@ -730,6 +910,23 @@ $response->headers->set('X-Test-Select-Reads', (string) $selectReads);
 $response->headers->set('X-Test-Select-Has-Limit', $selectHasLimit ? '1' : '0');
 $response->headers->set('X-Test-Customer-Reads', (string) $customerReads);
 $response->headers->set('X-Test-Customer-Writes', (string) $customerWrites);
+$response->headers->set('X-Test-Family-Reads', (string) $familyReads);
+$response->headers->set('X-Test-Family-Writes', (string) $familyWrites);
+foreach (['code', 'count'] as $metric) {
+    if ($request->attributes->has('_test_family_mysql_'.$metric)) {
+        $response->headers->set('X-Test-Family-MySQL-'.ucfirst($metric), (string) $request->attributes->get('_test_family_mysql_'.$metric));
+    }
+}
+$response->headers->set('X-Test-Family-Timeout-Statements', (string) $restoreStatements);
+$familyOutcome = $request->attributes->get('family_outcome');
+if (is_string($familyOutcome)) {
+    $response->headers->set('X-Test-Family-Outcome', $familyOutcome);
+}
+foreach (['calls', 'wait', 'commits'] as $metric) {
+    if ($request->attributes->has('_test_family_'.$metric)) {
+        $response->headers->set('X-Test-Family-'.ucfirst($metric), (string) $request->attributes->get('_test_family_'.$metric));
+    }
+}
 $customerOutcome = $request->attributes->get('customers_outcome');
 if (is_string($customerOutcome)) {
     $response->headers->set('X-Test-Customer-Outcome', $customerOutcome);
@@ -769,6 +966,14 @@ if ($inspect) {
     $usersVisible = collect($queries)->contains(fn ($query) => str_contains($query[0], 'synthetic_users_sensitive_probe'))
         || collect($queryLog)->contains(fn ($query) => str_contains($query['query'], 'synthetic_users_sensitive_probe'));
     $response->headers->set('X-Test-Users-Sensitive-Query-Visible', $usersVisible ? '1' : '0');
+    $familyVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query[0]) === 1)
+        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query['query']) === 1);
+    $response->headers->set('X-Test-Family-Sensitive-Query-Visible', $familyVisible ? '1' : '0');
+    $response->headers->set('X-Test-Family-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Family lock timeout restoration failed.') ? '1' : '0');
+    $response->headers->set('X-Test-Family-Cleanup-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Child photo lifecycle retained file.') ? '1' : '0');
+    $response->headers->set('X-Test-Family-Outcome-Reported', collect($logs)->contains(fn ($log) => $log[0] === 'API operation failed.'
+        && ($log[1]['request_id'] ?? null) === $response->headers->get('X-Request-ID')
+        && is_string($familyOutcome) && ($log[1]['mutation_outcome'] ?? null) === $familyOutcome) ? '1' : '0');
     $response->headers->set('X-Test-Native-Session-Query-Visible', $nativeVisible ? '1' : '0');
     $correlated = collect($logs)->contains(fn ($log) => $log[0] === 'API operation failed.' && ($log[1]['request_id'] ?? null) === $response->headers->get('X-Request-ID'));
     $response->headers->set('X-Test-Correlated-Report', $correlated ? '1' : '0');
@@ -825,6 +1030,12 @@ if ($inspect) {
     foreach (array_unique($secrets) as $secret) {
         if (is_string($secret) && strlen($secret) >= 8
             && (str_contains($log, $secret) || str_contains($queryLog, $secret) || str_contains($body, $secret))) {
+            $safe = false;
+        }
+    }
+    foreach (array_unique($familySecrets) as $secret) {
+        if (str_contains($log, $secret) || str_contains($queryLog, $secret)
+            || ($response->getStatusCode() >= 400 && str_contains($body, $secret))) {
             $safe = false;
         }
     }

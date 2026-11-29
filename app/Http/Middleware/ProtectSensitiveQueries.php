@@ -15,14 +15,28 @@ final class ProtectSensitiveQueries
     {
         // Credential/access operations in Identity need suppression, not every
         // business API. All Users endpoints exclusively handle staff PII, keys
-        // or credentials. Role access-management and Customer PII queries are protected as well;
+        // or credentials. Role access-management and People PII queries are protected as well;
         // match the path before effective-method dispatch.
         // Native session I/O is independently protected by the
         // database session handler, including on future non-Identity routes.
-        if (! $request->is('api/v1/auth/*', 'api/v1/profile/*', 'api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/customers', 'api/v1/customers/*')) {
-            return $next($request);
+        if (! $request->is('api/v1/auth/*', 'api/v1/profile/*', 'api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*')) {
+            // Keep Core Select dispatch unchanged; its data-backed providers
+            // individually suppress sensitive queries. Prevent caching Family batches.
+            $keys = $request->query->all()['selects'] ?? null;
+            $response = $next($request);
+            if ($request->is('api/v1/selects') && is_string($keys)
+                && array_intersect(explode(',', $keys), ['guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses']) !== []) {
+                $response->headers->set('Cache-Control', 'private, no-store');
+            }
+
+            return $response;
         }
 
-        return SensitiveQueryScope::run(DB::connection(), fn () => $next($request));
+        $response = SensitiveQueryScope::run(DB::connection(), fn () => $next($request));
+        if ($request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*')) {
+            $response->headers->set('Cache-Control', 'private, no-store');
+        }
+
+        return $response;
     }
 }

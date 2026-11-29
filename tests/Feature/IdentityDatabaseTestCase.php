@@ -23,6 +23,8 @@ abstract class IdentityDatabaseTestCase extends TestCase
         $this->assertSame('kids_area_test', $connection->getDatabaseName());
         $this->assertSame('kids_area_ci', $connection->getConfig('username'));
         $this->assertSame('127.0.0.1', $connection->getConfig('host'));
+        $this->assertSame('3306', (string) $connection->getConfig('port'));
+        $this->assertEmpty($connection->getConfig('unix_socket'));
         $server = $connection->selectOne('SELECT DATABASE() AS db, CURRENT_USER() AS principal, VERSION() AS version, @@default_storage_engine AS engine');
         $this->assertSame('kids_area_test', $server->db);
         $this->assertStringStartsWith('kids_area_ci@', $server->principal);

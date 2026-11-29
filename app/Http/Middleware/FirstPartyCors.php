@@ -11,7 +11,7 @@ final class FirstPartyCors extends HandleCors
 {
     public function handle($request, Closure $next)
     {
-        if ($request->is('api/v1/auth/*', 'api/v1/profile/*', 'api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/activities', 'api/v1/activities/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/selects', 'sanctum/csrf-cookie')) {
+        if ($request->is('api/v1/auth/*', 'api/v1/profile/*', 'api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/activities', 'api/v1/activities/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/selects', 'sanctum/csrf-cookie')) {
             $this->assertBrowser($request);
             $this->assertMethodOverride($request);
         }
@@ -32,9 +32,17 @@ final class FirstPartyCors extends HandleCors
         }
 
         $mediaType = strtolower(trim(explode(';', (string) $request->headers->get('Content-Type'), 2)[0]));
+        $path = $request->getPathInfo();
+        $usersUpdate = preg_match('#\A/api/v1/users/[1-9][0-9]*\z#D', $path) === 1;
+        $childUpdate = preg_match('#\A/api/v1/children/([1-9][0-9]*)\z#D', $path, $match) === 1;
+        if ($childUpdate) {
+            $max = (string) PHP_INT_MAX;
+            $id = $match[1];
+            $childUpdate = strlen($id) < strlen($max) || (strlen($id) === strlen($max) && strcmp($id, $max) <= 0);
+        }
         abort_unless($request->getRealMethod() === 'POST'
             && $mediaType === 'multipart/form-data'
-            && preg_match('#\A/api/v1/users/[1-9][0-9]*\z#D', $request->getPathInfo()) === 1
+            && ($usersUpdate || $childUpdate)
             && $body['_method'] === 'PUT'
             && $request->getMethod() === 'PUT', 422);
     }

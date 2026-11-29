@@ -17,11 +17,11 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         app(SeedIdentityCatalogueAction::class)->execute();
 
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
-        $this->assertSame(18, Permission::count());
+        $this->assertSame(27, Permission::count());
         $this->assertEqualsCanonicalizing([
             'migrations', 'users', 'roles', 'permissions', 'model_has_roles',
             'model_has_permissions', 'role_has_permissions', 'sessions', 'identity_login_throttles',
-            'activities', 'identity_feature_provisions', 'customers',
+            'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children',
         ], DB::table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA = DATABASE()')->pluck('TABLE_NAME')->all());
         $this->assertEqualsCanonicalizing([
             'PRIMARY', 'users_username_unique', 'users_email_unique', 'users_phone_unique', 'users_avatar_key_unique',
@@ -61,6 +61,13 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/activities/{activity}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/customers' => ['POST'],
             'api/v1/customers/{customer}' => ['GET', 'HEAD', 'PUT'],
+            'api/v1/children' => ['GET', 'HEAD', 'POST'],
+            'api/v1/children/{child}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/children/{child}/status' => ['PUT'],
+            'api/v1/children/{child}/guardian' => ['PUT'],
+            'api/v1/children/{child}/photo' => ['GET', 'HEAD'],
+            'api/v1/guardians/{guardian}' => ['PUT'],
+            'api/v1/guardians/{guardian}/status' => ['PUT'],
         ];
         foreach (Route::getRoutes() as $route) {
             if (isset($approvedRoutes[$route->uri()])) {
@@ -72,9 +79,9 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
 
                 continue;
             }
-            $this->fail('Unexpected route in approved Identity, Activities and Customers checkpoint inventory: '.$route->uri());
+            $this->fail('Unexpected route in approved Identity, Activities and People checkpoint inventory: '.$route->uri());
         }
-        // Only the approved implemented Identity, Activities and Customers routes may be registered.
+        // Only the approved implemented Identity, Activities and People routes may be registered.
         $this->assertSame([], $approvedRoutes);
     }
 }
