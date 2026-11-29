@@ -21,7 +21,7 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         $this->assertEqualsCanonicalizing([
             'migrations', 'users', 'roles', 'permissions', 'model_has_roles',
             'model_has_permissions', 'role_has_permissions', 'sessions', 'identity_login_throttles',
-            'activities', 'identity_feature_provisions', 'customers',
+            'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children',
         ], DB::table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA = DATABASE()')->pluck('TABLE_NAME')->all());
         $this->assertEqualsCanonicalizing([
             'PRIMARY', 'users_username_unique', 'users_email_unique', 'users_phone_unique', 'users_avatar_key_unique',

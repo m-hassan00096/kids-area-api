@@ -450,3 +450,12 @@ jobs:
           grep -q '^FAMILY_PREFLIGHT_LITERAL_SEARCH ' "$RUNNER_TEMP/family-preflight.log"
           grep -q '^FAMILY_PREFLIGHT_CONSTRAINTS {' "$RUNNER_TEMP/family-preflight.log"
           grep -q '^FAMILY_PREFLIGHT_RESULT {' "$RUNNER_TEMP/family-preflight.log"
+      - name: Verify actual Family schema and forward migration tests
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilySchema|FamilyForwardMigration' > "$RUNNER_TEMP/family-schema-tests.txt"
+          grep -Fq 'Tests\Feature\FamilySchemaTest::' "$RUNNER_TEMP/family-schema-tests.txt"
+          grep -Fq 'Tests\Feature\FamilyForwardMigrationTest::test_family_forward_migration_preserves_the_populated_eleven_migration_baseline' "$RUNNER_TEMP/family-schema-tests.txt"
+          php artisan test --filter=FamilySchema
+          set -o pipefail
+          php artisan test --filter=FamilyForwardMigration | tee "$RUNNER_TEMP/family-forward.log"
+          grep -q '^FAMILY_FORWARD_MIGRATION {' "$RUNNER_TEMP/family-forward.log"
