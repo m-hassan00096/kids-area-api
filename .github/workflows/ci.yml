@@ -491,12 +491,12 @@ jobs:
         run: php artisan test --filter='AvatarInfrastructure|AvatarHttp|UsersAvatarFkRace'
       - name: Discover actual Family API, selects and privacy tests
         run: |
-          vendor/bin/phpunit --list-tests --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy' > "$RUNNER_TEMP/family-api-tests.txt"
-          for test in FamilyReadHttpTest FamilyApiHttpTest FamilySelectHttpTest ChildPhotoHttpTest FamilyPrivacyTest; do
+          vendor/bin/phpunit --list-tests --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy|FamilyWriteHttp|FamilyAuthorizationHttp|FamilyRaceHttp|FamilyFaultHttp' > "$RUNNER_TEMP/family-api-tests.txt"
+          for test in FamilyReadHttpTest FamilyApiHttpTest FamilySelectHttpTest ChildPhotoHttpTest FamilyPrivacyTest FamilyWriteHttpTest FamilyAuthorizationHttpTest FamilyRaceHttpTest FamilyFaultHttpTest; do
             grep -Fq "Tests\\Feature\\$test::" "$RUNNER_TEMP/family-api-tests.txt"
           done
       - name: Run guarded actual Family API, selects and privacy tests
-        run: php artisan test --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy'
+        run: php artisan test --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy|FamilyWriteHttp|FamilyAuthorizationHttp|FamilyRaceHttp|FamilyFaultHttp'
       - name: Verify Family route cache compatibility
         run: |
           php artisan route:cache

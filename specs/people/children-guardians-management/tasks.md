@@ -1,6 +1,6 @@
 # People F02 — Children & Guardians Management: Implementation Tasks
 
-> Status: T01–T24 verified (24/41, 58.5%). T25–T30 implementation on feature branch; exact-head CI pending. AC08 Passed; other ACs Not Run. No merge or live operations.
+> Status: T01–T24 verified (24/41, 58.5%). T25–T30 authored; focused API evidence 5/6 passed before HEAD harness correction. T31–T37 integration/race/fault/privacy tests authored and pending exact-head CI/review. AC08 Passed, other 27 Not Run; no merge/live operation.
 > Sources: [spec](spec.md), [technical plan](plan.md), [People reference](../../../docs/03-modules/people.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md), [handoff](../../../docs/00-overview/kids-area-conversation-handoff.md).
 > Verified baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged F01 PR #19; prior CI [46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) passed on identical reviewed F01 tree (293 tests / 23,124 assertions, Pint 257, 27 route entries). Current docs PR [#20](https://github.com/m-hassan00096/kids-area-api/pull/20), plan commit `699912ed3f0102df813a46a1e5128429ff63f758`. Prior results are F01/baseline evidence only, not F02.
 > Implementation branch: feature/people-children-guardians-management from verified merged documentation commit 4ab04873d2df08970e863b3b06cee132517646f2. User separately authorized implementation. Draft implementation PR opened after first commit.
@@ -198,3 +198,9 @@ User subsequently authorized T08–T12 continuation. T07 exact evidence-head c02
 
 
 - **T25–T30 implementation checkpoint:** Actual People routes, typed queries/resources and snapshot, authorized read-photo, five registered selects, privacy controls and guarded HTTP tests implemented. T25–T30 remain unchecked pending actual exact-head evidence; T31+ and merge deferred.
+
+
+## 10. T25–T37 continuation checkpoint
+- T24 evidence-head CI 46260168843 all four jobs success: Foundation 389 tests/25,340 assertions, Pint 309, 27 route entries before Family registration.
+- T25–T30 CI 46263561435 failed discovery because FamilySelectHttpTest::options collided with inherited Laravel HTTP helper; corrected test-only in 52308c1a. CI 46264649530 Family job 141351793681 reached actual native API suite: 5 passed, 1 failed (301 assertions); private binary HEAD request did not complete in cURL fixture. Activity and Customer passed; Family schema 4/232, forward 1/98, scope/Customer 4/214, grants 69/1663, boundary 61/395, actions 7/319, Avatar compatibility 11/636. Added explicit CURLOPT_NOBODY for HEAD in native fixture; no claim of corrected result before execution.
+- Authored guarded real production-route test modes, metadata-only MySQL observation, full nine-capability/default role matrix, JSON validation and independent Customer/Guardian contact, >200 full Guardian options, real multipart invalid bytes and dimensions, protected binary and Cairo midnight, concurrent duplicate/status/transfer/edit/delete/authority/snapshot/photo interleavings, actual lock wait/deadlock and commit/fault/reference cleanup tests, nested privacy scope. Additional narrow defense: Child model hides photo_path, Family Select batches no-store, dontFlash filter.search. Core registry unchanged; no migrations, dependencies, deployment or real data operations. All T25–T37 still unchecked until actual CI evidence and remaining scenario coverage reviewed. No performance benchmarks T38+, no merge.

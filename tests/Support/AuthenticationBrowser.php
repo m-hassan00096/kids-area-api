@@ -57,6 +57,7 @@ final class AuthenticationBrowser
         $pending = new AuthenticationPendingRequest($handle, $this);
         curl_setopt_array($handle, [
             CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_NOBODY => $method === 'HEAD',
             CURLOPT_HTTPHEADER => array_map(fn ($name, $value) => $name.': '.$value, array_keys($headers), $headers),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 3,

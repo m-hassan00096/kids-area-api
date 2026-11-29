@@ -20,6 +20,8 @@ final class Child extends Model
         'notes',
     ];
 
+    protected $hidden = ['photo_path'];
+
     protected $attributes = ['is_active' => ChildStatus::ACTIVE->value];
 
     protected function casts(): array

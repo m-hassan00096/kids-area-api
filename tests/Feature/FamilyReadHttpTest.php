@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\People\Support\ChildAge;
@@ -91,5 +92,10 @@ class FamilyReadHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(5, ChildAge::completedYears($birth, '2025-03-01'));
         $this->assertSame(4, ChildAge::completedYears($birth, '2024-02-29'));
         $this->assertNull(ChildAge::completedYears(null, '2025-03-01'));
+        $zone = new DateTimeZone('Africa/Cairo');
+        $before = new DateTimeImmutable('2025-02-28T21:59:59Z');
+        $after = new DateTimeImmutable('2025-02-28T22:00:00Z');
+        $this->assertSame(4, ChildAge::completedYears($birth, $before->setTimezone($zone)->format('Y-m-d')));
+        $this->assertSame(5, ChildAge::completedYears($birth, $after->setTimezone($zone)->format('Y-m-d')));
     }
 }

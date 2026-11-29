@@ -20,7 +20,16 @@ final class ProtectSensitiveQueries
         // Native session I/O is independently protected by the
         // database session handler, including on future non-Identity routes.
         if (! $request->is('api/v1/auth/*', 'api/v1/profile/*', 'api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*')) {
-            return $next($request);
+            // Keep Core Select dispatch unchanged; its data-backed providers
+            // individually suppress sensitive queries. Prevent caching Family batches.
+            $keys = $request->query->all()['selects'] ?? null;
+            $response = $next($request);
+            if ($request->is('api/v1/selects') && is_string($keys)
+                && array_intersect(explode(',', $keys), ['guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses']) !== []) {
+                $response->headers->set('Cache-Control', 'private, no-store');
+            }
+
+            return $response;
         }
 
         $response = SensitiveQueryScope::run(DB::connection(), fn () => $next($request));

@@ -40,11 +40,25 @@ class FamilySelectHttpTest extends AuthenticationHttpTestCase
             ['label' => 'peopleStatuses', 'options' => $this->enumOptions([ChildStatus::ACTIVE, ChildStatus::INACTIVE])],
         ], $response->json()['data']);
         $this->assertSame('2', $response->header('X-Test-Select-Reads'));
+        $this->assertStringContainsString('no-store', $response->header('Cache-Control'));
         $this->assertSame('2', $response->header('X-Test-Family-Reads'));
         $this->assertSame('0', $response->header('X-Test-Select-Has-Limit'));
         $this->assertSame('0', $response->header('X-Test-Family-Writes'));
         $this->assertSame(422, $browser->request('GET', '/api/v1/selects?selects='.$keys.',customers')->status);
         $this->assertSame(422, $browser->request('GET', '/api/v1/selects?selects=children')->status);
+
+        // More than an ordinary page of active and linked/inactive Guardians.
+        for ($i = 4; $i <= 210; $i++) {
+            $id = DB::table('guardians')->insertGetId(['name' => 'Fixture '.str_pad((string) $i, 3, '0', STR_PAD_LEFT),
+                'phone' => str_pad((string) $i, 11, '0', STR_PAD_LEFT), 'is_active' => $i % 2]);
+            DB::table('children')->insert(['name' => 'Synthetic child', 'gender' => 1, 'guardian_id' => $id, 'is_active' => 0]);
+        }
+        $full = $browser->request('GET', '/api/v1/selects?selects=childFilterGuardians,guardians');
+        $this->assertSame(200, $full->status);
+        $this->assertCount(209, $full->json()['data'][0]['options']);
+        $this->assertCount(105, $full->json()['data'][1]['options']);
+        $this->assertSame('2', $full->header('X-Test-Family-Reads'));
+        $this->assertSame('0', $full->header('X-Test-Select-Has-Limit'));
 
         $role = Role::create(['name' => 'family-select-show-only', 'guard_name' => 'web', 'is_active' => true]);
         $role->givePermissionTo(Permission::findByName('people.children.show', 'web'));
