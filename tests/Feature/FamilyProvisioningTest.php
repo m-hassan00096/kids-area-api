@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exceptions\BusinessException;
 use Illuminate\Database\QueryException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -276,7 +277,12 @@ class FamilyProvisioningTest extends IdentityDatabaseTestCase
         $oldManager = $this->keys($manager);
         $oldReception = $this->keys($reception);
         $armed = true;
-        Log::spy();
+        $warnings = [];
+        Log::listen(static function (MessageLogged $event) use (&$warnings): void {
+            if ($event->message === 'Family provisioning cache invalidation failed.') {
+                $warnings[] = [$event->level, $event->context];
+            }
+        });
         DB::connection()->beforeExecuting(function (string $query) use (&$armed): void {
             if ($armed && DB::transactionLevel() === 0 && str_starts_with(strtolower($query), 'set session innodb_lock_wait_timeout = ')
                 && DB::table('identity_feature_provisions')->where('feature_key', FamilyCatalogueGrants::FEATURE_KEY)->exists()) {
@@ -289,7 +295,7 @@ class FamilyProvisioningTest extends IdentityDatabaseTestCase
         try {
             $this->assertTrue(app(ProvisionFamilyCatalogueAction::class)->execute());
             $this->assertFalse($armed);
-            Log::shouldHaveReceived('warning')->with('Family provisioning cache invalidation failed.', ['exception_class' => RuntimeException::class])->once();
+            $this->assertSame([['warning', ['exception_class' => RuntimeException::class]]], $warnings);
         } finally {
             app()->instance(PermissionRegistrar::class, $registrar);
             $registrar->forgetCachedPermissions();
