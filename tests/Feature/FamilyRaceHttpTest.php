@@ -273,4 +273,126 @@ class FamilyRaceHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(0, DB::table('children')->count());
         $this->assertSame(1, DB::table('guardians')->count());
     }
+    public function test_reverse_conflicts_shared_guardian_same_target_and_edit_then_delete(): void
+    {
+        $actor = $this->user('Family.Race.Reverse');
+        $a = $this->browser($this->server());
+        $b = $this->browser($this->server());
+        $this->assertSame(200, $a->login($actor->username)->status);
+        $this->assertSame(200, $b->login($actor->username)->status);
+        $firstGuardian = $this->familyGuardian('01000000001');
+        $secondGuardian = $this->familyGuardian('01000000002');
+        $child = $this->familyChild($firstGuardian, 'Original child');
+        $path = '/api/v1/children';
+        $target = $path.'/'.$child;
+        $before = (array) DB::table('children')->where('id', $child)->first();
+        [$first, $second] = $this->race(
+            $a->prepare('POST', $path, ['name' => 'Create wins', 'gender' => 1, 'guardianId' => $firstGuardian], $this->familyMode('family-real-hold-insert', 'first')),
+            $b->prepare('PUT', $target, ['name' => 'Create wins', 'gender' => 2], $this->familyMode('family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first, 201);
+        $this->familyConflict($second, 'CHILD_NAME_ALREADY_EXISTS', 1062);
+        $this->assertSame($before, (array) DB::table('children')->where('id', $child)->first());
+        $source = $this->familyChild($secondGuardian, 'Transfer wins');
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $path.'/'.$source.'/guardian', ['guardianId' => $firstGuardian], $this->familyMode('family-real-hold-update', 'first')),
+            $b->prepare('PUT', $target, ['name' => 'Transfer wins', 'gender' => 2], $this->familyMode('family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first);
+        $this->familyConflict($second, 'CHILD_NAME_ALREADY_EXISTS', 1062);
+        $this->assertSame($before, (array) DB::table('children')->where('id', $child)->first());
+        $source = $this->familyChild($secondGuardian, 'Rename wins');
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $target, ['name' => 'Rename wins', 'gender' => 2], $this->familyMode('family-real-hold-update', 'first')),
+            $b->prepare('PUT', $path.'/'.$source.'/guardian', ['guardianId' => $firstGuardian], $this->familyMode('family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first);
+        $this->familyConflict($second, 'CHILD_NAME_ALREADY_EXISTS', 1062);
+        $this->assertSame($secondGuardian, DB::table('children')->where('id', $source)->value('guardian_id'));
+
+        $guardianPath = '/api/v1/guardians/'.$firstGuardian;
+        foreach ([true, false] as $guardianFirst) {
+            $guardianFields = ['name' => $guardianFirst ? 'Shared contact first' : 'Shared contact second', 'phone' => '01000000001'];
+            $childFields = ['name' => $guardianFirst ? 'Edited first round' : 'Edited second round', 'gender' => 2];
+            [$first, $second] = $this->race(
+                $a->prepare('PUT', $guardianFirst ? $guardianPath : $target, $guardianFirst ? $guardianFields : $childFields, $this->familyMode($guardianFirst ? 'family-real-hold-guardian' : 'family-real-hold-update', 'first')),
+                $b->prepare('PUT', $guardianFirst ? $target : $guardianPath, $guardianFirst ? $childFields : $guardianFields, $this->familyMode('family-real-observe', 'second')),
+                'manager',
+            );
+            $this->familyCommitted($first);
+            $this->familyCommitted($second);
+            $this->assertSame($childFields['name'], DB::table('children')->where('id', $child)->value('name'));
+            $items = $a->request('GET', $path.'?filter[guardianId]='.$firstGuardian)->json()['data']['items'];
+            $this->assertCount(3, $items);
+            foreach ($items as $item) {
+                $this->assertSame($guardianFields['name'], $item['guardian']['name']);
+            }
+        }
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $target.'/guardian', ['guardianId' => $firstGuardian, 'relationship' => 2], $this->familyMode('family-real-hold-update', 'first')),
+            $b->prepare('PUT', $target.'/status', ['isActive' => 0], $this->familyMode('family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first);
+        $this->familyCommitted($second);
+        $row = DB::table('children')->where('id', $child)->first();
+        $this->assertSame($firstGuardian, $row->guardian_id);
+        $this->assertSame(2, $row->relationship);
+        $this->assertSame(0, $row->is_active);
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $target, ['name' => 'Edit before deletion', 'gender' => 1], $this->familyMode('family-real-hold-update', 'first')),
+            $b->prepare('DELETE', $target, options: $this->familyMode('family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first);
+        $this->familyCommitted($second);
+        $this->assertFalse(DB::table('children')->where('id', $child)->exists());
+        $this->assertSame(2, DB::table('guardians')->count());
+    }
+
+    public function test_parallel_replacements_and_removals_keep_only_the_authoritative_file(): void
+    {
+        $actor = $this->user('Family.Race.PhotoWrites');
+        $a = $this->browser($this->server());
+        $b = $this->browser($this->server());
+        $this->assertSame(200, $a->login($actor->username)->status);
+        $this->assertSame(200, $b->login($actor->username)->status);
+        $id = $this->familyChild($this->familyGuardian('01000000001'));
+        $path = '/api/v1/children/'.$id;
+        $root = $this->barrierDir.'/child-photos/';
+        $fields = ['_method' => 'PUT', 'name' => 'Child', 'gender' => '1'];
+        $this->familyCommitted($a->request('POST', $path, options: $this->familyUpload($fields, AvatarFixtures::image('png'))));
+        [$first, $second] = $this->race(
+            $a->prepare('POST', $path, options: $this->familyUpload($fields, AvatarFixtures::image('png', 16), 'family-real-hold-update', 'first')),
+            $b->prepare('POST', $path, options: $this->familyUpload($fields, AvatarFixtures::image('png', 32), 'family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first);
+        $this->familyCommitted($second);
+        $key = DB::table('children')->value('photo_path');
+        $this->assertSame([$root.$key], glob($root.'*'));
+        [$first, $second] = $this->race(
+            $a->prepare('POST', $path, options: $this->familyUpload($fields, AvatarFixtures::image('png', 48), 'family-real-hold-update', 'first')),
+            $b->prepare('PUT', $path, ['name' => 'Child', 'gender' => 1, 'removePhoto' => true], $this->familyMode('family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first);
+        $this->familyCommitted($second);
+        $this->assertNull(DB::table('children')->value('photo_path'));
+        $this->assertSame([], glob($root.'*') ?: []);
+        $this->familyCommitted($a->request('POST', $path, options: $this->familyUpload($fields, AvatarFixtures::image('png'))));
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $path, ['name' => 'Child', 'gender' => 1, 'removePhoto' => true], $this->familyMode('family-real-hold-update', 'first')),
+            $b->prepare('POST', $path, options: $this->familyUpload($fields, AvatarFixtures::image('png', 64), 'family-real-observe', 'second')),
+            'manager',
+        );
+        $this->familyCommitted($first);
+        $this->familyCommitted($second);
+        $key = DB::table('children')->value('photo_path');
+        $this->assertSame([$root.$key], glob($root.'*'));
+        $this->assertSame(file_get_contents($root.$key), $a->request('GET', $path.'/photo')->body);
+    }
 }

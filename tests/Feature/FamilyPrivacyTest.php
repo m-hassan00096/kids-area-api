@@ -30,6 +30,19 @@ class FamilyPrivacyTest extends AuthenticationHttpTestCase
             $this->assertSame('0', $response->header('X-Test-Error-Report-Count'));
             $this->assertStringContainsString('no-store', $response->header('Cache-Control'));
         }
+        $bad = $browser->request('PUT', '/api/v1/children/'.$child, [
+            'name' => 'Synthetic private submitted name', 'gender' => 1, 'guardian' => ['phone' => '01000000099'],
+            'unknownSyntheticPrivateField' => 'Never echo this value',
+        ], $options);
+        $this->assertSame(422, $bad->status);
+        $this->assertArrayHasKey('request', $bad->json()['errors']);
+        foreach (['Synthetic private submitted name', '01000000099', 'unknownSyntheticPrivateField', 'Never echo this value'] as $secret) {
+            $this->assertStringNotContainsString($secret, $bad->body);
+            $payload = DB::table('sessions')->where('id', $browser->sessionId())->value('payload');
+            $this->assertStringNotContainsString($secret, (string) base64_decode($payload, true));
+        }
+        $this->assertSame('0', $bad->header('X-Test-Error-Report-Count'));
+        $this->assertSame('1', $bad->header('X-Test-Redacted'));
         $fault = $browser->request('GET', '/api/v1/children/'.$child.'/photo', options: $options);
         $this->assertSame(500, $fault->status);
         $this->assertSame('0', $fault->header('X-Test-Family-Sensitive-Query-Visible'));

@@ -2,17 +2,25 @@
 
 namespace Tests\Feature;
 
+use App\Services\Select\SelectRegistry;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
 use Modules\People\Enums\ChildGender;
 use Modules\People\Enums\ChildStatus;
 use Modules\People\Enums\GuardianRelationship;
+use ReflectionProperty;
 
 class FamilySelectHttpTest extends AuthenticationHttpTestCase
 {
     public function test_family_providers_exact_contract_and_all_or_nothing_authorization(): void
     {
+        // Inspect the actual booted registry in the test, without a public discovery API.
+        $providers = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
+        $this->assertEqualsCanonicalizing([
+            'roles', 'userFilterRoles', 'permissions', 'activities', 'activeActivities', 'customers',
+            'guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses',
+        ], array_keys($providers));
         $server = $this->server();
         $manager = $this->user('Family.Select.Manager');
         $browser = $this->browser($server);

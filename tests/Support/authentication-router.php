@@ -375,6 +375,7 @@ $inspect = $request->headers->get('X-Identity-Test-Inspect') === '1';
 $logs = [];
 $queries = [];
 $secrets = ['synthetic-redaction-sentinel'];
+$familySecrets = [];
 if ($inspect) {
     $fields = ['password', 'currentPassword', 'passwordConfirmation'];
     if ($request->is('api/v1/users', 'api/v1/users/*')) {
@@ -385,18 +386,30 @@ if ($inspect) {
         $fields = [...$fields, 'name', 'mobile'];
     }
     if ($request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/selects')) {
-        $fields = [...$fields, 'name', 'phone', 'address', 'notes', 'birthDate', 'guardian.name', 'guardian.phone', 'guardian.address', 'filter.search'];
+        // Authorized resources legitimately contain approved personal values.
+        // Always forbid these in logs/bindings and in error bodies; separately
+        // keep storage keys forbidden even in authorized success projections.
+        foreach (['name', 'phone', 'address', 'notes', 'birthDate', 'guardian.name', 'guardian.phone', 'guardian.address', 'filter.search'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value) && strlen($value) >= 8) {
+                $familySecrets[] = $value;
+            }
+        }
         foreach (DB::table('children')->get(['name', 'birth_date', 'notes', 'photo_path']) as $row) {
-            foreach ((array) $row as $value) {
+            foreach ((array) $row as $key => $value) {
                 if (is_string($value) && strlen($value) >= 8) {
-                    $secrets[] = $value;
+                    if ($key === 'photo_path') {
+                        $secrets[] = $value;
+                    } else {
+                        $familySecrets[] = $value;
+                    }
                 }
             }
         }
         foreach (DB::table('guardians')->get(['name', 'phone', 'address']) as $row) {
             foreach ((array) $row as $value) {
                 if (is_string($value) && strlen($value) >= 8) {
-                    $secrets[] = $value;
+                    $familySecrets[] = $value;
                 }
             }
         }
@@ -989,6 +1002,12 @@ if ($inspect) {
     foreach (array_unique($secrets) as $secret) {
         if (is_string($secret) && strlen($secret) >= 8
             && (str_contains($log, $secret) || str_contains($queryLog, $secret) || str_contains($body, $secret))) {
+            $safe = false;
+        }
+    }
+    foreach (array_unique($familySecrets) as $secret) {
+        if (str_contains($log, $secret) || str_contains($queryLog, $secret)
+            || ($response->getStatusCode() >= 400 && str_contains($body, $secret))) {
             $safe = false;
         }
     }

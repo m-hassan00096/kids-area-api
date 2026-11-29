@@ -108,6 +108,13 @@ class FamilyAuthorizationHttpTest extends AuthenticationHttpTestCase
             $this->assertSame(403, $denied->status);
             $this->assertSame('0', $denied->header('X-Test-Family-Reads'));
         }
+        $expiring = $this->browser($server);
+        $expiring->timeMs = $admin->timeMs;
+        $this->assertSame(200, $expiring->login($actor->username)->status);
+        $expiring->timeMs += 43200000;
+        $denied = $expiring->request('GET', $path);
+        $this->assertSame(401, $denied->status);
+        $this->assertSame('0', $denied->header('X-Test-Family-Reads'));
         $this->assertSame('Protected child', DB::table('children')->value('name'));
     }
 }
