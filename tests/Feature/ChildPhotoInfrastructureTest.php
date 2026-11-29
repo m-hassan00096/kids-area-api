@@ -110,10 +110,16 @@ class ChildPhotoInfrastructureTest extends IdentityDatabaseTestCase
         // reference and immutable bytes, with no live infrastructure access.
         $reference = DB::table('children')->where('id', $child)->value('photo_path');
         $backup = $storage->read($reference);
-        $restored = $storage->stage($backup);
-        $this->assertSame($backup->bytes, $storage->read($restored)->bytes);
-        $life->finish($restored, null, 'rolled_back');
-        $this->assertFileDoesNotExist($this->root.'/photos/'.$restored);
+        $rows = DB::table('children')->where('id', $child)->first();
+        // Restore into an entirely separate synthetic root using the exact
+        // original immutable key, not an arbitrary new application key.
+        $restoreRoot = $this->root.'/restore';
+        $this->assertTrue(mkdir($restoreRoot, 0700));
+        $this->assertSame(strlen($backup->bytes), file_put_contents($restoreRoot.'/'.$reference, $backup->bytes));
+        $this->assertTrue(chmod($restoreRoot.'/'.$reference, 0600));
+        config()->set('filesystems.disks.people-child-photos.root', $restoreRoot);
+        $this->assertSame($backup->bytes, $storage->read($rows->photo_path)->bytes);
+        config()->set('filesystems.disks.people-child-photos.root', $this->root.'/photos');
         $this->assertSame($new, DB::table('children')->where('id', $child)->value('photo_path'));
     }
 

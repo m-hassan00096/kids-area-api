@@ -146,6 +146,9 @@ if (is_string($mode) && str_starts_with($mode, 'family-')) {
         exit;
     }
     config()->set('filesystems.disks.people-child-photos.root', $barrierDir.DIRECTORY_SEPARATOR.'child-photos');
+    if (in_array($mode, ['family-action-photo-write-failure', 'family-action-photo-close-failure'], true)) {
+        require __DIR__.'/child-photo-io-faults.php';
+    }
     $familyProbe = str_starts_with($mode, 'family-action-') ? FamilyActionsProbe::class : FamilyBoundaryProbe::class;
     Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function () use ($familyProbe): void {
         foreach ([

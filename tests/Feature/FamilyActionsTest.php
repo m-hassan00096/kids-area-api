@@ -60,11 +60,16 @@ class FamilyActionsTest extends AuthenticationHttpTestCase
         $this->assertSame(0, (int) $changed->is_active);
         $this->assertSame(3, (int) $changed->relationship);
         $this->assertSame(2, DB::table('guardians')->count());
+        $this->success($this->familyRequest($browser, 'POST', '/children', ['name' => 'Renamed', 'gender' => 1, 'guardianId' => (int) $guardian->id]), 201);
+        $conflict = $this->familyRequest($browser, 'PUT', $path.'/guardian', ['guardianId' => (int) $guardian->id]);
+        $this->assertSame(409, $conflict->status);
+        $this->assertSame('CHILD_NAME_ALREADY_EXISTS', $conflict->json()['errors']['code']);
+        $this->assertSame((array) $changed, (array) DB::table('children')->where('id', $child->id)->first());
         $conflict = $this->familyRequest($browser, 'PUT', '/guardians/'.$newGuardian->id, ['name' => 'Duplicate', 'phone' => '01000000001']);
         $this->assertSame(409, $conflict->status);
         $this->assertSame('GUARDIAN_PHONE_ALREADY_EXISTS', $conflict->json()['errors']['code']);
         $this->success($this->familyRequest($browser, 'DELETE', $path));
-        $this->assertSame(1, DB::table('children')->count());
+        $this->assertSame(2, DB::table('children')->count());
         $this->assertSame(2, DB::table('guardians')->count());
         $this->assertSame(404, $this->familyRequest($browser, 'DELETE', $path)->status);
     }
@@ -78,7 +83,12 @@ class FamilyActionsTest extends AuthenticationHttpTestCase
         $root = $this->barrierDir.'/child-photos';
         $this->assertSame(422, $this->multipart($browser, '/children', $fields, 'invalid', 'family-action-normal')->status);
         $this->assertSame(500, $this->multipart($browser, '/children', $fields, AvatarFixtures::image('png'), 'family-action-stage-failure')->status);
-        $this->assertSame(500, $this->multipart($browser, '/children', $fields, AvatarFixtures::image('png'), 'family-action-rollback')->status);
+        foreach (['family-action-photo-write-failure', 'family-action-photo-close-failure', 'family-action-rollback'] as $mode) {
+            $this->assertSame(500, $this->multipart($browser, '/children', $fields, AvatarFixtures::image('png'), $mode)->status, $mode);
+            $this->assertSame([], glob($root.'/*') ?: []);
+            $this->assertSame(0, DB::table('guardians')->count());
+            $this->assertSame(0, DB::table('children')->count());
+        }
         $this->assertSame(0, DB::table('guardians')->count());
         $this->assertSame(0, DB::table('children')->count());
         $this->assertSame([], glob($root.'/*') ?: []);
@@ -89,6 +99,15 @@ class FamilyActionsTest extends AuthenticationHttpTestCase
         $this->assertFileExists($root.'/'.$old);
         $this->assertSame(0600, fileperms($root.'/'.$old) & 0777);
         $this->assertSame(0700, fileperms($root) & 0777);
+        $duplicate = $this->multipart($browser, '/children', $fields, AvatarFixtures::image('png'));
+        $this->assertSame(409, $duplicate->status);
+        $this->assertSame('GUARDIAN_PHONE_ALREADY_EXISTS', $duplicate->json()['errors']['code']);
+        $duplicate = $this->multipart($browser, '/children', ['name' => 'Child', 'gender' => '1', 'guardianId' => (string) $child->guardian_id], AvatarFixtures::image('png'));
+        $this->assertSame(409, $duplicate->status);
+        $this->assertSame('CHILD_NAME_ALREADY_EXISTS', $duplicate->json()['errors']['code']);
+        $this->assertSame([$root.'/'.$old], glob($root.'/*'));
+        $this->assertSame(1, DB::table('guardians')->count());
+        $this->assertSame(1, DB::table('children')->count());
         $this->success($this->familyRequest($browser, 'PUT', $path, ['name' => 'Child', 'gender' => 1, 'photo' => null]));
         $this->assertSame($old, DB::table('children')->value('photo_path'));
         $update = ['name' => 'Child', 'gender' => '2', '_method' => 'PUT'];
