@@ -459,3 +459,7 @@ jobs:
           set -o pipefail
           php artisan test --filter=FamilyForwardMigration | tee "$RUNNER_TEMP/family-forward.log"
           grep -q '^FAMILY_FORWARD_MIGRATION {' "$RUNNER_TEMP/family-forward.log"
+      - name: Verify existing Customer and scope schema regression
+        run: php artisan test --filter='CustomerSchema|IdentityScope'
+      - name: Verify formatting before advancing schema checkpoint
+        run: vendor/bin/pint --test -v

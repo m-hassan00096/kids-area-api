@@ -9,9 +9,9 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Modules\Activities\Support\ActivityPermissions;
 use Modules\Identity\Models\User;
-use Modules\Identity\Support\IdentityPermissions;
 use Modules\Identity\Services\Avatar\AvatarStorage;
 use Modules\Identity\Services\Avatar\NormalizedAvatar;
+use Modules\Identity\Support\IdentityPermissions;
 use Modules\People\Support\CustomerPermissions;
 use Tests\Support\AvatarFixtures;
 
@@ -21,10 +21,6 @@ class FamilyForwardMigrationTest extends IdentityDatabaseTestCase
         'Modules/People/database/migrations/2026_11_29_000012_create_guardians_table.php',
         'Modules/People/database/migrations/2026_11_29_000013_create_children_table.php',
     ];
-
-    private ?string $avatarRoot = null;
-
-    private ?string $avatarKey = null;
 
     private const ORDERS = [
         'activities' => ['id'],
@@ -40,6 +36,10 @@ class FamilyForwardMigrationTest extends IdentityDatabaseTestCase
         'sessions' => ['id'],
         'users' => ['id'],
     ];
+
+    private ?string $avatarRoot = null;
+
+    private ?string $avatarKey = null;
 
     protected function fixtureMigrationPaths(): array
     {

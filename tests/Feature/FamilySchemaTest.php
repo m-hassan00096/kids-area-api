@@ -65,7 +65,6 @@ class FamilySchemaTest extends IdentityDatabaseTestCase
             'guardians' => ['chk_guardians_name', 'chk_guardians_phone', 'chk_guardians_status'],
             'children' => ['chk_children_gender', 'chk_children_name', 'chk_children_notes', 'chk_children_relationship', 'chk_children_status'],
         ];
-        $ddl = [];
         foreach ($expectedColumns as $table => $expected) {
             $metadata = $db->table('information_schema.COLUMNS')->whereRaw('TABLE_SCHEMA = DATABASE()')->where('TABLE_NAME', $table)
                 ->orderBy('ORDINAL_POSITION')->get(['COLUMN_NAME as name', 'COLUMN_TYPE as type', 'IS_NULLABLE as nullable', 'COLLATION_NAME as collation_name', 'COLUMN_DEFAULT as default_value', 'EXTRA as extra']);
@@ -88,7 +87,6 @@ class FamilySchemaTest extends IdentityDatabaseTestCase
             $tableMetadata = $db->table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA = DATABASE()')->where('TABLE_NAME', $table)
                 ->first(['ENGINE as engine', 'TABLE_COLLATION as collation_name']);
             $this->assertTrue($tableMetadata->engine === 'InnoDB' && $tableMetadata->collation_name === 'utf8mb4_unicode_ci', 'Unexpected table engine/collation.');
-            $ddl[$table] = ['create' => (array) $db->selectOne('SHOW CREATE TABLE '.chr(96).$table.chr(96)), 'columns' => $actual, 'indexes' => $actualIndexes, 'checks' => $checks->all()];
         }
         $fk = $db->table('information_schema.REFERENTIAL_CONSTRAINTS')->whereRaw('CONSTRAINT_SCHEMA = DATABASE()')->where('TABLE_NAME', 'children')
             ->get(['CONSTRAINT_NAME as name', 'REFERENCED_TABLE_NAME as parent', 'UPDATE_RULE as update_rule', 'DELETE_RULE as delete_rule']);
@@ -258,7 +256,7 @@ class FamilySchemaTest extends IdentityDatabaseTestCase
             }
             $this->assertTrue($equal === $duplicate && $columnEqual === $equal && $expected === $equal && $expectedLike === (bool) $same->like_name, 'Candidate collation/index disagreement: '.$label.'.');
             $this->assertTrue($db->table('children')->where('id', $first)->value('name') === $left, 'Stored spelling changed.');
-            }
+        }
     }
 
     private function assertRejected(Closure $operation, int|array $code, ?string $constraint, string $label): void
