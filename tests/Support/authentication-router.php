@@ -75,6 +75,7 @@ $barrierDir = getenv('IDENTITY_TEST_BARRIER_DIR');
 if (is_string($barrierDir) && dirname($barrierDir) === sys_get_temp_dir()
     && str_starts_with(basename($barrierDir), 'kids-auth-') && is_dir($barrierDir) && ! is_link($barrierDir)) {
     config()->set('filesystems.disks.identity-avatars.root', $barrierDir.DIRECTORY_SEPARATOR.'avatars');
+    config()->set('filesystems.disks.people-child-photos.root', $barrierDir.DIRECTORY_SEPARATOR.'child-photos');
 } else {
     http_response_code(503);
     exit;
@@ -139,7 +140,7 @@ if ($mode === 'users-action-cleanup') {
 
 // The Family transport and coordinator are exercised without registering any
 // production domain routes before the Actions/API tasks.
-if (is_string($mode) && str_starts_with($mode, 'family-')) {
+if (is_string($mode) && (str_starts_with($mode, 'family-action-') || in_array($mode, ['family-input', 'family-write', 'family-rollback', 'family-deadlock-code', 'family-ack', 'family-revoke', 'family-session'], true))) {
     if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
         || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
         http_response_code(503);
@@ -428,11 +429,13 @@ $selectReads = 0;
 $selectHasLimit = false;
 $customerReads = 0;
 $customerWrites = 0;
+$familyReads = 0;
+$familyWrites = 0;
 $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_start' => null];
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -477,6 +480,17 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     }
     // Shape-only counters; never capture Customer SQL bindings or values.
     // beforeExecuting remains active even inside SensitiveQueryScope.
+    // Count statements by shape, including a grouped EXISTS as one SELECT.
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom (children|guardians)\b/', $sql) === 1) {
+        $familyReads++;
+        if ($request->is('api/v1/selects')) {
+            $selectReads++;
+            $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
+        }
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) (children|guardians)\b/', $sql) === 1) {
+        $familyWrites++;
+    }
     $customerSelect = str_starts_with($sql, 'select') && preg_match('/\bfrom customers\b/', $sql) === 1;
     if ($customerSelect) {
         $customerReads++;
@@ -767,6 +781,8 @@ $response->headers->set('X-Test-Select-Reads', (string) $selectReads);
 $response->headers->set('X-Test-Select-Has-Limit', $selectHasLimit ? '1' : '0');
 $response->headers->set('X-Test-Customer-Reads', (string) $customerReads);
 $response->headers->set('X-Test-Customer-Writes', (string) $customerWrites);
+$response->headers->set('X-Test-Family-Reads', (string) $familyReads);
+$response->headers->set('X-Test-Family-Writes', (string) $familyWrites);
 $familyOutcome = $request->attributes->get('family_outcome');
 if (is_string($familyOutcome)) {
     $response->headers->set('X-Test-Family-Outcome', $familyOutcome);
@@ -815,6 +831,12 @@ if ($inspect) {
     $usersVisible = collect($queries)->contains(fn ($query) => str_contains($query[0], 'synthetic_users_sensitive_probe'))
         || collect($queryLog)->contains(fn ($query) => str_contains($query['query'], 'synthetic_users_sensitive_probe'));
     $response->headers->set('X-Test-Users-Sensitive-Query-Visible', $usersVisible ? '1' : '0');
+    $familyVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query[0]) === 1)
+        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query['query']) === 1);
+    $response->headers->set('X-Test-Family-Sensitive-Query-Visible', $familyVisible ? '1' : '0');
+    $response->headers->set('X-Test-Family-Outcome-Reported', collect($logs)->contains(fn ($log) => $log[0] === 'API operation failed.'
+        && ($log[1]['request_id'] ?? null) === $response->headers->get('X-Request-ID')
+        && is_string($familyOutcome) && ($log[1]['mutation_outcome'] ?? null) === $familyOutcome) ? '1' : '0');
     $response->headers->set('X-Test-Native-Session-Query-Visible', $nativeVisible ? '1' : '0');
     $correlated = collect($logs)->contains(fn ($log) => $log[0] === 'API operation failed.' && ($log[1]['request_id'] ?? null) === $response->headers->get('X-Request-ID'));
     $response->headers->set('X-Test-Correlated-Report', $correlated ? '1' : '0');

@@ -23,6 +23,11 @@ final class ProtectSensitiveQueries
             return $next($request);
         }
 
-        return SensitiveQueryScope::run(DB::connection(), fn () => $next($request));
+        $response = SensitiveQueryScope::run(DB::connection(), fn () => $next($request));
+        if ($request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*')) {
+            $response->headers->set('Cache-Control', 'private, no-store');
+        }
+
+        return $response;
     }
 }

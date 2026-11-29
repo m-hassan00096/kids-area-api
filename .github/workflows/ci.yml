@@ -489,5 +489,19 @@ jobs:
         run: php artisan test --filter='ChildPhotoInfrastructure|FamilyActions'
       - name: Verify existing Avatar compatibility after neutral image extraction
         run: php artisan test --filter='AvatarInfrastructure|AvatarHttp|UsersAvatarFkRace'
+      - name: Discover actual Family API, selects and privacy tests
+        run: |
+          vendor/bin/phpunit --list-tests --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy' > "$RUNNER_TEMP/family-api-tests.txt"
+          for test in FamilyReadHttpTest FamilyApiHttpTest FamilySelectHttpTest ChildPhotoHttpTest FamilyPrivacyTest; do
+            grep -Fq "Tests\\Feature\\$test::" "$RUNNER_TEMP/family-api-tests.txt"
+          done
+      - name: Run guarded actual Family API, selects and privacy tests
+        run: php artisan test --filter='FamilyReadHttp|FamilyApiHttp|FamilySelectHttp|ChildPhotoHttp|FamilyPrivacy'
+      - name: Verify Family route cache compatibility
+        run: |
+          php artisan route:cache
+          php artisan route:list --no-ansi
+          php artisan test --filter=IdentityScopeTest
+          php artisan route:clear
       - name: Verify formatting before advancing schema checkpoint
         run: vendor/bin/pint --test -v

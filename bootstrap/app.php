@@ -39,12 +39,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->stopIgnoring(HttpException::class);
         $exceptions->dontReportWhen(fn (Throwable $exception) => $exception instanceof HttpException
             && (! app()->bound('request') || ! ApiErrors::applies(request()) || ApiErrors::status($exception) < 500));
-        $exceptions->dontFlash(['username', 'password', 'password_confirmation', 'current_password', 'currentPassword', 'passwordConfirmation', 'email', 'phone', 'name', 'mobile', 'avatar', 'avatar_key', 'avatarUrl', 'guardian', 'birthDate', 'notes', 'address', 'photo', 'photo_path']);
+        $exceptions->dontFlash(['username', 'password', 'password_confirmation', 'current_password', 'currentPassword', 'passwordConfirmation', 'email', 'phone', 'name', 'mobile', 'avatar', 'avatar_key', 'avatarUrl', 'guardian', 'guardian.name', 'guardian.phone', 'guardian.address', 'birthDate', 'notes', 'address', 'photo', 'photo_path']);
         $exceptions->shouldRenderJsonWhen(fn (Request $request, Throwable $exception) => ApiErrors::applies($request) || $request->expectsJson());
         $exceptions->report(fn (Throwable $exception) => ApiErrors::report($exception));
         $exceptions->render(fn (Throwable $exception, Request $request) => ApiErrors::render($exception, $request));
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             $response->headers->set('X-Request-ID', RequestId::id($request));
+            if ($request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*')) {
+                $response->headers->set('Cache-Control', 'private, no-store');
+            }
 
             return $response;
         });

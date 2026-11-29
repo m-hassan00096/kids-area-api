@@ -61,6 +61,13 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/activities/{activity}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/customers' => ['POST'],
             'api/v1/customers/{customer}' => ['GET', 'HEAD', 'PUT'],
+            'api/v1/children' => ['GET', 'HEAD', 'POST'],
+            'api/v1/children/{child}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/children/{child}/status' => ['PUT'],
+            'api/v1/children/{child}/guardian' => ['PUT'],
+            'api/v1/children/{child}/photo' => ['GET', 'HEAD'],
+            'api/v1/guardians/{guardian}' => ['PUT'],
+            'api/v1/guardians/{guardian}/status' => ['PUT'],
         ];
         foreach (Route::getRoutes() as $route) {
             if (isset($approvedRoutes[$route->uri()])) {
@@ -72,9 +79,9 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
 
                 continue;
             }
-            $this->fail('Unexpected route in approved Identity, Activities and Customers checkpoint inventory: '.$route->uri());
+            $this->fail('Unexpected route in approved Identity, Activities and People checkpoint inventory: '.$route->uri());
         }
-        // Only the approved implemented Identity, Activities and Customers routes may be registered.
+        // Only the approved implemented Identity, Activities and People routes may be registered.
         $this->assertSame([], $approvedRoutes);
     }
 }
