@@ -1,6 +1,6 @@
 # People F02 — Children & Guardians Management: Implementation Tasks
 
-> Status: T01–T04 verified; T05–T07 migrations, four enums, two models and guarded schema/forward tests authored; actual migration/test verification pending exact-head CI. 4/41 checked, all 28 F02 ACs Not Run at this checkpoint. No permission/API implementation, feature merge or production operation.
+> Status: T01–T07 verified; stop at T07 per user request. 7/41 completed, AC08 Passed (database schema/collation/casts); remaining 27 ACs Not Run for full acceptance. No permission/API implementation, feature merge or production operation.
 > Sources: [spec](spec.md), [technical plan](plan.md), [People reference](../../../docs/03-modules/people.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md), [handoff](../../../docs/00-overview/kids-area-conversation-handoff.md).
 > Verified baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged F01 PR #19; prior CI [46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) passed on identical reviewed F01 tree (293 tests / 23,124 assertions, Pint 257, 27 route entries). Current docs PR [#20](https://github.com/m-hassan00096/kids-area-api/pull/20), plan commit `699912ed3f0102df813a46a1e5128429ff63f758`. Prior results are F01/baseline evidence only, not F02.
 > Implementation branch: feature/people-children-guardians-management from verified merged documentation commit 4ab04873d2df08970e863b3b06cee132517646f2. User separately authorized implementation. Draft implementation PR opened after first commit.
@@ -29,9 +29,9 @@
 | Task | Dependency | Work and required evidence |
 |---|---|---|
 | [x] T04 | T03 | Write guarded family-catalogue-preflight.php and isolated CI preflight step; test exact candidate DDL on real MySQL 8.0.16+ strict UTC/InnoDB, named CHECK/FK/UNIQUE, ASCII phone/leading zeros, nullable photo reference, invalid enums/notes/date and direct SQL. Record actual SHOW CREATE, collation and literal LIKE matrix (Arabic/English variants, case/diacritics/space, %, _, !, comma), compare actual uniqueness. Stop affected DDL if behavior differs from reviewed equality/constraint contract; do not silently weaken it. Verify controlled fixture cleanup. |
-| [ ] T05 | T04 | Author exactly two forward-only migrations, proposed 000012 guardians then 000013 children, after checking actual latest suffix. Use reviewed DDL incl restrictive FK, unique phone, guardian_id/name and nullable photo_path; no extra indexes/table/grant DML, no destructive automatic down. Handle independent DDL commits and safe forward recovery. Actual guarded migration and metadata assertions. |
-| [ ] T06 | T05 | Implement four integer-backed enums, explicit case/value/Arabic label mapping, Child/Guardian models and relationships; ACTIVE defaults, casts and immutable date; nullable relationship, safe ordinary fillable fields, explicit server-managed FK/status/photo. No extra columns, soft deletes or stored age. FamilySchemaTest verifies exact types, defaults, FKs, uniqueness including inactive, null keys, constraints/casts, Customer.mobile unchanged. |
-| [ ] T07 | T05,T06 | FamilyForwardMigrationTest from exact populated 11-migration/18-definition/two-marker baseline. Compare all existing schemas/rows/pivots/sessions/throttles/customer/activity records and synthetic avatar references; backup round trip, exactly two empty new tables/two ledger entries, repeat migrate no-op. No seed/grant during migration. Preserve historical Activity and Customer fixtures and previously applied migrations. |
+| [x] T05 | T04 | Author exactly two forward-only migrations, proposed 000012 guardians then 000013 children, after checking actual latest suffix. Use reviewed DDL incl restrictive FK, unique phone, guardian_id/name and nullable photo_path; no extra indexes/table/grant DML, no destructive automatic down. Handle independent DDL commits and safe forward recovery. Actual guarded migration and metadata assertions. |
+| [x] T06 | T05 | Implement four integer-backed enums, explicit case/value/Arabic label mapping, Child/Guardian models and relationships; ACTIVE defaults, casts and immutable date; nullable relationship, safe ordinary fillable fields, explicit server-managed FK/status/photo. No extra columns, soft deletes or stored age. FamilySchemaTest verifies exact types, defaults, FKs, uniqueness including inactive, null keys, constraints/casts, Customer.mobile unchanged. |
+| [x] T07 | T05,T06 | FamilyForwardMigrationTest from exact populated 11-migration/18-definition/two-marker baseline. Compare all existing schemas/rows/pivots/sessions/throttles/customer/activity records and synthetic avatar references; backup round trip, exactly two empty new tables/two ledger entries, repeat migrate no-op. No seed/grant during migration. Preserve historical Activity and Customer fixtures and previously applied migrations. |
 
 ### Phase C — Permissions, grants and Identity integration (T08–T12)
 
@@ -99,7 +99,7 @@
 
 ## 3. Acceptance criteria traceability
 
-All criteria below are currently Not Run. The definitions remain authoritative in spec section 8. Evidence must be recorded against exact implementation SHA and real CI runs/jobs.
+AC08 is Passed on actual guarded MySQL schema evidence. The remaining 27 criteria are Not Run for full feature acceptance; partial database evidence is not proof of HTTP/business behavior. The definitions remain authoritative in spec section 8. Evidence must be recorded against exact implementation SHA and real CI runs/jobs.
 
 | Criterion | Related tasks | Result |
 |---|---|---|
@@ -110,7 +110,7 @@ All criteria below are currently Not Run. The definitions remain authoritative i
 | AC05 | T04,T06,T24,T32,T35 | Not Run |
 | AC06 | T04,T06,T20,T21,T32,T35 | Not Run |
 | AC07 | T06,T07,T32 | Not Run |
-| AC08 | T04–T07 | Not Run |
+| AC08 | T04–T07 | Passed — CI 46256801573, Family job 141327134218 |
 | AC09 | T21,T32,T34 | Not Run |
 | AC10 | T24,T26,T32 | Not Run |
 | AC11 | T23,T32,T35 | Not Run |
@@ -142,15 +142,15 @@ AC16: verify F02's actual FK design, unused Child delete and Guardian retention,
 | Task list review | Passed: 41 ordered tasks, no invalid dependencies, exact 28 AC mappings, 77 valid relative links; PR #20 exact reviewed head a7f8ee0d7001a46897d5260a02501f4b8bea37d8 CI 46254891517 all 3 jobs successful (293/23,119, 257 Pint files, 27 routes) |
 | Documentation-only PR merge | Passed: PR #20 merged at 2026-11-29T11:12:35Z; develop 4ab04873d2df08970e863b3b06cee132517646f2; identical reviewed tree 42484adeb41c0ed862b551c48c8a012072cb2549 |
 | Implementation authorization and branch | Passed: user explicitly approved; branch created from exact verified develop |
-| F02 schema/collation and forward migration | Candidate preflight Passed; actual migrations and schema/forward tests authored, pending real verification |
+| F02 schema/collation and forward migration | Passed — actual MySQL8.0.46 FamilySchema 4/232, FamilyForwardMigration 1/98; 42 preflight checks, 14 collation pairs, 8 literal search cases |
 | Permission provisioning and regression | Not Run |
 | F02 HTTP / native multipart / private file | Not Run |
 | Concurrent and fault tests | Not Run |
 | Synthetic performance (200/500/2k/10k) | Not Run |
 | Full PHPUnit/Pint/Composer/scope/route cache | Not Run for F02 |
 | Exact implementation-head CI (four jobs expected) | Not Run |
-| ACs | 0/28 verified |
-| Tasks | 4/41 completed |
+| ACs | 1/28 Passed (AC08); remaining 27 Not Run |
+| Tasks | 7/41 completed |
 | Feature merge | Pending separate explicit approval |
 | Production operations | Not authorized / not run |
 
@@ -167,4 +167,7 @@ At each milestone record: task IDs, exact commit/tree, command and environment, 
 - T03/T04 Passed: Exact preflight head bc51bc9016610fda9d2af841f4eb83d9f5265d39, [CI 46256368421](https://github.com/m-hassan00096/kids-area-api/actions/runs/46256368421), Family job 141325779521 completed success. Real PHP8.2.36/MySQL8.0.46/InnoDB strict UTC, GD/fileinfo, 11 historical migrations, 27 routes, locked versions; 42 constraint/integrity checks (33 native rejected cases), 14 equality/unique/LIKE observations, 8 literal search cases; zero fixture rows after rollback and baseline preserved. Actual collation: English case/accent, trailing space, Arabic diacritics and Unicode canonical accent equivalence produce duplicate conflict; hamza/alef, madda/alef, ya/alef maqsura, ta marbuta/ha, tatweel and distinct Arabic names are distinct. LIKE differs from equality for diacritics/trailing spaces/canonical decomposition. Retain reviewed utf8mb4_unicode_ci; no extra normalization; actual migrated tests pin all observed outcomes.
 - T05–T07 authored: exactly two forward migrations (000012/000013) using the measured DDL and guarded down; four integer enums with Arabic translations, safe fillable Child/Guardian relationships/defaults/casts; actual metadata/direct constraint/collation tests and populated 11-to-13 forward migration with synthetic Avatar bytes, prior role/custom grants, markers and customers preserved. Forward test uses independent parent CREATE then resume; repeated migration no-op. Existing full-schema CustomerSchemaTest total and IdentityScopeTest table inventory updated only to reflect these two new tables; historical CustomerForwardMigrationTest unchanged. New Family focused CI step. All T05–T07 unchecked pending actual exact-head job/log evidence. No downstream tasks authorized in this checkpoint.
 
-Next: verify FamilySchemaTest and FamilyForwardMigrationTest and previous CI regression; record observed results and stop at T07 as requested. No production access, dependency changes or automatic merges.
+- **T05–T07 Passed:** Verified exact runtime/test head 361e0196aad4c9656b54409da5bde3b7f78d3f46, [CI 46256801573](https://github.com/m-hassan00096/kids-area-api/actions/runs/46256801573), Family job 141327134218 completed success, all 14 steps. MySQL8.0.46 candidate preflight repeated, actual FamilySchemaTest 4 tests/232 assertions, FamilyForwardMigrationTest 1/98, CustomerSchema + IdentityScope 4/204, Pint 268 files. Populated 12 historical tables preserved: 11 migration records, 18 definitions, 23 role permission grants, 4 roles, 4 users, 4 role bindings, 3 customers, 2 activities, session, throttle, two old markers; synthetic avatar reference/bytes unchanged, private fixture backup serialization round trip, independent parent CREATE then forward resume, exactly two empty new tables and two additional ledger records (13 total), repeated migration no-op. No grants in migrations. Test-only exact port/socket guard strengthened before reset; no runtime change from first passing schema head e131c0023f6d6d41e157b812455230a0b9402663.
+- Full existing regression/whole CI remains a later gate; only the focused Family job and its actual steps are asserted here. Do not treat an evidence-only commit as a new runtime test run. All applicable exact-head CI required before feature merge.
+
+Next: stop at T07 as requested. Resume T08–T12 only when the user continues: nine capabilities, additive one-time provisioning, founder bootstrap and grant regression. No production access, dependency changes or automatic merges.

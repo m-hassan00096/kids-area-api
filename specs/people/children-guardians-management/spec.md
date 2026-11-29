@@ -1,6 +1,6 @@
 # People Feature 02 — Children & Guardians Management
 
-> Status: R01–R07, TP01–TP10 and written [technical plan](plan.md) reviewed (2026-11-29). [Implementation tasks](tasks.md) prepared for review. F02 not implemented or tested. Separate tasks review, documentation merge, implementation and feature merge gates remain.
+> Status: Approved documentation merged in PR #20; implementation authorized and active on PR #21. T01–T07 verified on guarded MySQL; see [tasks](tasks.md). AC08 Passed, remaining 27 Not Run for full acceptance. No F02 permission/API implementation or feature merge.
 > Baseline: develop `2a95f7ccae3699a776ca4ad6aaa6177efdef81ec`, merged [PR #19](https://github.com/m-hassan00096/kids-area-api/pull/19); [CI 46184021660](https://github.com/m-hassan00096/kids-area-api/actions/runs/46184021660) verified on its identical final feature tree. No other feature in scope.
 > Sources: [People reference](../../../docs/03-modules/people.md), [Overview](../../../docs/00-overview/project-overview.md), [Architecture](../../../docs/01-architecture/backend-architecture.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Localization](../../../docs/02-standards/localization-standards.md), [Code](../../../docs/02-standards/code-standards.md), [Errors](../../../docs/02-standards/error-handling-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md), [Core Select Registry](../../foundation/select-registry-simplification/spec.md), [merged Customers F01](../customers-management/spec.md).
 
@@ -191,7 +191,7 @@ All abbreviated capabilities in the table carry `people.` prefix. Registry shape
 
 ## 8. R07 — Acceptance criteria
 
-All Not Run for F02. These 28 criteria define functional and safety evidence; real native HTTP and real guarded MySQL 8 tests required where appropriate, not mocked-only integrity evidence. Future owning-module behavior is a stated integration obligation, not a currently implemented subscription/attendance/payment test.
+AC08 Passed on actual guarded MySQL; the other 27 criteria remain Not Run for full acceptance. These 28 criteria define functional and safety evidence; real native HTTP and real guarded MySQL 8 tests required where appropriate, not mocked-only integrity evidence. Future owning-module behavior is a stated integration obligation, not a currently implemented subscription/attendance/payment test.
 
 | ID | Criterion | Status |
 |---|---|---|
@@ -202,7 +202,7 @@ All Not Run for F02. These 28 criteria define functional and safety evidence; re
 | AC05 | Guardian phone unique including inactive; same own phone accepted; known conflict 409. | Not Run |
 | AC06 | Child name unique per Guardian including inactive, create/rename conflicts 409. | Not Run |
 | AC07 | Same Child name different Guardian valid; same phone independently in Customers and Guardians valid. | Not Run |
-| AC08 | Actual MySQL FK RESTRICT/unique/CHECK, casts, default values and schema verification; exact collation behavior. | Not Run |
+| AC08 | Actual MySQL FK RESTRICT/unique/CHECK, casts, default values and schema verification; exact collation behavior. | Passed — guarded CI 46256801573 |
 | AC09 | Child ordinary update changes only approved fields, preserves Guardian/status, optional full PUT null and explicit photo rules. | Not Run |
 | AC10 | Shared Guardian edit updates authorized projections for siblings, no duplicated contact data or status change. | Not Run |
 | AC11 | Change to existing active/new Guardian atomically, stable Child ID, relationship replaced, previous Guardian retained. | Not Run |
@@ -237,4 +237,4 @@ TP01–TP10 conversation review completed. The [technical plan](plan.md) records
 - Blank trimmed search ignored; name sort stable id ASC tie-break; enum Selects also permitted for child.show-only roles (no Guardian data/extra write grants). Unique nullable photo reference, independent status enums, no added business tables.
 - Real MySQL name collation/DDL/date behavior, exact storage and native parsing, query budgets and performance, concurrency, rollback, CI and operational backup checks require actual evidence. Section 12 of plan records implementation details included in the written-plan review (date lower bound/optional blank tokens/leap-day handling, detail snapshot and safe cache headers, external stale-association rejection, implementation factoring). Actual verification remains pending; do not silently change these details if evidence conflicts.
 
-Next: review the prepared [tasks.md](tasks.md), then obtain explicit documentation merge and separate implementation approval. All 28 ACs remain Not Run; no F02 implementation, migrations, grants, production operation or merge authorized.
+Current checkpoint: T07 complete, AC08 Passed; all other ACs remain Not Run for full acceptance. See tasks.md for exact test evidence; no F02 grants, API, production operation or feature merge. Next T08 when user continues.
