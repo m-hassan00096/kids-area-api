@@ -164,11 +164,11 @@ class EmployeeInputTest extends AuthenticationHttpTestCase
         $boundary = 'employees-test-'.bin2hex(random_bytes(12));
         $body = '';
         foreach ($fields as $name => $value) {
-            $body .= "--".$boundary."\r\nContent-Disposition: form-data; name=\"".$name."\"\r\n\r\n".$value."\r\n";
+            $body .= '--'.$boundary."\r\nContent-Disposition: form-data; name=\"".$name."\"\r\n\r\n".$value."\r\n";
         }
 
         foreach ($files as [$name, $filename, $bytes]) {
-            $body .= "--".$boundary."\r\nContent-Disposition: form-data; name=\"".$name."\"; filename=\"".$filename."\"\r\nContent-Type: image/png\r\n\r\n".$bytes."\r\n";
+            $body .= '--'.$boundary."\r\nContent-Disposition: form-data; name=\"".$name.'"; filename="'.$filename."\"\r\nContent-Type: image/png\r\n\r\n".$bytes."\r\n";
         }
 
         return ['raw' => $body.'--'.$boundary."--\r\n", 'headers' => ['Content-Type' => 'multipart/form-data; boundary='.$boundary]];
