@@ -14,7 +14,7 @@ final class RequireEmployeesCapability
     public function handle(#[SensitiveParameter] Request $request, Closure $next, string ...$capabilities): Response
     {
         $context = $request->attributes->get('staff_context');
-        $approved = [...EmployeesPermissions::keys(), 'identity.users.create', 'identity.users.update'];
+        $approved = [...EmployeesPermissions::keys(), ...EmployeesPermissions::contractKeys(), 'identity.users.create', 'identity.users.update'];
         abort_unless($capabilities !== [] && array_diff($capabilities, $approved) === []
             && is_object($request->attributes->get('staff_binding'))
             && is_array($context) && array_diff($capabilities, $context['permissions'] ?? []) === [], 403);
@@ -26,6 +26,13 @@ final class RequireEmployeesCapability
                 abort_if($id === null, 404);
                 $request->attributes->set('employees_target_id', $id);
             }
+        }
+
+        $contract = $request->route('contract');
+        if ($contract !== null) {
+            $id = EmployeeInput::positiveToken($contract);
+            abort_if($id === null, 404);
+            $request->attributes->set('employees_contract_id', $id);
         }
 
         return $next($request);

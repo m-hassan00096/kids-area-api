@@ -769,5 +769,14 @@ jobs:
           grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/contract-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_contract_provisions_serialize_once' "$RUNNER_TEMP/contract-provisioning-tests.txt"
           php artisan test --filter='EmploymentContractProvisioningTest|test_overlapping_contract_provisions_serialize_once'
+      - name: Verify contract input, locked business actions and Employee reference protection
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmploymentContractActionsTest > "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_contract_input_transport_and_exact_compensation' "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_confirmed_replacement_and_insert_failure_rollback' "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_updates_versions_termination_and_future_delete' "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_scope_permissions_and_employee_deletion_transition' "$RUNNER_TEMP/contract-action-tests.txt"
+          php artisan test --filter=EmploymentContractActionsTest
       - name: Verify formatting
         run: vendor/bin/pint --test -v

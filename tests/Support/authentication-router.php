@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\Route;
 use Modules\Activities\Models\Activity;
 use Modules\Employees\Http\Middleware\NormalizeEmployeesInput;
 use Modules\Employees\Http\Middleware\RequireEmployeesCapability;
+use Modules\Employees\Http\Middleware\RequireEmploymentContractsActivated;
 use Modules\Employees\Models\Employee;
+use Modules\Employees\Models\EmploymentContract;
 use Modules\Identity\Actions\DeleteUserAction;
 use Modules\Identity\Http\Controllers\UsersController;
 use Modules\Identity\Http\Middleware\FinalizeLoginSession;
@@ -37,6 +39,7 @@ use Tests\Support\EmployeeActionsProbe;
 use Tests\Support\EmployeeBoundaryProbe;
 use Tests\Support\EmployeeMutationProbe;
 use Tests\Support\EmployeePhotoFixture;
+use Tests\Support\EmploymentContractActionsProbe;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\LegacyUsersFixture;
@@ -282,6 +285,37 @@ if (is_string($mode) && in_array($mode, [
     });
 }
 
+// F02 input and domain probes exist only in this guarded CI router.
+if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
+    if ($mode === 'contracts-create-rollback') {
+        EmploymentContract::creating(static fn () => throw new RuntimeException('Synthetic contract insert fault: synthetic-redaction-sentinel'));
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['GET', 'employees/{employee}/contracts', 'index', 'index'],
+            ['GET', 'employees/{employee}/contracts/{contract}', 'show', 'show'],
+            ['POST', 'employees/{employee}/contracts', 'store', 'store'],
+            ['PUT', 'employees/{employee}/contracts/{contract}', 'update', 'update'],
+            ['DELETE', 'employees/{employee}/contracts/{contract}', 'destroy', 'delete'],
+            ['POST', 'employees/{employee}/contracts/{contract}/terminate', 'terminate', 'terminate'],
+        ] as [$method, $path, $action, $permission]) {
+            Route::match([$method], '/api/v1/'.$path, [EmploymentContractActionsProbe::class, $action])
+                ->where(['employee' => '[1-9][0-9]*', 'contract' => '[1-9][0-9]*'])
+                ->middleware([
+                    RequireEmployeesCapability::class.':employees.employees.show,employees.contracts.'.$permission,
+                    RequireEmploymentContractsActivated::class,
+                    NormalizeEmployeesInput::class,
+                ]);
+        }
+    });
+}
+
 // Isolated test-only route: prove ordinary API query events remain visible
 // while real native session reads, writes and garbage collection are private.
 Route::middleware('api')->get('/api/v1/__auth-review-probe', static function () use ($mode) {
@@ -515,7 +549,7 @@ if ($inspect) {
         }
     }
     if ($request->is('api/v1/employees', 'api/v1/employees/*', 'api/v1/jobs', 'api/v1/jobs/*')) {
-        foreach (['name', 'phone', 'address', 'notes', 'username', 'email', 'filter.search'] as $field) {
+        foreach (['name', 'phone', 'address', 'notes', 'username', 'email', 'filter.search', 'monthlySalary', 'classRate', 'reason', 'closePreviousContract.reason'] as $field) {
             $value = $request->input($field);
             if (is_string($value) && strlen($value) >= 8) {
                 $familySecrets[] = $value;
@@ -1125,8 +1159,8 @@ if ($inspect) {
     $familyVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query[0]) === 1)
         || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query['query']) === 1);
     $response->headers->set('X-Test-Family-Sensitive-Query-Visible', $familyVisible ? '1' : '0');
-    $employeeVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query[0]) === 1)
-        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query['query']) === 1);
+    $employeeVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs|employment_contracts)\b/i', $query[0]) === 1)
+        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs|employment_contracts)\b/i', $query['query']) === 1);
     $response->headers->set('X-Test-Employees-Sensitive-Query-Visible', $employeeVisible ? '1' : '0');
     $response->headers->set('X-Test-Employees-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Employees lock timeout restoration failed.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Family lock timeout restoration failed.') ? '1' : '0');

@@ -39,7 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->stopIgnoring(HttpException::class);
         $exceptions->dontReportWhen(fn (Throwable $exception) => $exception instanceof HttpException
             && (! app()->bound('request') || ! ApiErrors::applies(request()) || ApiErrors::status($exception) < 500));
-        $exceptions->dontFlash(['username', 'password', 'password_confirmation', 'current_password', 'currentPassword', 'passwordConfirmation', 'email', 'phone', 'name', 'mobile', 'avatar', 'avatar_key', 'avatarUrl', 'guardian', 'guardian.name', 'guardian.phone', 'guardian.address', 'birthDate', 'notes', 'address', 'photo', 'photo_path', 'photoPath', 'account', 'account.password', 'account.passwordConfirmation', 'filter.search']);
+        $exceptions->dontFlash(['username', 'password', 'password_confirmation', 'current_password', 'currentPassword', 'passwordConfirmation', 'email', 'phone', 'name', 'mobile', 'avatar', 'avatar_key', 'avatarUrl', 'guardian', 'guardian.name', 'guardian.phone', 'guardian.address', 'birthDate', 'notes', 'address', 'photo', 'photo_path', 'photoPath', 'account', 'account.password', 'account.passwordConfirmation', 'filter.search', 'monthlySalary', 'classRate', 'reason', 'closePreviousContract', 'closePreviousContract.reason', 'terminationReason']);
         $exceptions->shouldRenderJsonWhen(fn (Request $request, Throwable $exception) => ApiErrors::applies($request) || $request->expectsJson());
         $exceptions->report(fn (Throwable $exception) => ApiErrors::report($exception));
         $exceptions->render(fn (Throwable $exception, Request $request) => ApiErrors::render($exception, $request));

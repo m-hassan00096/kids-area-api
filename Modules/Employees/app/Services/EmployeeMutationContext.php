@@ -19,7 +19,14 @@ final readonly class EmployeeMutationContext
         public ?User $linkedUser,
         public bool $canUpdateAccount,
         public EmployeeMutationOutcome $outcome,
+        public ?ContractMutationScope $contracts = null,
+        public bool $contractSchema = false,
     ) {}
+
+    public function contractScope(): ContractMutationScope
+    {
+        return $this->contracts ?? throw new LogicException('Contract rows are outside the locked mutation scope.');
+    }
 
     public function job(int $id): Job
     {

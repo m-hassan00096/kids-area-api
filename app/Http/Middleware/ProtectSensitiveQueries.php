@@ -25,7 +25,7 @@ final class ProtectSensitiveQueries
             $keys = $request->query->all()['selects'] ?? null;
             $response = $next($request);
             if ($request->is('api/v1/selects') && is_string($keys)
-                && array_intersect(explode(',', $keys), ['guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses', 'jobs', 'attendanceTypes', 'employeeStatuses', 'jobStatuses']) !== []) {
+                && array_intersect(explode(',', $keys), ['guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses', 'jobs', 'attendanceTypes', 'employeeStatuses', 'jobStatuses', 'compensationTypes', 'contractStatuses']) !== []) {
                 $response->headers->set('Cache-Control', 'private, no-store');
             }
 

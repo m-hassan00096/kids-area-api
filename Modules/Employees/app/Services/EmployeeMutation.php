@@ -16,10 +16,12 @@ use LogicException;
 use Modules\Employees\Enums\JobStatus;
 use Modules\Employees\Models\Employee;
 use Modules\Employees\Models\Job;
+use Modules\Employees\Support\ContractInput;
 use Modules\Employees\Support\EmployeeInput;
 use Modules\Identity\Models\User;
 use Modules\Identity\Services\CurrentStaffMutation;
 use Modules\Identity\Services\EmployeesActivation;
+use Modules\Identity\Services\EmploymentContractsActivation;
 use Modules\Identity\Services\IdentityAccess;
 use Modules\Identity\Services\IdentityAccessMutation;
 use Modules\Identity\Services\IdentityMutex;
@@ -40,6 +42,11 @@ final readonly class EmployeeMutation
         'employee.delete' => ['employees.employees.delete'],
         'account.store' => ['employees.employees.show', 'identity.users.create'],
         'account.update' => ['employees.employees.show', 'identity.users.update'],
+        'contract.store' => ['employees.employees.show', 'employees.contracts.store'],
+        'contract.replace' => ['employees.employees.show', 'employees.contracts.store', 'employees.contracts.terminate'],
+        'contract.update' => ['employees.employees.show', 'employees.contracts.update'],
+        'contract.terminate' => ['employees.employees.show', 'employees.contracts.terminate'],
+        'contract.delete' => ['employees.employees.show', 'employees.contracts.delete'],
     ];
 
     public function __construct(
@@ -50,6 +57,8 @@ final readonly class EmployeeMutation
         private EmployeesActivation $activation,
         private EmployeeConstraintErrors $constraints,
         private StaffSession $sessions,
+        private EmploymentContractsActivation $contractsActivation,
+        private ContractOverlapChecker $contracts,
     ) {}
 
     public function assertAdmitted(#[SensitiveParameter] Request $request, string $operation): void
@@ -66,6 +75,7 @@ final readonly class EmployeeMutation
         ?int $requestedJobId,
         #[SensitiveParameter] Closure $mutation,
         EmployeeMutationOutcome $outcome,
+        #[SensitiveParameter] ?array $contractRange = null,
     ): mixed {
         $this->assertAdmitted($request, $operation);
         $this->mutex->ensureOuterTransactionAvailable();
@@ -84,6 +94,25 @@ final readonly class EmployeeMutation
             throw new LogicException('Unexpected requested Job.');
         }
 
+        $contractOperation = str_starts_with($operation, 'contract.');
+        $contractId = null;
+        if ($contractOperation && ! in_array($operation, ['contract.store', 'contract.replace'], true)) {
+            $contractId = $request->attributes->get('employees_contract_id');
+            abort_unless(is_int($contractId) && $contractId > 0, 404);
+        }
+        if ($contractRange !== null) {
+            if (! in_array($operation, ['contract.store', 'contract.replace', 'contract.update'], true)
+                || array_keys($contractRange) !== ['startDate', 'endDate']) {
+                throw new LogicException('Invalid contract mutation range.');
+            }
+            ContractInput::date($contractRange['startDate'], 'startDate');
+            if ($contractRange['endDate'] !== null && ContractInput::date($contractRange['endDate'], 'endDate') < $contractRange['startDate']) {
+                EmployeeInput::invalid('endDate');
+            }
+        } elseif (in_array($operation, ['contract.store', 'contract.replace'], true)) {
+            throw new LogicException('Missing contract creation range.');
+        }
+
         $connection = DB::connection();
         $pdo = null;
         $wait = null;
@@ -99,11 +128,15 @@ final readonly class EmployeeMutation
             $wait = (int) $connection->selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS value', [], false)->value;
             $connection->statement('SET SESSION innodb_lock_wait_timeout = 5');
             $outcome->state = 'unknown';
-            $result = SensitiveQueryScope::run($connection, function () use ($connection, $request, $required, $operation, $targetId, $requestedJobId, $mutation, $outcome, &$commitAttempted): mixed {
-                return $connection->transaction(function () use ($request, $required, $operation, $targetId, $requestedJobId, $mutation, $outcome, &$commitAttempted): mixed {
+            $result = SensitiveQueryScope::run($connection, function () use ($connection, $request, $required, $operation, $targetId, $requestedJobId, $mutation, $outcome, $contractOperation, $contractId, $contractRange, &$commitAttempted): mixed {
+                return $connection->transaction(function () use ($request, $required, $operation, $targetId, $requestedJobId, $mutation, $outcome, $contractOperation, $contractId, $contractRange, &$commitAttempted): mixed {
                     $manager = $this->mutex->lock();
-                    [$actor, $prepared] = $this->currentStaff->lockPrepared($request, $required, function () use ($request, $operation, $targetId): array {
+                    [$actor, $prepared] = $this->currentStaff->lockPrepared($request, $required, function () use ($request, $operation, $targetId, $contractOperation): array {
                         $this->activation->requireCompleted();
+                        if ($contractOperation) {
+                            $this->contractsActivation->requireCompleted();
+                        }
+                        $contractSchema = $operation === 'employee.delete' && $this->contractsActivation->schemaForEmployeeDeletion();
                         $snapshot = null;
                         $linked = null;
                         if ($targetId !== null && ! str_starts_with($operation, 'job.')) {
@@ -119,9 +152,9 @@ final readonly class EmployeeMutation
                         }
                         $mayUpdate = $this->access->currentHasAll(['identity.users.update'], (int) $request->attributes->get('staff_binding')->auth_user_id);
 
-                        return [$snapshot, $linked, $mayUpdate];
+                        return [$snapshot, $linked, $mayUpdate, $contractSchema];
                     }, employeeAuthority: true);
-                    [$snapshot, $linked, $mayUpdate] = $prepared;
+                    [$snapshot, $linked, $mayUpdate, $contractSchema] = $prepared;
 
                     $jobIds = array_values(array_unique(array_filter([
                         $requestedJobId,
@@ -158,7 +191,10 @@ final readonly class EmployeeMutation
                         }
                     }
 
-                    $result = $mutation(new EmployeeMutationContext($operation, $actor, $jobs, $employee, $linked, $mayUpdate, $outcome));
+                    $contractScope = $contractOperation
+                        ? $this->contracts->lockScope((int) $employee->id, $contractId, $contractRange)
+                        : null;
+                    $result = $mutation(new EmployeeMutationContext($operation, $actor, $jobs, $employee, $linked, $mayUpdate, $outcome, $contractScope, $contractSchema));
                     $this->identity->assertPostcondition((int) $manager->id);
                     $commitAttempted = true;
 
