@@ -329,6 +329,68 @@ class EmployeeApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame($staff->id, DB::table('employees')->where('id', $id)->value('user_id'));
     }
 
+    public function test_actual_job_employee_and_account_responses_use_exact_arabic_contract(): void
+    {
+        $founder = $this->user('Employees.Contract.Founder');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($founder->username)->status);
+        $success = function (AuthenticationHttpResponse $response, int $status, string $message, array $data = []): void {
+            $this->assertSame($status, $response->status);
+            $this->assertSame(['success' => true, 'message' => $message, 'data' => $data], $response->json());
+        };
+        $failure = function (AuthenticationHttpResponse $response, int $status, string $message, array $errors = []): void {
+            $this->assertSame($status, $response->status);
+            $this->assertSame(['success' => false, 'message' => $message, 'errors' => $errors], $response->json());
+        };
+        $validation = 'البيانات المدخلة غير صحيحة.';
+        $jobName = 'وظيفة تجريبية';
+        $success($this->send($browser, 'POST', '/jobs', ['name' => '  '.$jobName.'  ']), 201, 'تم إضافة الوظيفة بنجاح.');
+        $job = (int) DB::table('jobs')->value('id');
+        $jobPath = '/jobs/'.$job;
+        $success($this->send($browser, 'GET', $jobPath), 200, '', ['id' => $job, 'name' => $jobName, 'isActive' => 1]);
+        $failure($this->send($browser, 'POST', '/jobs', ['name' => $jobName]), 422, $validation, ['name' => [$validation]]);
+        $success($this->send($browser, 'PUT', $jobPath, ['name' => $jobName, 'isActive' => 0]), 200, 'تم تعديل الوظيفة بنجاح.');
+        $fields = ['name' => 'موظف تجريبي', 'jobId' => $job, 'attendanceType' => 1, 'phone' => '01000000001'];
+        $failure($this->send($browser, 'POST', '/employees', $fields), 422, $validation, ['jobId' => [$validation]]);
+        $success($this->send($browser, 'PUT', $jobPath, ['name' => $jobName, 'isActive' => 1]), 200, 'تم تعديل الوظيفة بنجاح.');
+        $created = $this->send($browser, 'POST', '/employees', $fields);
+        $id = (int) DB::table('employees')->value('id');
+        $success($created, 201, 'تم إضافة الموظف بنجاح.', ['id' => $id]);
+        $this->assertSame(1, User::count());
+        $path = '/employees/'.$id;
+        $item = ['id' => $id, 'name' => $fields['name'], 'phone' => $fields['phone'], 'job' => ['id' => $job, 'name' => $jobName], 'attendanceType' => 1, 'photo' => null, 'isActive' => 1];
+        $success($this->send($browser, 'GET', $path), 200, '', $item + ['address' => null, 'notes' => null, 'account' => null]);
+        $success($this->send($browser, 'GET', '/employees'), 200, '', [
+            'items' => [$item],
+            'pagination' => ['total' => 1, 'currentPage' => 1, 'perPage' => 15, 'lastPage' => 1],
+        ]);
+        $failure($this->send($browser, 'POST', '/employees', $fields), 422, $validation, ['phone' => [$validation]]);
+        $failure($this->send($browser, 'PUT', $path, $fields + ['isActive' => true]), 422, $validation, ['isActive' => [$validation]]);
+        $success($this->send($browser, 'PUT', $path, $fields + ['isActive' => 0]), 200, 'تم تعديل الموظف بنجاح.');
+        $jobConflict = 'لا يمكن تعطيل الوظيفة أو حذفها لوجود موظفين مرتبطين بها.';
+        $failure($this->send($browser, 'PUT', $jobPath, ['name' => $jobName, 'isActive' => 0]), 409, $jobConflict, ['code' => 'JOB_REFERENCED']);
+        $failure($this->send($browser, 'DELETE', $jobPath), 409, $jobConflict, ['code' => 'JOB_REFERENCED']);
+        $role = Role::findByName('reception', 'web');
+        $account = ['username' => 'Employees.Contract.Linked', 'email' => null, 'roleId' => $role->id, 'password' => self::PASSWORD, 'passwordConfirmation' => self::PASSWORD];
+        $failure($this->send($browser, 'POST', $path.'/account', $account), 409, 'لا يمكن إنشاء أو تفعيل حساب دخول لموظف غير نشط.', ['code' => 'EMPLOYEE_INACTIVE']);
+        $success($this->send($browser, 'PUT', $path, $fields + ['isActive' => 1]), 200, 'تم تعديل الموظف بنجاح.');
+        $success($this->send($browser, 'POST', $path.'/account', $account), 201, 'تم إنشاء حساب الدخول بنجاح.');
+        $failure($this->send($browser, 'POST', $path.'/account', $account), 409, 'يوجد حساب دخول مرتبط بهذا الموظف بالفعل.', ['code' => 'EMPLOYEE_ACCOUNT_ALREADY_EXISTS']);
+        $success($this->send($browser, 'PUT', $path.'/account', ['username' => $account['username'], 'email' => null, 'roleId' => $role->id, 'isActive' => false]), 200, 'تم تعديل حساب الدخول بنجاح.');
+        $failure($this->send($browser, 'DELETE', $path), 409, 'لا يمكن حذف الموظف لوجود حساب دخول مرتبط به.', ['code' => 'EMPLOYEE_REFERENCED']);
+        $success($this->send($browser, 'POST', '/jobs', ['name' => 'وظيفة أخرى']), 201, 'تم إضافة الوظيفة بنجاح.');
+        $unused = (int) DB::table('jobs')->where('name', 'وظيفة أخرى')->value('id');
+        $created = $this->send($browser, 'POST', '/employees', ['name' => 'موظف بدون حساب', 'jobId' => $unused, 'attendanceType' => 2]);
+        $unlinked = (int) DB::table('employees')->where('job_id', $unused)->value('id');
+        $success($created, 201, 'تم إضافة الموظف بنجاح.', ['id' => $unlinked]);
+        $success($this->send($browser, 'DELETE', '/employees/'.$unlinked), 200, 'تم حذف الموظف بنجاح.');
+        $success($this->send($browser, 'DELETE', '/jobs/'.$unused), 200, 'تم حذف الوظيفة بنجاح.');
+        $failure($this->send($browser, 'GET', '/employees/'.$unlinked), 404, 'السجل المطلوب غير موجود.');
+        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertSame(1, DB::table('employees')->count());
+        $this->assertSame(2, User::count());
+    }
+
     private function send(AuthenticationBrowser $browser, string $method, string $path, ?array $fields = null, ?string $mode = null): AuthenticationHttpResponse
     {
         return $browser->request($method, '/api/v1'.$path, $fields, $mode === null ? [] : ['headers' => ['X-Identity-Test-Mode' => $mode]]);
