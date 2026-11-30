@@ -6,8 +6,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\Employees\Support\ContractInput;
+use Modules\Employees\Support\ContractState;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Services\EmploymentContractsActivation;
+use RuntimeException;
 use Tests\Support\AuthenticationBrowser;
 use Tests\Support\AuthenticationHttpResponse;
 
@@ -90,9 +92,14 @@ class EmploymentContractActionsTest extends AuthenticationHttpTestCase
         $this->conflict($this->send($browser, 'POST', $path, $future + [
             'closePreviousContract' => array_replace($confirmation, ['id' => (int) $old->id + 999]),
         ]), 'CONTRACT_STATE_CHANGED');
+        $this->assertSame('2024-02-29', ContractState::dayBefore('2024-03-01'));
+        $this->assertSame('2025-02-28', ContractState::dayBefore('2025-03-01'));
+        $this->assertSame('2026-12-31', ContractState::dayBefore('2027-01-01'));
         $before = DB::table('employment_contracts')->get()->all();
         $fault = $this->send($browser, 'POST', $path, $future + ['closePreviousContract' => $confirmation], inspect: true, mode: 'contracts-create-rollback');
         $this->assertSame(500, $fault->status);
+        $this->assertSame(RuntimeException::class, $fault->header('X-Test-Exception-Class'), $fault->header('X-Test-Contract-Failure-Site') ?? '');
+        $this->assertSame('1', $fault->header('X-Test-Contract-Predecessor-Closed'), 'Insert fault must follow the actual locked predecessor update.');
         $this->assertSame('rolled_back', $fault->header('X-Test-Employees-Outcome'));
         $this->assertSame('1', $fault->header('X-Test-Redacted'));
         $this->assertEquals($before, DB::table('employment_contracts')->get()->all());
@@ -254,7 +261,7 @@ class EmploymentContractActionsTest extends AuthenticationHttpTestCase
 
     private function success(AuthenticationHttpResponse $response, int $status = 200): void
     {
-        $this->assertSame($status, $response->status, $response->header('X-Test-Exception-Class') ?? '');
+        $this->assertSame($status, $response->status, ($response->header('X-Test-Exception-Class') ?? '').' '.($response->header('X-Test-Contract-Failure-Site') ?? ''));
         $this->assertSame([], $response->json()['data']);
         $this->assertStringContainsString('private', $response->header('Cache-Control') ?? '');
         $this->assertStringContainsString('no-store', $response->header('Cache-Control') ?? '');

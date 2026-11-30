@@ -2,7 +2,6 @@
 
 namespace Modules\Employees\Actions;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Modules\Employees\Enums\ContractStatus;
 use Modules\Employees\Enums\EmployeeStatus;
@@ -49,7 +48,7 @@ final readonly class CreateEmploymentContractAction
                     ContractState::conflict();
                 }
                 ContractState::assertVersion($previous, $confirmation['version']);
-                $previous->end_date = CarbonImmutable::parse($fields['startDate'], 'UTC')->subDay()->toDateString();
+                $previous->end_date = ContractState::dayBefore($fields['startDate']);
                 $previous->termination_reason = $confirmation['reason'];
                 ContractState::saveChange($previous, (int) $context->actor->id);
             } elseif ($confirmation !== null) {

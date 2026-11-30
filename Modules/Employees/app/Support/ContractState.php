@@ -4,6 +4,7 @@ namespace Modules\Employees\Support;
 
 use App\Exceptions\BusinessException;
 use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use DateTimeZone;
 use LogicException;
 use Modules\Employees\Models\EmploymentContract;
@@ -20,6 +21,18 @@ final class ContractState
         }
 
         return CarbonImmutable::now($zone)->toDateString();
+    }
+
+    public static function dayBefore(string $date): string
+    {
+        // Calendar arithmetic on an already validated date must not depend
+        // on Carbon's application/test clock or the current UTC offset.
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC'));
+        if ($day === false || $day->format('Y-m-d') !== $date) {
+            throw new LogicException('Invalid canonical contract date.');
+        }
+
+        return $day->modify('-1 day')->format('Y-m-d');
     }
 
     public static function assertVersion(EmploymentContract $contract, int $version): void

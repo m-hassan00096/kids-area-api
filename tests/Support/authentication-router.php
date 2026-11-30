@@ -294,7 +294,21 @@ if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
     }
     EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
     if ($mode === 'contracts-create-rollback') {
-        EmploymentContract::creating(static fn () => throw new RuntimeException('Synthetic contract insert fault: synthetic-redaction-sentinel'));
+        EmploymentContract::creating(static function (EmploymentContract $candidate): never {
+            $confirmation = request()->input('closePreviousContract');
+            $previous = is_array($confirmation)
+                ? DB::table('employment_contracts')->where('employee_id', $candidate->employee_id)
+                    ->where('id', $confirmation['id'])->first(['end_date', 'version', 'termination_reason'])
+                : null;
+            // Prove the intended fault really ran after the predecessor DML
+            // in the same native transaction, not at an earlier failing step.
+            $closed = DB::transactionLevel() === 1 && $previous !== null
+                && $previous->end_date !== null
+                && (int) $previous->version === $confirmation['version'] + 1
+                && $previous->termination_reason === $confirmation['reason'];
+            request()->attributes->set('_test_contract_predecessor_closed', $closed);
+            throw new RuntimeException('Synthetic contract insert fault: synthetic-redaction-sentinel');
+        });
     }
     Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
         foreach ([
@@ -1052,6 +1066,13 @@ if (is_string($rolesOutcome)) {
 }
 if ($diagnostic !== null) {
     $response->headers->set('X-Test-Exception-Class', $diagnostic);
+}
+if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
+    $site = $request->attributes->get('_test_contract_failure_site');
+    if (is_string($site)) {
+        $response->headers->set('X-Test-Contract-Failure-Site', $site);
+    }
+    $response->headers->set('X-Test-Contract-Predecessor-Closed', $request->attributes->get('_test_contract_predecessor_closed') === true ? '1' : '0');
 }
 $response->headers->set('X-Test-Credential-Reads', (string) $credentialReads);
 $response->headers->set('X-Test-Users-Target-Reads', (string) $usersTargetReads);

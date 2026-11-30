@@ -13,6 +13,7 @@ use Modules\Employees\Http\Requests\EmploymentContractsIndexRequest;
 use Modules\Employees\Http\Requests\StoreEmploymentContractRequest;
 use Modules\Employees\Http\Requests\TerminateEmploymentContractRequest;
 use Modules\Employees\Http\Requests\UpdateEmploymentContractRequest;
+use Throwable;
 
 final class EmploymentContractActionsProbe
 {
@@ -29,7 +30,15 @@ final class EmploymentContractActionsProbe
 
     public function store(StoreEmploymentContractRequest $form): JsonResponse
     {
-        app(CreateEmploymentContractAction::class)->execute(request(), $form->fields());
+        try {
+            app(CreateEmploymentContractAction::class)->execute(request(), $form->fields());
+        } catch (Throwable $failure) {
+            // Test-only diagnostic: never return messages, SQL, arguments or
+            // full paths, and never register this controller in production.
+            request()->attributes->set('_test_contract_failure_site', basename($failure->getFile()).':'.$failure->getLine());
+
+            throw $failure;
+        }
 
         return ApiResponse::success([], __('employees.contract_created'), 201);
     }
