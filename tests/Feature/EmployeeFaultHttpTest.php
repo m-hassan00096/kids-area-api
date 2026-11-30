@@ -4,11 +4,12 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\User;
+use Tests\Support\AuthenticationRaceHarness;
 use Tests\Support\EmployeeHttpFixtures;
 
 class EmployeeFaultHttpTest extends AuthenticationHttpTestCase
 {
-    use EmployeeHttpFixtures;
+    use AuthenticationRaceHarness, EmployeeHttpFixtures;
 
     public function test_real_account_link_and_session_revocation_faults_rollback_all_authoritative_changes(): void
     {
@@ -77,6 +78,47 @@ class EmployeeFaultHttpTest extends AuthenticationHttpTestCase
         $duplicate = $browser->request('POST', $path.'/account', $account);
         $this->assertSame(409, $duplicate->status);
         $this->assertSame(2, User::count());
+    }
+
+    public function test_real_native_deadlock_and_timeout_restoration_fault_never_replay_employee_write(): void
+    {
+        $founder = $this->user('Employees.Fault.Native');
+        $browser = $this->browser($this->server());
+        $external = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($founder->username)->status);
+        $job = $this->employeeJob();
+        $id = $this->employeeRow($job);
+        $path = '/api/v1/employees/'.$id;
+        $before = $this->employeeSnapshot();
+        DB::beginTransaction();
+        try {
+            DB::table('roles')->where('name', 'manager')->where('guard_name', 'web')->lockForUpdate()->first(['id']);
+            $response = $browser->request('PUT', $path, $this->employeeFields($job, 'Timed out with restore fault') + ['isActive' => 1], $this->employeeMode('employees-real-timeout-restore'));
+            $this->employeeRejected($response, 503);
+            $this->assertSame('1205', $response->header('X-Test-Employees-MySQL-Code'));
+            $this->assertSame('1', $response->header('X-Test-Employees-MySQL-Count'));
+            $this->assertSame('2', $response->header('X-Test-Employees-Timeout-Statements'));
+            $this->assertSame('1', $response->header('X-Test-Employees-Restore-Warning'));
+            $this->assertSame('0', $response->header('X-Test-Employees-Writes'));
+            $this->assertSame('1', $response->header('X-Test-Redacted'));
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertSame($before, $this->employeeSnapshot());
+
+        [$first, $second] = $this->race(
+            $external->prepare('POST', '/api/v1/__fixture-roles-deadlock/'.$founder->id, options: $this->employeeMode('hold-roles-deadlock', 'first')),
+            $browser->prepare('PUT', $path, $this->employeeFields($job, 'Deadlocked employee') + ['isActive' => 1], $this->employeeMode('employees-real-observe', 'second')),
+            'users',
+        );
+        $this->assertSame(201, $first->status);
+        $this->employeeRejected($second, 503);
+        $this->assertSame('1213', $second->header('X-Test-Employees-MySQL-Code'));
+        $this->assertSame('1', $second->header('X-Test-Employees-MySQL-Count'));
+        $this->assertSame('0', $second->header('X-Test-Employees-Writes'));
+        $this->assertSame('1', $second->header('X-Test-Redacted'));
+        $this->assertSame($before, $this->employeeSnapshot());
+        $this->assertSame(100, DB::table('identity_login_throttles')->where('scope', 250)->count());
     }
 
     public function test_real_employee_reads_and_errors_hide_sensitive_fields_and_query_events(): void

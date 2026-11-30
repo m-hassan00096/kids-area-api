@@ -52,7 +52,7 @@ class UsersObservedStatement extends PDOStatement
                 request()->attributes->set('_test_family_mysql_code', $code);
                 request()->attributes->set('_test_family_mysql_count', 1 + (int) request()->attributes->get('_test_family_mysql_count', 0));
             }
-            if (request()->headers->get('X-Identity-Test-Mode') === 'employees-real-observe'
+            if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['employees-real-observe', 'employees-real-timeout-restore'], true)
                 && in_array($code, [1062, 1205, 1213, 1451, 1452, 3819], true)) {
                 request()->attributes->set('_test_employees_mysql_code', $code);
                 request()->attributes->set('_test_employees_mysql_count', 1 + (int) request()->attributes->get('_test_employees_mysql_count', 0));

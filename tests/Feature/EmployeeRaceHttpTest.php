@@ -8,6 +8,7 @@ use Modules\Identity\Models\User;
 use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Support\PermissionCatalogue;
 use Tests\Support\AuthenticationRaceHarness;
+use Tests\Support\AvatarFixtures;
 use Tests\Support\EmployeeHttpFixtures;
 
 class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
@@ -299,6 +300,72 @@ class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
             $this->assertSame(User::where('username', $first['username'])->value('id'), DB::table('employees')->where('id', $firstId)->value('user_id'));
             $this->assertNull(DB::table('employees')->where('id', $secondId)->value('user_id'));
         }
+    }
+
+    public function test_real_public_photo_replacement_and_employee_delete_races_keep_only_current_references(): void
+    {
+        [$a, $b] = $this->pair();
+        $job = $this->employeeJob();
+        $id = $this->employeeRow($job);
+        $path = '/api/v1/employees/'.$id;
+        $root = $this->barrierDir.'/employee-storage/app/public/employees/';
+        $fields = $this->employeeFields($job) + ['isActive' => 1, '_method' => 'PUT'];
+        $this->employeeCommitted($a->request('POST', $path, options: $this->photoUpload($fields, 8)));
+        $old = DB::table('employees')->where('id', $id)->value('photo_path');
+        $this->assertFileExists($root.$old);
+
+        [$first, $second] = $this->race(
+            $a->prepare('POST', $path, options: $this->photoUpload($fields, 16, 'employees-real-hold-update', 'first')),
+            $b->prepare('POST', $path, options: $this->photoUpload($fields, 32, 'employees-real-normal', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first);
+        $this->employeeCommitted($second);
+        $current = DB::table('employees')->where('id', $id)->value('photo_path');
+        $this->assertNotSame($old, $current);
+        $this->assertFileDoesNotExist($root.$old);
+        $this->assertSame([$root.$current], glob($root.'*'));
+        $this->assertSame([32, 32], array_slice(getimagesize($root.$current), 0, 2));
+
+        [$first, $second] = $this->race(
+            $a->prepare('POST', $path, options: $this->photoUpload($fields, 64, 'employees-real-hold-update', 'first')),
+            $b->prepare('DELETE', $path, options: $this->employeeMode('employees-real-normal', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first);
+        $this->employeeCommitted($second);
+        $this->assertSame(0, DB::table('employees')->count());
+        $this->assertSame([], glob($root.'*'));
+
+        $id = $this->employeeRow($job);
+        $path = '/api/v1/employees/'.$id;
+        $this->employeeCommitted($a->request('POST', $path, options: $this->photoUpload($fields, 16)));
+        [$first, $second] = $this->race(
+            $a->prepare('DELETE', $path, options: $this->employeeMode('employees-real-hold-delete', 'first')),
+            $b->prepare('POST', $path, options: $this->photoUpload($fields, 32, 'employees-real-normal', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first);
+        $this->employeeRejected($second, 404);
+        $this->assertSame(0, DB::table('employees')->count());
+        $this->assertSame([], glob($root.'*'));
+        $this->assertSame([], glob($this->barrierDir.'/employee-storage/app/private/employee-stage/*'));
+    }
+
+    private function photoUpload(array $fields, int $size, string $mode = 'employees-real-normal', ?string $barrier = null): array
+    {
+        $boundary = 'kids-employee-race-fixture';
+        $body = '';
+        foreach ($fields as $key => $value) {
+            $body .= "--{$boundary}\r\nContent-Disposition: form-data; name=\"{$key}\"\r\n\r\n{$value}\r\n";
+        }
+        $bytes = AvatarFixtures::image('png', $size, $size);
+        $body .= "--{$boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"synthetic.png\"\r\nContent-Type: image/png\r\n\r\n{$bytes}\r\n--{$boundary}--\r\n";
+        $options = $this->employeeMode($mode, $barrier);
+        $options['headers']['Content-Type'] = 'multipart/form-data; boundary='.$boundary;
+        $options['raw'] = $body;
+
+        return $options;
     }
 
     private function pair(): array
