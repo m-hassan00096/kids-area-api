@@ -12,7 +12,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use LogicException;
-use Modules\Identity\Support\IdentityPermissions;
 use Modules\Identity\Support\UsersMutationOutcome;
 use PDOException;
 use SensitiveParameter;
@@ -26,6 +25,7 @@ final class IdentityAccessMutation
         private readonly IdentityAccess $access,
         private readonly CurrentStaffMutation $currentStaff,
         private readonly UserConstraintErrors $constraints,
+        private readonly EmployeesActivation $employeesActivation,
     ) {}
 
     /**
@@ -193,7 +193,7 @@ final class IdentityAccessMutation
                 [$actor, $prepared] = $this->currentStaff->lockPrepared($request, $permission, function () use ($prepare, $manager): mixed {
                     // Lock the existing viability rows before any session row.
                     // Do not require preexisting viability: the write may repair it.
-                    $this->access->currentHasAll(IdentityPermissions::ESSENTIAL);
+                    $this->access->currentHasAll($this->employeesActivation->applicableEssential());
                     $this->assertPermanentRoles((int) $manager->id);
 
                     return $prepare();
@@ -265,10 +265,10 @@ final class IdentityAccessMutation
         return $result;
     }
 
-    private function assertPostcondition(int $managerId): void
+    public function assertPostcondition(int $managerId): void
     {
         $this->assertPermanentRoles($managerId);
-        if (! $this->access->currentHasAll(IdentityPermissions::ESSENTIAL)) {
+        if (! $this->access->currentHasAll($this->employeesActivation->applicableEssential())) {
             throw new BusinessException(__('identity.last_admin'), errorCode: 'IDENTITY_LAST_ADMIN');
         }
     }

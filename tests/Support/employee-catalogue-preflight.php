@@ -6,11 +6,15 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Modules\Activities\Support\ActivityPermissions;
+use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Models\User;
 use Modules\Identity\Services\IdentityAccess;
 use Modules\Identity\Services\IdentityMutex;
 use Modules\Identity\Support\IdentityPermissions;
 use Modules\Identity\Support\PermissionCatalogue;
+use Modules\People\Support\CustomerPermissions;
+use Modules\People\Support\FamilyPermissions;
 use Tests\Support\AuthenticationHttpServer;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
@@ -153,7 +157,8 @@ foreach ($baselineTables as $table) {
 }
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_BASELINE', ['migrations' => $migrations, 'engines' => $engines, 'businessRows' => 0]);
 
-$baselineDefinitions = PermissionCatalogue::definitions();
+$baselineDefinitions = IdentityPermissions::CATALOGUE + ActivityPermissions::CATALOGUE + CustomerPermissions::CATALOGUE + FamilyPermissions::CATALOGUE;
+requireEmployeePreflight(PermissionCatalogue::definitions() === $baselineDefinitions + EmployeesPermissions::CATALOGUE, 'Unexpected actual permission catalogue.');
 $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
 $providerKeys = array_keys($registered);
 sort($providerKeys, SORT_STRING);
@@ -161,7 +166,7 @@ requireEmployeePreflight(count($baselineDefinitions) === 27 && $providerKeys ===
     'activeActivities', 'activities', 'childFilterGuardians', 'customers', 'genders', 'guardianRelationships',
     'guardians', 'peopleStatuses', 'permissions', 'roles', 'userFilterRoles',
 ], 'Unexpected baseline permission definitions or Select providers.');
-emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'selectProviders' => $providerKeys]);
+emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'currentDefinitions' => count(PermissionCatalogue::keys()), 'selectProviders' => $providerKeys]);
 
 // Candidate DDL from the reviewed plan; isolated service only, never registered as migrations.
 $db->statement(<<<'SQL'
