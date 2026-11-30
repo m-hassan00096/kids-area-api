@@ -59,6 +59,16 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing'
     exit;
 }
 
+// Trace only numeric request ordinals and fixed phase names in the guarded
+// synthetic HTTP router. Never log URLs, bodies, headers or credentials.
+$testTrace = $_SERVER['HTTP_X_IDENTITY_TEST_TRACE'] ?? '';
+$tracePhase = static function (string $phase) use ($testTrace): void {
+    if (is_string($testTrace) && preg_match('/\\A[1-9][0-9]{0,8}\\z/', $testTrace) === 1) {
+        error_log('KIDS_TEST_HTTP_STAGE '.$testTrace.' '.$phase);
+    }
+};
+$tracePhase('entered');
+
 $request = Request::capture();
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->instance('request', $request);
@@ -1029,6 +1039,7 @@ if (in_array($mode, ['users-performance', 'roles-performance', 'activity-perform
     memory_reset_peak_usage();
 }
 $response = $kernel->handle($request);
+$tracePhase('handled');
 if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $response->headers->set('X-Test-Php-Peak-Bytes', (string) memory_get_peak_usage(true));
     $usage = getrusage();
@@ -1283,5 +1294,8 @@ if ($inspect) {
     $response->headers->set('X-Test-Redacted', $safe && $restored ? '1' : '0');
     $response->headers->set('X-Test-Safe-Report', str_contains($log, 'API operation failed.') ? '1' : '0');
 }
+$tracePhase('sending');
 $response->send();
+$tracePhase('sent');
 $kernel->terminate($request, $response);
+$tracePhase('terminated');

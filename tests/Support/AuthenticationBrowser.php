@@ -25,8 +25,11 @@ final class AuthenticationBrowser
         if (! $server->pump()) {
             throw new RuntimeException('Isolated HTTP server stopped before request; '.$server->diagnostic());
         }
+        $trace = $server->nextTrace();
         $headers = [
             'Accept' => 'application/json',
+            'Connection' => 'close',
+            'X-Identity-Test-Trace' => (string) $trace,
             'Origin' => $server->origin,
             'X-Identity-Test-Time' => (string) $this->timeMs,
         ];
@@ -62,8 +65,14 @@ final class AuthenticationBrowser
         if ($handle === false) {
             throw new RuntimeException('Unable to initialize synthetic HTTP request.');
         }
-        $pending = new AuthenticationPendingRequest($handle, $this, $server, $method);
+        $pending = new AuthenticationPendingRequest($handle, $this, $server, $method, $trace);
         curl_setopt_array($handle, [
+            // Each synthetic request owns a direct loopback HTTP/1.1
+            // connection. Do not reuse a socket or inherit runner proxies.
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+            CURLOPT_PROXY => '',
+            CURLOPT_FRESH_CONNECT => true,
+            CURLOPT_FORBID_REUSE => true,
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_NOBODY => $method === 'HEAD',
             CURLOPT_HTTPHEADER => array_map(fn ($name, $value) => $name.': '.$value, array_keys($headers), $headers),

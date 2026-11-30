@@ -14,6 +14,7 @@ final class AuthenticationPendingRequest
         private readonly AuthenticationBrowser $browser,
         private readonly AuthenticationHttpServer $server,
         private readonly string $method,
+        private readonly int $trace,
     ) {}
 
     public function finish(string|false $body): AuthenticationHttpResponse
@@ -24,12 +25,14 @@ final class AuthenticationPendingRequest
         $errno = curl_errno($this->handle);
         if ($body === false || $errno !== 0) {
             throw new RuntimeException(sprintf(
-                'Synthetic HTTP request failed: method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f server_running=%d; %s',
+                'Synthetic HTTP request failed: trace=%d method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f server_running=%d phases=%s; %s',
+                $this->trace,
                 $this->method,
                 $errno,
                 (int) curl_getinfo($this->handle, CURLINFO_RESPONSE_CODE),
                 (float) curl_getinfo($this->handle, CURLINFO_TOTAL_TIME) * 1000,
                 (int) $running,
+                $this->server->tracePhases($this->trace),
                 $this->server->diagnostic(),
             ));
         }

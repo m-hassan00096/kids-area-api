@@ -1,0 +1,95 @@
+# F02 — Native verification evidence and final review working record
+
+> Evidence only, not final acceptance or merge authorization. Recorded from exact head `45a2e8aa3a36d843edeaf05ac62b705e6ded5df8`, [CI #263](https://github.com/m-hassan00096/kids-area-api/actions/runs/46530676966). Reconcile against the final exact-head run; no production SLA or release claim.
+
+## Executed checks
+
+Environment: PHP 8.2.36, MySQL 8.0.46, InnoDB strict SQL and UTC, Laravel 12.73.0, PHPUnit 11.5.58, Pint 1.30.4. Synthetic guarded fixtures only.
+
+| Evidence | Job / result |
+|---|---|
+| Candidate DDL | 142243437631: 28/28; old schema/rows preserved |
+| Registered schema/model | 3 tests / 158 assertions |
+| Populated forward migration | 1 / 80; 15 old migration records, 16 tables, synthetic public/private photos preserved, repeat no-op |
+| Provisioning and native concurrency | 13 / 329 |
+| Domain actions | 4 / 317 |
+| Actual registered routes, permissions, races, faults | 11 / 1517 |
+| Performance | 4 / 8625, all four scales |
+| Formatting | 459 files passed |
+| Family / Employees / Activity / Customer | all four jobs succeeded |
+| Foundation | 142243437402: 518 passed, 1 error, 69359 assertions; registered activation/calendar test lost HTTP response, cURL 52, status 0, elapsed 1037.2 ms, PHP test server running |
+| Overall | 5/6 jobs passed, full regression gate **not** satisfied |
+
+Runtime inventory: 16 migrations after registered F02, 52 routes, 43 permission definitions, 17 Select providers, nine essential permissions unchanged. Actual DDL: 14 columns, four indexes, three restrictive FKs, six CHECKs. Exact-head final route-cache and full Foundation proof remain pending.
+
+## T31 — measured performance
+
+Five nonoverlapping contracts per employee, 10% linked staff; three samples per case. HTTP wall medians in ms, including middleware and test server. All rows below are from the dedicated successful job, not estimates.
+
+| Employees | Contracts | List contracts | Contract detail | Employee list (100/page) | Employee detail/hireDate | Static selects |
+|---:|---:|---:|---:|---:|---:|---:|
+| 200 | 1000 | 44.557 | 32.344 | 30.287 | 34.369 | 24.967 |
+| 500 | 2500 | 45.64 | 32.341 | 29.981 | 31.152 | 24.46 |
+| 2000 | 10000 | 45.265 | 33.462 | 29.862 | 31.56 | 25.027 |
+| 10000 | 50000 | 47.961 | 33.672 | 31.332 | 32.516 | 25.339 |
+
+| Write | 200 | 500 | 2000 | 10000 | Transaction median at 10000 | Manager lock span median at 10000 | Total SQL count |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| create | 66.61 | 68.743 | 80.202 | 131.378 | 102.834 | 102.033 | 78 |
+| edit | 68.239 | 72.175 | 79.909 | 134.388 | 106.908 | 106.137 | 78 |
+| delete | 66.299 | 65.348 | 71.846 | 100.599 | 73.054 | 72.31 | 78 |
+| terminate | 67.74 | 66.667 | 73.018 | 100.201 | 72.57 | 71.805 | 78 |
+| replacement | 68.801 | 69.46 | 78.633 | 134.988 | 104.183 | 103.312 | 79 |
+
+| Employees | Second client lock wait range (ms) | Deliberate two-client pair wall range (ms) |
+|---:|---:|---:|
+| 200 | 30.806–35.835 | 225.192–265.447 |
+| 500 | 26.581–36.667 | 225.256–285.863 |
+| 2000 | 32.932–41.01 | 245.247–285.57 |
+| 10000 | 37.67–50.256 | 305.363–345.812 |
+
+List: 2 domain contract reads, 27 total observed SQL statements; detail: 1, 26; empty/past-page: 1, 26. Employee list: 0 contract reads, 3 employee-domain reads, 15 total; employee detail adds 1 MIN query and has 25 total. Static selects: zero contract/employee domain queries, 15 total. PHP peak allocation for default contract list 4 MiB median; detail 2 MiB; writes at largest scale 6 MiB. These counts include framework/authority/session/activation overhead, not only contract SQL.
+
+### MySQL plans
+At 50,000 contracts, count uses covering ref lookup on uq_contracts_employee_start (5 examined rows, 0.00919 ms aggregate actual time); page backward index lookup (5 rows, 0.0478 ms); detail PRIMARY const lookup; active filter uses employee/start range (3 examined rows, 0.0186 ms); MIN(start_date) optimized away; overlap uses employee/start range (4 rows) and tiny ID sort (0.0265 ms). Same index/access choices at all four scales. EXPLAIN ANALYZE shapes are equivalent test SQL; separate actual HTTP measurements prove query counts. No additional end-date/status/version index justified by these fixtures. A skewed employee with unusually long history or higher write concurrency is outside this five-contract benchmark.
+
+Manager lock is deliberately global for sensitive writes; median create lock span rises 37.853 → 102.033 ms from 200 to 10,000 employees. The contract reads stay bounded; investigate shared authority/viability scans if real write contention grows. Do not relax locks, add caches or claim throughput/SLA on three samples or two clients. No production index or architecture change.
+
+## Acceptance traceability — evidence candidate, not final sign-off
+
+Suite names below refer to actual tests at the recorded head. A targeted successful job is evidence, not authorization to skip the full regression gate. The official spec/tasks AC state stays Not Run pending final mapping and review.
+
+| AC | Relevant test evidence / residual scope |
+|---|---|
+| AC01 | Actions input/compensation, API projections, schema |
+| AC02 | 28 native DDL cases and Actions strict input |
+| AC03 | Schema dates and one-day boundary, Actions dates, API Cairo boundary |
+| AC04 | Actions historical/future creation and backdated replacement rejection |
+| AC05 | Actions overlap and Race overlapping creation/renewal |
+| AC06 | Actions confirmation/version and dual permission; API mutation; Race renewal |
+| AC07 | Actions after-closure insert fault; actual route Fault rollback and unknown commit |
+| AC08 | Actions/API future edits, inactive notes-only, overlap |
+| AC09 | Actions/API started terms rejection and notes-only |
+| AC10 | Actions active termination, strict shortening, backdate/extension rejection |
+| AC11 | Actions/API upcoming deletion, retained predecessor and no reopen |
+| AC12 | Schema restrictive FK, Actions guard/activation, Race employee delete |
+| AC13 | Actions inactive restrictions, API independence, Race employee stop; F01 account regression |
+| AC14 | API null/future/earliest hireDate and unchanged list, Performance |
+| AC15 | Schema inclusive enum statuses; API Cairo midnight and matching filters |
+| AC16 | Actions no-op, stale/max version; Race edit/delete/terminate |
+| AC17 | Provisioning exact grants/nine essentials; Authorization matrix and Race revoke/disable |
+| AC18 | Authorization nested scope/transport/private data, explicit API projections |
+| AC19 | API filters/sorts/pagination and Performance bounded reads |
+| AC20 | Authorization exact selects/mixed denial; Family/Employees registry regression |
+| AC21 | Race all four methods, actual two independent SQL connections/barriers |
+| AC22 | Native schema/model, populated forward migration and preflight cases |
+| AC23 | All four measured scales and plans above; no extra index recommended |
+| AC24 | **Blocked**: Foundation HTTP error despite dedicated suite green; fresh exact-head full regression, route cache, Composer and final review required |
+
+## Termination provenance — scope review
+
+The approved written F02 specification excludes audit/change history and actor/timestamp projection; TP03 explicitly says actor columns track creation/last editor only, and TP04 sets reason/last actor on closure. Current create/replacement and termination actions implement this. Independent termination actor/time are not stored; a later authorized notes edit changes last editor/time, while termination reason remains. This is a real limitation, not a durable history or audit claim. Recommendation for V1: preserve the approved written scope; if independent closure metadata is desired it is a separately reviewed change to schema, actions and tests (not an audit table). Do not silently add it or claim the independent provenance exists. T18/T20 functional evidence passed; record the scope decision in final review before acceptance.
+
+## Follow-up for synthetic transport
+
+The prior authorization transport interruption in #262 did not recur in the dedicated #263 job; Foundation instead failed a different API calendar/activation case with cURL 52 / no response. Exact cause not established. Keep each failure visible. Candidate test-only direct loopback HTTP/1.1 fresh connections, disable inherited proxy/reuse, and numeric trace stages before/after kernel and response send. No automatic HTTP retry, assertion weakening, runtime change, or deletion of the previously failed case. Fresh exact-head CI required. All approval/production gates remain.

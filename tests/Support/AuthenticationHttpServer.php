@@ -18,6 +18,8 @@ final class AuthenticationHttpServer
 
     private Process $process;
 
+    private int $trace = 0;
+
     public function __construct(string $barrierDir, bool $proxy = false, bool $secure = false, bool $fullCost = false, bool $splitOrigins = false)
     {
         if (! app()->environment('testing') || DB::connection()->getDatabaseName() !== 'kids_area_test'
@@ -100,6 +102,19 @@ final class AuthenticationHttpServer
         // Symfony refreshes process status and drains available child output
         // nonblocking. Keep the existing safe diagnostic extraction intact.
         return $this->process->isRunning();
+    }
+
+    public function nextTrace(): int
+    {
+        return ++$this->trace;
+    }
+
+    public function tracePhases(int $trace): string
+    {
+        $output = $this->process->getErrorOutput();
+        preg_match_all('/KIDS_TEST_HTTP_STAGE '.(string) $trace.' (entered|handled|sending|sent|terminated)\\b/', $output, $matches);
+
+        return $matches[1] === [] ? 'none' : implode(',', $matches[1]);
     }
 
     public function diagnostic(): string
