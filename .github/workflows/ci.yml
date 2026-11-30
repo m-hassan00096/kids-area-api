@@ -178,7 +178,7 @@ jobs:
         run: php artisan test
       - name: Check Laravel Pint
         run: vendor/bin/pint --test -v
-      - name: Verify modular package CLI and approved Identity, Activities and People only
+      - name: Verify modular package CLI and approved Identity, Activities, People and Employees only
         run: |
           php artisan module:list --no-ansi
           php artisan route:list --no-ansi
@@ -189,7 +189,8 @@ jobs:
           test -d Modules/Identity
           test -d Modules/Activities
           test -d Modules/People
-          test -z "$(find Modules -mindepth 1 -maxdepth 1 ! -name '.gitkeep' ! -name 'Identity' ! -name 'Activities' ! -name 'People' -print -quit)"
+          test -d Modules/Employees
+          test -z "$(find Modules -mindepth 1 -maxdepth 1 ! -name '.gitkeep' ! -name 'Identity' ! -name 'Activities' ! -name 'People' ! -name 'Employees' -print -quit)"
       - name: Ensure out-of-scope artifacts were not generated
         run: |
           test -z "$(git ls-files .env)"
@@ -602,5 +603,16 @@ jobs:
           php artisan route:clear
           diff -u "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
           php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==37) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 37\n";' "$RUNNER_TEMP/employees-routes-before.json"
+      - name: Verify actual Employees schema and populated historical forward migration
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmployeeSchemaTest|EmployeeForwardMigrationTest' > "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeSchemaTest::test_discovered_migrations_match_exact_verified_candidate_schema' "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeSchemaTest::test_actual_migrations_reject_invalid_writes_and_preserve_collation_and_literal_search' "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeSchemaTest::test_models_enum_labels_defaults_relationships_and_sensitive_keys' "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeForwardMigrationTest::test_employee_forward_migration_preserves_the_populated_thirteen_migration_baseline' "$RUNNER_TEMP/employee-schema-tests.txt"
+          php artisan test --filter=EmployeeSchemaTest
+          php artisan test --filter=EmployeeForwardMigrationTest | tee "$RUNNER_TEMP/employee-forward.log"
+          grep -q '^EMPLOYEE_FORWARD_MIGRATION {' "$RUNNER_TEMP/employee-forward.log"
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v

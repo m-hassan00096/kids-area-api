@@ -1,0 +1,9 @@
+{
+    "name": "kids-area/employees",
+    "description": "Employees module",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Employees\\": "app/"
+        }
+    }
+}
