@@ -294,6 +294,29 @@ class EmployeeApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame($role->id, $user->fresh()->roles()->sole()->id);
     }
 
+    public function test_actual_account_role_projection_never_picks_arbitrary_membership_and_update_refuses_anomaly(): void
+    {
+        $founder = $this->user('Employees.Anomaly.Founder');
+        $staff = $this->user('Employees.Anomaly.Staff', 'reception');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($founder->username)->status);
+        $job = (int) DB::table('jobs')->insertGetId(['name' => 'Role anomaly fixture']);
+        $id = DB::table('employees')->insertGetId(['name' => $staff->name, 'job_id' => $job, 'attendance_type' => 1, 'user_id' => $staff->id]);
+        $path = '/employees/'.$id;
+        $role = Role::findByName('reception', 'web');
+        $extra = Role::create(['name' => 'extra-role-fixture', 'guard_name' => 'web', 'is_active' => true]);
+        $update = ['username' => $staff->username, 'email' => $staff->email, 'roleId' => $role->id, 'isActive' => true];
+        $staff->assignRole($extra);
+        $this->assertNull($this->data($this->send($browser, 'GET', $path))['account']['role']);
+        $before = $staff->fresh()->getRawOriginal();
+        $this->conflict($this->send($browser, 'PUT', $path.'/account', $update), 'IDENTITY_USER_ROLE_ANOMALY');
+        $this->assertSame($before, $staff->fresh()->getRawOriginal());
+        $this->assertSame(2, $staff->fresh()->roles()->count());
+        $staff->syncRoles([]);
+        $this->assertNull($this->data($this->send($browser, 'GET', $path))['account']['role']);
+        $this->assertSame($staff->id, DB::table('employees')->where('id', $id)->value('user_id'));
+    }
+
     private function send(AuthenticationBrowser $browser, string $method, string $path, ?array $fields = null, ?string $mode = null): AuthenticationHttpResponse
     {
         return $browser->request($method, '/api/v1'.$path, $fields, $mode === null ? [] : ['headers' => ['X-Identity-Test-Mode' => $mode]]);

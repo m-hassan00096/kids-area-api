@@ -269,6 +269,38 @@ class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(0, DB::table('sessions')->where('auth_user_id', $staff->id)->count());
     }
 
+    public function test_distinct_employees_competing_for_same_username_or_email_rollback_loser_without_orphan(): void
+    {
+        [$a, $b] = $this->pair();
+        $job = $this->employeeJob();
+        foreach (['username', 'email'] as $field) {
+            $firstId = $this->employeeRow($job, 'First '.$field);
+            $secondId = $this->employeeRow($job, 'Second '.$field);
+            $first = $this->employeeAccount('Race.Credentials.First.'.$field);
+            $second = $this->employeeAccount('Race.Credentials.Second.'.$field);
+            if ($field === 'username') {
+                $second['username'] = $first['username'];
+            } else {
+                $first['email'] = 'Concurrent.Email@example.test';
+                $second['email'] = 'concurrent.email@example.test';
+            }
+            $before = User::count();
+            [$one, $two] = $this->race(
+                $a->prepare('POST', '/api/v1/employees/'.$firstId.'/account', $first, $this->employeeMode('employees-real-hold-account-insert', 'first')),
+                $b->prepare('POST', '/api/v1/employees/'.$secondId.'/account', $second, $this->employeeMode('employees-real-observe', 'second')),
+                'manager',
+            );
+            $this->employeeCommitted($one, 201);
+            $this->employeeRejected($two, 422);
+            $this->assertArrayHasKey($field, $two->json()['errors']);
+            $this->assertSame('1062', $two->header('X-Test-Employees-MySQL-Code'));
+            $this->assertSame('1', $two->header('X-Test-Employees-MySQL-Count'));
+            $this->assertSame($before + 1, User::count());
+            $this->assertSame(User::where('username', $first['username'])->value('id'), DB::table('employees')->where('id', $firstId)->value('user_id'));
+            $this->assertNull(DB::table('employees')->where('id', $secondId)->value('user_id'));
+        }
+    }
+
     private function pair(): array
     {
         $founder = $this->user('Employees.Race.Founder');

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Images\ImageFormat;
 use App\Services\Images\ImageNormalizer;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -9,6 +10,7 @@ use Modules\Employees\Services\Photos\EmployeePhotoStorage;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
 use Tests\Support\AuthenticationBrowser;
 use Tests\Support\AuthenticationHttpResponse;
 use Tests\Support\AuthenticationRaceHarness;
@@ -184,23 +186,58 @@ class EmployeePerformanceTest extends AuthenticationHttpTestCase
     {
         EmployeePhotoFixture::configure($this->barrierDir.'/employee-storage');
         $storage = new EmployeePhotoStorage;
-        foreach (['jpg', 'png', 'webp'] as $extension) {
-            $source = AvatarFixtures::image($extension, 2048, 2048);
-            $samples = [];
-            for ($i = 0; $i < 3; $i++) {
-                $start = hrtime(true);
-                $image = (new ImageNormalizer)->normalize($source, $extension);
-                $normalized = hrtime(true);
-                $key = $storage->stage($image);
-                $published = hrtime(true);
-                $bytes = file_get_contents(public_path('storage/employees/'.$key));
-                $read = hrtime(true);
-                $this->assertSame($image->bytes, $bytes);
-                $this->assertSame([512, 512], array_slice(getimagesizefromstring($bytes), 0, 2));
-                $samples[] = ['normalize_ms' => round(($normalized - $start) / 1000000, 3), 'publish_ms' => round(($published - $normalized) / 1000000, 3), 'static_file_read_ms' => round(($read - $published) / 1000000, 3), 'bytes' => strlen($bytes)];
-                $storage->delete($key);
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        $this->assertIsResource($socket);
+        $address = stream_socket_get_name($socket, false);
+        fclose($socket);
+        $this->assertIsString($address);
+        $server = new Process([PHP_BINARY, '-S', $address, '-t', public_path()], $this->barrierDir);
+        $server->start();
+        try {
+            $ready = false;
+            $deadline = microtime(true) + 5;
+            do {
+                $client = @stream_socket_client('tcp://'.$address, $errno, $error, 0.1);
+                if (is_resource($client)) {
+                    fclose($client);
+                    $ready = true;
+                    break;
+                }
+                usleep(20000);
+            } while ($server->isRunning() && microtime(true) < $deadline);
+            $this->assertTrue($ready);
+            foreach (['jpg', 'png', 'webp'] as $extension) {
+                $source = AvatarFixtures::image($extension, 2048, 2048);
+                $samples = [];
+                for ($i = 0; $i < 3; $i++) {
+                    $start = hrtime(true);
+                    $image = (new ImageNormalizer)->normalize($source, $extension);
+                    $normalized = hrtime(true);
+                    $key = $storage->stage($image);
+                    $published = hrtime(true);
+                    $bytes = file_get_contents(public_path('storage/employees/'.$key));
+                    $read = hrtime(true);
+                    $handle = curl_init('http://'.$address.'/storage/employees/'.$key);
+                    curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_FOLLOWLOCATION => false]);
+                    try {
+                        $httpStart = hrtime(true);
+                        $body = curl_exec($handle);
+                        $httpEnd = hrtime(true);
+                        $this->assertSame(200, curl_getinfo($handle, CURLINFO_RESPONSE_CODE));
+                        $this->assertSame(ImageFormat::mime($extension), curl_getinfo($handle, CURLINFO_CONTENT_TYPE));
+                        $this->assertSame($image->bytes, $body);
+                    } finally {
+                        curl_close($handle);
+                    }
+                    $this->assertSame($image->bytes, $bytes);
+                    $this->assertSame([512, 512], array_slice(getimagesizefromstring($bytes), 0, 2));
+                    $samples[] = ['normalize_ms' => round(($normalized - $start) / 1000000, 3), 'publish_ms' => round(($published - $normalized) / 1000000, 3), 'static_file_read_ms' => round(($read - $published) / 1000000, 3), 'static_http_ms' => round(($httpEnd - $httpStart) / 1000000, 3), 'bytes' => strlen($bytes)];
+                    $storage->delete($key);
+                }
+                $this->emit('EMPLOYEE_IMAGE_PERF', ['format' => $extension, 'samples' => $samples, 'summary' => $this->summaries($samples), 'scope' => 'isolated native HTTP static serving on loopback, not production latency']);
             }
-            $this->emit('EMPLOYEE_IMAGE_PERF', ['format' => $extension, 'samples' => $samples, 'summary' => $this->summaries($samples)]);
+        } finally {
+            $server->stop();
         }
     }
 
