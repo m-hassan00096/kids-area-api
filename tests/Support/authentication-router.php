@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Activities\Models\Activity;
 use Modules\Employees\Http\Middleware\NormalizeEmployeesInput;
 use Modules\Employees\Http\Middleware\RequireEmployeesCapability;
+use Modules\Employees\Models\Employee;
 use Modules\Identity\Actions\DeleteUserAction;
 use Modules\Identity\Http\Controllers\UsersController;
 use Modules\Identity\Http\Middleware\FinalizeLoginSession;
@@ -100,7 +101,7 @@ if ($request->headers->get('X-Identity-Test-Legacy-Users') === '1' && $request->
 if (is_string($mode) && str_starts_with($mode, 'employees-real-')) {
     EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
     if ($mode === 'employees-real-account-rollback') {
-        \Modules\Employees\Models\Employee::saved(static fn () => throw new RuntimeException('Synthetic linked account reference fault.'));
+        Employee::saved(static fn () => throw new RuntimeException('Synthetic linked account reference fault.'));
     }
 }
 // Activity-specific fault and barrier modes use the same guarded CI fixture.
