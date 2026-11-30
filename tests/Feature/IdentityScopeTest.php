@@ -21,7 +21,7 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         $this->assertEqualsCanonicalizing([
             'migrations', 'users', 'roles', 'permissions', 'model_has_roles',
             'model_has_permissions', 'role_has_permissions', 'sessions', 'identity_login_throttles',
-            'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children', 'jobs', 'employees',
+            'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children', 'jobs', 'employees', 'employment_contracts',
         ], DB::table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA = DATABASE()')->pluck('TABLE_NAME')->all());
         $this->assertEqualsCanonicalizing([
             'PRIMARY', 'users_username_unique', 'users_email_unique', 'users_phone_unique', 'users_avatar_key_unique',
@@ -42,6 +42,11 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         $this->assertTrue(Schema::hasTable('employees'));
         $this->assertSame(0, DB::table('jobs')->count());
         $this->assertSame(0, DB::table('employees')->count());
+        $this->assertTrue(Schema::hasTable('employment_contracts'));
+        $this->assertSame(0, DB::table('employment_contracts')->count());
+        $this->assertFalse(Schema::hasColumn('employment_contracts', 'deleted_at'));
+        $this->assertFalse(Schema::hasColumn('employment_contracts', 'status'));
+        $this->assertFalse(Schema::hasColumn('employees', 'hire_date'));
         $this->assertFalse(Schema::hasColumn('users', 'deleted_at'));
         $this->assertFalse(Schema::hasColumn('users', 'role_id'));
         $this->assertFileDoesNotExist(app_path('Models/User.php'));
