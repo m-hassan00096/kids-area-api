@@ -1,0 +1,111 @@
+# Employees F02 — Employment Contracts Tasks
+
+> Written draft; 0/32 verified, 0/24 ACs passed. No implementation. Baseline develop 41876814d26cf59f1e26698db98ed8fc0c96afc7, F01 PR #23. PR #24 handoff pending separate resolution.
+> Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
+
+## Execution rules
+One feature branch/PR after docs merge and separate authorization. Each checkbox requires real applicable evidence; no task completed by writing docs/tests or queued CI. Guarded disposable CI MySQL only per plan; no real data/migrations/grants/deployment/backups. Existing nine essentials, dependencies, historical migrations and F01 behavior preserved. Material scope/architecture change requires review. No audit/correction/payroll/attachments, no automatic retry after uncertain commit. Resolve PR #24 and pending inactive edit/text-limit decisions before implementation; maintain one living handoff. No merge inferred from task review.
+
+## Phase A — Documentation and baseline
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T01 | — | Write/review module reference, spec, plan and tasks; resolve pending review details and PR #24 handoff; verify exact docs-only diff and CI. No implementation inferred. |
+| [ ] T02 | T01 | Explicit authorization to merge documentation PR; recheck exact head/base and required green CI, merge to develop only, verify resulting tree. |
+| [ ] T03 | T02 | Obtain separate implementation authorization, create feature/employment-contracts from verified develop, open Draft implementation PR after first commit. |
+| [ ] T04 | T03 | Inventory actual module/Identity/middleware/tests/migrations/versions and baseline counts; verify guarded MySQL fixture; candidate DDL/constraint/FK/strict UTC preflight, stop on mismatch. |
+
+## Phase B — Database and domain models
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T05 | T04 | Register one preflight-verified forward migration for employment_contracts, named constraints/indexes, no grant writes or destructive down. |
+| [ ] T06 | T04 | Implement localized integer CompensationType and derived ContractStatus enums; test business date boundaries. |
+| [ ] T07 | T05,T06 | EmploymentContract model, explicit casts/fillable, Employee relation, exact decimal strings, no persisted status/hire_date or audit. |
+| [ ] T08 | T07 | Native schema and populated forward migration tests, direct negative constraints, preserve existing rows/grants/markers/session/photos, repeat migrate no-op. |
+
+## Phase C — Permissions and provisioning
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T09 | T08 | Add six capabilities to catalogue with Arabic aliases; keep previous definitions and nine essentials. |
+| [ ] T10 | T09 | Identity-owned additive atomic marker employees.contracts.v1, prerequisite checks and F02 activation, Manager grants only. |
+| [ ] T11 | T10 | Wire reviewed command, seeder/bootstrap ordering; no repeat regrant, preserve old grants and activation. |
+| [ ] T12 | T11 | Actual provisioning tests: fresh/upgrade, missing prerequisites, rollback/unknown outcome, revoked grants, no-op repeat, cache, nine viable admin; preserve existing suites. |
+
+## Phase D — Validation and mutation boundary
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T13 | T08,T12 | Strict FormRequests for JSON fields, dates, amounts, types, version, DELETE query and list allowlists, localized 422; reject extra fields/files. |
+| [ ] T14 | T12,T13 | Extend EmployeeMutation/current staff checks with contract operations, conditional terminate permission, existing lock order and one attempt/5s wait; preserve outcome tracking and F01. |
+| [ ] T15 | T14 | Authoritative overlap checker and version comparison, captured business date after locks, scoped contract locks, test boundary/null/current reads. |
+| [ ] T16 | T14,T15 | Safe named constraint/error mapping and Arabic translations; sensitive query/body/exception protections, no-store and no salary logging. |
+
+## Phase E — Business actions
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T17 | T16 | Create contract for active employee; exact terms, historical gaps/future, no overlap, version1; actual action tests. |
+| [ ] T18 | T17 | Atomic confirmed replacement of eligible active open predecessor only, ID/version/reason and dual permissions, no historical shortening except same-day replacement; rollback if new insert fails. |
+| [ ] T19 | T16 | Update upcoming terms with valid new start >= today; started notes only; no-op and version behavior; resolve inactive employee rule before implementation. |
+| [ ] T20 | T16 | Terminate active contract only, reason and end >= today, shorten not extend, no reopen/backdate; version check. |
+| [ ] T21 | T16 | Delete upcoming unprotected contract only, version check; no automatic reopening. |
+| [ ] T22 | T17–T21 | Protect employee deletion under current lock with indexed contract check and real RESTRICT FK; preserve photo and account behavior. |
+
+## Phase F — API and integration
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T23 | T08,T13 | Contract queries with strict Spatie filters, stable sort, 15/100 pagination and derived status; bounded reads. |
+| [ ] T24 | T23 | Explicit list/detail resources, canonical money strings, employee detail hireDate MIN only; unchanged employee list/account projection. |
+| [ ] T25 | T17–T24 | Thin controller and six nested routes, permissions before scoped lookup, JSON-only transport, activation and response envelopes; verify route cache. |
+| [ ] T26 | T12,T25 | Two enum Select providers, reviewed authorization, all-or-nothing registry, existing providers intact; no contract reads. |
+
+## Phase G — Integration, security and reliability
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T27 | T26 | Actual HTTP business scenarios, all input/response contracts and date/timezone boundaries. |
+| [ ] T28 | T27 | Authorization/IDOR/compound permissions, session/CSRF, no salary leakage, Select mixed denial and no-store tests. |
+| [ ] T29 | T28 | Independent MySQL connections: overlapping create/renewal, stale updates, delete/stop races, fresh permission/session revocation, timeout; verify final state. |
+| [ ] T30 | T29 | Actual fault injection between closure and insert and at commit/cleanup boundaries; prove atomic rollback/known commit/unknown safe outcome, no replay. |
+
+## Phase H — Performance and final delivery
+
+| Task | Dependencies | Work and required evidence |
+|---|---|---|
+| [ ] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
+| [ ] T32 | T31 | Review exact implementation head, all 24 ACs/evidence/inventory, update living handoff, explicit final merge authorization only to develop; verify resulting tree. |
+
+## AC traceability
+
+| AC | Tasks | State |
+|---|---|---|
+| AC01 | T06,T17,T27 | Not Run |
+| AC02 | T05,T13,T27 | Not Run |
+| AC03 | T05,T13,T27 | Not Run |
+| AC04 | T17,T18,T27 | Not Run |
+| AC05 | T15,T17,T29 | Not Run |
+| AC06 | T18,T27 | Not Run |
+| AC07 | T18,T30 | Not Run |
+| AC08 | T19,T27 | Not Run |
+| AC09 | T19,T27 | Not Run |
+| AC10 | T20,T27 | Not Run |
+| AC11 | T21,T27 | Not Run |
+| AC12 | T22,T29 | Not Run |
+| AC13 | T17,T27 | Not Run |
+| AC14 | T24,T27 | Not Run |
+| AC15 | T06,T23,T24,T27 | Not Run |
+| AC16 | T15,T19,T29 | Not Run |
+| AC17 | T09–T14,T28 | Not Run |
+| AC18 | T24,T28 | Not Run |
+| AC19 | T23,T27 | Not Run |
+| AC20 | T26,T28 | Not Run |
+| AC21 | T29 | Not Run |
+| AC22 | T05,T08 | Not Run |
+| AC23 | T31 | Not Run |
+| AC24 | T31,T32 | Not Run |
+
+## Definition of done
+All 32 tasks verified at applicable gate, all 24 backend ACs passed, actual MySQL schema/forward/HTTP/authorization/race/fault/performance evidence, full regression and exact-head required CI, Pint/route cache/Composer checks, actual inventory and handoff. Expected 16 migrations, 52 routes, 43 definitions, 17 providers, nine essentials; verify not assume. Separate explicit final merge. Existing production release gates remain open; synthetic evidence does not verify actual hosting or deployment.
