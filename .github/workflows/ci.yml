@@ -516,3 +516,81 @@ jobs:
           php artisan route:clear
       - name: Verify formatting before advancing schema checkpoint
         run: vendor/bin/pint --test -v
+
+  employee-preflight:
+    name: Employees guarded MySQL preflight
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: kids_area_test
+          MYSQL_USER: kids_area_ci
+          MYSQL_PASSWORD: isolated_ci_only
+          MYSQL_ROOT_PASSWORD: isolated_root_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: kids_area_test
+      DB_USERNAME: kids_area_ci
+      DB_PASSWORD: isolated_ci_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      EMPLOYEE_PREFLIGHT_ISOLATED_JOB: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+      - name: Set up isolated application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+      - name: Inventory existing module, permissions, routes and test consumers
+        run: |
+          git ls-files 'Modules/*/module.json' 'Modules/*/composer.json' 'Modules/*/database/migrations/*' 'tests/Feature/*Test.php' 'tests/Support/*'
+          git grep -n -E 'PermissionCatalogue::|identity_feature_provisions|CustomerPermissions::|FamilyPermissions::|assert(Same|Count)\((13|27|37),|fixtureMigrationPaths|approvedRoutes|module:list|migrate:fresh' -- Modules app routes database tests .github/workflows/ci.yml
+          php artisan module:list --no-ansi
+          php artisan route:list --no-ansi
+          echo 'EMPLOYEE_PREFLIGHT_INVENTORY verified tracked source consumers'
+      - name: Verify candidate Employees DDL, collation and literal search in guarded MySQL
+        run: |
+          set -o pipefail
+          php -l tests/Support/employee-catalogue-preflight.php
+          php tests/Support/employee-catalogue-preflight.php | tee "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_ENV {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_BASELINE {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_DDL {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_COLLATION ' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_LITERAL_SEARCH ' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_CONSTRAINTS {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_RESULT {' "$RUNNER_TEMP/employee-preflight.log"
+      - name: Verify existing baseline scope, grants and registered selects
+        run: |
+          php artisan test --filter='IdentityScopeTest|IdentityCatalogueTest|SelectRegistryProviderTest'
+          php artisan route:list --json > "$RUNNER_TEMP/employees-routes-before.json"
+          php artisan route:cache
+          php artisan route:list --json > "$RUNNER_TEMP/employees-routes-after.json"
+          php artisan route:clear
+          php -r '$before=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); $after=json_decode(file_get_contents($argv[2]),true,512,JSON_THROW_ON_ERROR); if(count($before)!==37 || count($after)!==37 || $before!==$after) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 37\n";' "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
+      - name: Verify formatting before advancing Employees schema checkpoint
+        run: vendor/bin/pint --test -v
