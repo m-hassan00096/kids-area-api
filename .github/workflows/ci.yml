@@ -684,3 +684,69 @@ jobs:
           grep -Fq 'EMPLOYEE_IMAGE_PERF ' "$RUNNER_TEMP/employee-performance.log"
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v
+
+  contract-preflight:
+    name: Employment Contracts guarded MySQL preflight
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: kids_area_test
+          MYSQL_USER: kids_area_ci
+          MYSQL_PASSWORD: isolated_ci_only
+          MYSQL_ROOT_PASSWORD: isolated_root_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: kids_area_test
+      DB_USERNAME: kids_area_ci
+      DB_PASSWORD: isolated_ci_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      CONTRACT_PREFLIGHT_ISOLATED_JOB: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+      - name: Set up isolated application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+      - name: Inventory actual F01 baseline and affected consumers
+        run: |
+          git ls-files 'Modules/*/module.json' 'Modules/*/composer.json' 'Modules/*/database/migrations/*' 'tests/Feature/*Test.php' 'tests/Support/*'
+          git grep -n -E 'EmployeesPermissions::|EmployeesActivation::|PermissionCatalogue::|employees.core.v1|fixtureMigrationPaths|NormalizeEmployeesInput|RequireEmployeesCapability' -- Modules app routes database tests
+          php artisan module:list --no-ansi
+          php artisan route:list --no-ansi
+      - name: Verify candidate F02 DDL against exact isolated F01 baseline
+        run: |
+          set -o pipefail
+          php -l tests/Support/employment-contract-preflight.php
+          php tests/Support/employment-contract-preflight.php | tee "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_ENV {' "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_BASELINE {' "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_DDL {' "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_RESULT {' "$RUNNER_TEMP/contract-preflight.log"
+      - name: Verify formatting
+        run: vendor/bin/pint --test -v
