@@ -131,6 +131,90 @@ class EmploymentContractApiHttpTest extends AuthenticationHttpTestCase
         $this->contractConflict($browser->request('DELETE', '/api/v1/employees/'.$employee), 'EMPLOYEE_REFERENCED');
     }
 
+    public function test_registered_linked_account_lifecycle_rehire_and_reason_retention(): void
+    {
+        $manager = $this->user('Contract.Api.Lifecycle.Manager');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($manager->username)->status);
+        $today = $this->contractToday($browser);
+        $job = $this->employeeJob();
+        $employee = $this->employeeRow($job);
+        $parent = '/api/v1/employees/'.$employee;
+        $path = $this->contractPath($employee);
+        $terms = $this->contractTerms(1, $today->subDays(20));
+        $id = $this->contractCreate($browser, $employee, $terms);
+        $contract = static fn (): object => DB::table('employment_contracts')->where('id', $id)->sole();
+        $beforeAccount = $contract();
+        $this->assertNull(DB::table('employees')->where('id', $employee)->value('user_id'));
+
+        $account = $this->employeeAccount('Contract.Api.Linked');
+        $this->assertSame([], $this->contractData($browser->request('POST', $parent.'/account', $account), 201));
+        $userId = (int) DB::table('employees')->where('id', $employee)->value('user_id');
+        $this->assertGreaterThan(1, $userId);
+        $this->assertEquals($beforeAccount, $contract());
+        $staff = $this->browser($this->server());
+        $this->assertSame(200, $staff->login($account['username'], $account['password'])->status);
+        $user = static fn (): object => DB::table('users')->where('id', $userId)->sole();
+
+        // Termination affects only the contract, not the active employee or
+        // their login eligibility and session generation.
+        $beforeTerminationUser = $user();
+        $beforeTerminationEmployee = DB::table('employees')->where('id', $employee)->sole();
+        $reason = 'Synthetic retained termination reason';
+        $this->assertSame([], $this->contractData($browser->request('POST', $path.'/'.$id.'/terminate', [
+            'endDate' => $today->toDateString(), 'reason' => $reason, 'version' => 1,
+        ])));
+        $closed = $contract();
+        $this->assertSame($reason, $closed->termination_reason);
+        $this->assertSame($today->toDateString(), $closed->end_date);
+        $this->assertSame(2, (int) $closed->version);
+        $this->assertEquals($beforeTerminationUser, $user());
+        $this->assertEquals($beforeTerminationEmployee, DB::table('employees')->where('id', $employee)->sole());
+        $this->assertSame(200, $staff->me()->status);
+
+        // Preserve the approved F01 coupling: stopping a linked employee
+        // disables the login, but neither operation changes contract terms.
+        $this->assertSame([], $this->contractData($browser->request('PUT', $parent, $this->employeeFields($job) + ['isActive' => 0])));
+        $this->assertSame(0, (int) $user()->is_active);
+        $this->assertSame((int) $beforeTerminationUser->auth_version + 1, (int) $user()->auth_version);
+        $this->assertSame(401, $staff->me()->status);
+        $this->assertEquals($closed, $contract());
+        $rehire = $this->contractTerms(3, $today->addDay());
+        $this->contractConflict($browser->request('POST', $path, $rehire), 'CONTRACT_STATE_CHANGED');
+        $this->assertSame([], $this->contractData($browser->request('PUT', $parent, $this->employeeFields($job) + ['isActive' => 1])));
+        $this->assertSame(0, (int) $user()->is_active);
+        $next = $this->contractCreate($browser, $employee, $rehire);
+        $this->assertSame($terms['startDate'], $this->contractData($browser->request('GET', $parent))['hireDate']);
+        $this->assertEquals($closed, $contract());
+        $beforeEnable = DB::table('employment_contracts')->orderBy('id')->get()->all();
+        $this->assertSame([], $this->contractData($browser->request('PUT', $parent.'/account', $this->employeeAccount($account['username'], updating: true))));
+        $this->assertSame(1, (int) $user()->is_active);
+        $this->assertEquals($beforeEnable, DB::table('employment_contracts')->orderBy('id')->get()->all());
+
+        // A different authorized editor can edit expired notes. Under the
+        // approved non-audit V1 schema, reason/end/creator stay unchanged
+        // while last editor and version reflect the new edit.
+        $editor = $this->user('Contract.Api.Lifecycle.Editor');
+        $this->linkEmployeeForViability($editor);
+        $later = $this->browser($this->server(), false);
+        $later->timeMs = $browser->timeMs + 172800000;
+        $this->assertSame(204, $later->handshake()->status);
+        $this->assertSame(200, $later->login($editor->username)->status);
+        $this->assertSame(3, $this->contractData($later->request('GET', $path.'/'.$id))['status']);
+        $this->contractConflict($later->request('PUT', $path.'/'.$id, $terms + ['version' => 2]), 'CONTRACT_STATE_CHANGED');
+        $this->assertSame([], $this->contractData($later->request('PUT', $path.'/'.$id, ['notes' => 'Synthetic later notes', 'version' => 2])));
+        $row = $contract();
+        $this->assertSame($reason, $row->termination_reason);
+        $this->assertSame($closed->end_date, $row->end_date);
+        $this->assertSame((int) $manager->id, (int) $row->created_by_user_id);
+        $this->assertSame((int) $editor->id, (int) $row->updated_by_user_id);
+        $this->assertSame(3, (int) $row->version);
+        $this->assertSame($closed->monthly_salary, $row->monthly_salary);
+        $this->assertSame($terms['startDate'], $this->contractData($later->request('GET', $parent))['hireDate']);
+        $this->assertSame(2, $this->contractData($later->request('GET', $path.'/'.$next))['status']);
+        $this->assertSame(2, DB::table('employment_contracts')->where('employee_id', $employee)->count());
+    }
+
     public function test_registered_activation_transition_and_cairo_calendar_boundary(): void
     {
         $manager = $this->user('Contract.Api.Calendar');

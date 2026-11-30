@@ -785,6 +785,7 @@ jobs:
           vendor/bin/phpunit --list-tests --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest' > "$RUNNER_TEMP/contract-integration-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_queries_exact_projection_filters_pagination_and_hire_date' "$RUNNER_TEMP/contract-integration-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_mutations_replacement_inactive_notes_and_no_reopen' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_linked_account_lifecycle_rehire_and_reason_retention' "$RUNNER_TEMP/contract-integration-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_activation_transition_and_cairo_calendar_boundary' "$RUNNER_TEMP/contract-integration-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractAuthorizationHttpTest::test_all_six_routes_require_parent_and_specific_permission_before_lookup' "$RUNNER_TEMP/contract-integration-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractAuthorizationHttpTest::test_real_nested_scope_transport_select_batches_and_private_data' "$RUNNER_TEMP/contract-integration-tests.txt"

@@ -114,6 +114,7 @@ class EmploymentContractRaceHttpTest extends AuthenticationHttpTestCase
                     $a->prepare('POST', $path, $terms, $this->employeeMode('employees-real-contract-hold-insert', 'first')),
                     $b->prepare('DELETE', $parent, options: $this->employeeMode('employees-real-observe', 'second')),
                     'manager',
+                    case: 'contract creation before employee delete',
                 );
                 $this->employeeCommitted($first, 201);
                 $this->employeeRejected($second, 409, 'EMPLOYEE_REFERENCED');
@@ -124,6 +125,7 @@ class EmploymentContractRaceHttpTest extends AuthenticationHttpTestCase
                     $a->prepare('DELETE', $parent, options: $this->employeeMode('employees-real-hold-delete', 'first')),
                     $b->prepare('POST', $path, $terms, $this->employeeMode('employees-real-observe', 'second')),
                     'manager',
+                    case: 'employee delete before contract creation',
                 );
                 $this->employeeCommitted($first);
                 $this->employeeRejected($second, 404);
@@ -141,6 +143,7 @@ class EmploymentContractRaceHttpTest extends AuthenticationHttpTestCase
                     $a->prepare('POST', $path, $terms, $this->employeeMode('employees-real-contract-hold-insert', 'first')),
                     $b->prepare('PUT', $parent, $stop, $this->employeeMode('employees-real-observe', 'second')),
                     'manager',
+                    case: 'contract creation before employee stop',
                 );
                 $this->employeeCommitted($first, 201);
                 $this->employeeCommitted($second);
@@ -150,6 +153,7 @@ class EmploymentContractRaceHttpTest extends AuthenticationHttpTestCase
                     $a->prepare('PUT', $parent, $stop, $this->employeeMode('employees-real-hold-update', 'first')),
                     $b->prepare('POST', $path, $terms, $this->employeeMode('employees-real-observe', 'second')),
                     'manager',
+                    case: 'employee stop before contract creation',
                 );
                 $this->employeeCommitted($first);
                 $this->employeeRejected($second, 409, 'CONTRACT_STATE_CHANGED');

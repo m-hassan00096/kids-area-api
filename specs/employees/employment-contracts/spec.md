@@ -79,4 +79,6 @@ Existing Arabic ApiResponse/global handler, no data in failure, optional errors.
 | AC23 | Query plans, bounded reads, measured performance | Not Run |
 | AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Not Run |
 
+Final V1 scope review (2026-12-01): user agreed to continue with the approved current design after the independent termination-provenance limitation was disclosed. Retain termination reason, creator and last editor/timestamps only. Later notes changes may replace the last editor/time; do not claim separate termination actor/time or audit/change history. Preserve reason and effective end during notes edits. No additional fields or audit infrastructure.
+
 No audit/control-compliance claim: actor/last editor and timestamps are not before/after history. Deployment, real migrations/grants/backups/restore not authorized. Review the written plan and tasks, exact-head CI and obtain separate documentation merge and implementation approvals.

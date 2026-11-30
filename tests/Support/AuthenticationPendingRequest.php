@@ -17,24 +17,33 @@ final class AuthenticationPendingRequest
         private readonly int $trace,
     ) {}
 
-    public function finish(string|false $body): AuthenticationHttpResponse
+    public function pump(): bool
     {
-        // Drain the child process pipes without logging bodies, cookies or
-        // exception messages. Capture transport evidence before any new request.
-        $running = $this->server->pump();
-        $errno = curl_errno($this->handle);
-        if ($body === false || $errno !== 0) {
-            throw new RuntimeException(sprintf(
-                'Synthetic HTTP request failed: trace=%d method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f server_running=%d phases=%s; %s',
-                $this->trace,
-                $this->method,
-                $errno,
-                (int) curl_getinfo($this->handle, CURLINFO_RESPONSE_CODE),
-                (float) curl_getinfo($this->handle, CURLINFO_TOTAL_TIME) * 1000,
-                (int) $running,
-                $this->server->tracePhases($this->trace),
-                $this->server->diagnostic(),
-            ));
+        return $this->server->pump();
+    }
+
+    public function diagnostic(?int $result = null): string
+    {
+        $running = $this->pump();
+
+        return sprintf(
+            'trace=%d method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f server_running=%d phases=%s; %s',
+            $this->trace,
+            $this->method,
+            $result ?? curl_errno($this->handle),
+            (int) curl_getinfo($this->handle, CURLINFO_RESPONSE_CODE),
+            (float) curl_getinfo($this->handle, CURLINFO_TOTAL_TIME) * 1000,
+            (int) $running,
+            $this->server->tracePhases($this->trace),
+            $this->server->diagnostic(),
+        );
+    }
+
+    public function finish(string|false $body, ?int $result = null): AuthenticationHttpResponse
+    {
+        $this->pump();
+        if ($body === false || ($result ?? curl_errno($this->handle)) !== CURLE_OK) {
+            throw new RuntimeException('Synthetic HTTP request failed: '.$this->diagnostic($result));
         }
         foreach ($this->headers['set-cookie'] ?? [] as $header) {
             $pair = explode(';', $header, 2)[0];
