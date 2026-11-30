@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Modules\Identity\Models\Role;
-use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Services\EmployeesActivation;
 use Tests\Support\AuthenticationRaceHarness;
 use Tests\Support\UsersRaceFixtures;
 
@@ -285,8 +285,8 @@ class RolesConcurrencyTest extends AuthenticationHttpTestCase
         $one = Role::create(['name' => 'Fixture Viable One', 'guard_name' => 'web']);
         $two = Role::create(['name' => 'Fixture Viable Two', 'guard_name' => 'web']);
         $operator = Role::create(['name' => 'Fixture Operator', 'guard_name' => 'web']);
-        $one->syncPermissions(IdentityPermissions::ESSENTIAL);
-        $two->syncPermissions(IdentityPermissions::ESSENTIAL);
+        $one->syncPermissions(EmployeesActivation::targetEssential());
+        $two->syncPermissions(EmployeesActivation::targetEssential());
         $operator->syncPermissions(['identity.roles.update', 'identity.users.update']);
         $firstAdmin = $this->user('Fixture.ViableOne', $one->name);
         $secondAdmin = $this->user('Fixture.ViableTwo', $two->name);

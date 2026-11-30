@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use Modules\Identity\Models\Role;
-use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Services\EmployeesActivation;
 use Tests\Support\AuthenticationRaceHarness;
 use Tests\Support\UsersRaceFixtures;
 
@@ -85,7 +85,7 @@ class RolesCacheTest extends AuthenticationHttpTestCase
         $this->assertTrue($after->json()['granted']);
         $this->assertSame($before, $role->permissions()->orderBy('permissions.name')->pluck('permissions.name')->all());
         $this->assertSame(200, $admin->me()->status);
-        foreach (IdentityPermissions::ESSENTIAL as $key) {
+        foreach (EmployeesActivation::targetEssential() as $key) {
             $this->assertContains($key, $admin->me()->json()['data']['permissions']);
         }
     }
