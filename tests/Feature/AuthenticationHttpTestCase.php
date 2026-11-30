@@ -14,6 +14,8 @@ abstract class AuthenticationHttpTestCase extends IdentityDatabaseTestCase
 {
     protected string $barrierDir;
 
+    protected bool $historicalUsersRoutes = false;
+
     private int $browserClockMs;
 
     private array $servers = [];
@@ -72,6 +74,7 @@ abstract class AuthenticationHttpTestCase extends IdentityDatabaseTestCase
     protected function browser(AuthenticationHttpServer $server, bool $handshake = true): AuthenticationBrowser
     {
         $browser = new AuthenticationBrowser($server);
+        $browser->historicalUsersRoutes = $this->historicalUsersRoutes;
         $browser->timeMs = $this->browserClockMs;
         if ($handshake) {
             $response = $browser->handshake();

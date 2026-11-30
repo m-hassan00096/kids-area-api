@@ -54,9 +54,13 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/auth/logout' => ['POST'],
             'api/v1/auth/me' => ['GET', 'HEAD'],
             'api/v1/profile/password' => ['PUT'],
-            'api/v1/users' => ['GET', 'HEAD', 'POST'],
-            'api/v1/users/{user}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/users/{user}' => ['GET', 'HEAD', 'PUT'],
             'api/v1/users/{user}/avatar' => ['GET', 'HEAD'],
+            'api/v1/jobs' => ['GET', 'HEAD', 'POST'],
+            'api/v1/jobs/{job}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/employees' => ['GET', 'HEAD', 'POST'],
+            'api/v1/employees/{employee}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/employees/{employee}/account' => ['POST', 'PUT'],
             'api/v1/selects' => ['GET', 'HEAD'],
             'api/v1/roles' => ['GET', 'HEAD', 'POST'],
             'api/v1/roles/{role}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
@@ -82,9 +86,9 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
 
                 continue;
             }
-            $this->fail('Unexpected route in approved Identity, Activities and People checkpoint inventory: '.$route->uri());
+            $this->fail('Unexpected route in approved Identity, Activities, People and Employees checkpoint inventory: '.$route->uri());
         }
-        // Only the approved implemented Identity, Activities and People routes may be registered.
+        // Only the approved implemented Identity, Activities, People and Employees routes may be registered.
         $this->assertSame([], $approvedRoutes);
     }
 }

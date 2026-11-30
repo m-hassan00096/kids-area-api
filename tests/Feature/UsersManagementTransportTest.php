@@ -10,11 +10,12 @@ use Modules\Identity\Http\Middleware\RequireStatefulBrowser;
 
 class UsersManagementTransportTest extends AuthenticationHttpTestCase
 {
+    protected bool $historicalUsersRoutes = true;
+
     public function test_only_approved_routes_have_the_existing_staff_transport(): void
     {
         $expected = [
-            'api/v1/users' => ['GET', 'HEAD', 'POST'],
-            'api/v1/users/{user}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/users/{user}' => ['GET', 'HEAD', 'PUT'],
             'api/v1/users/{user}/avatar' => ['GET', 'HEAD'],
             'api/v1/selects' => ['GET', 'HEAD'],
         ];

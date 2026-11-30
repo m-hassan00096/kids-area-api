@@ -163,9 +163,9 @@ $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getV
 $providerKeys = array_keys($registered);
 sort($providerKeys, SORT_STRING);
 requireEmployeePreflight(count($baselineDefinitions) === 27 && $providerKeys === [
-    'activeActivities', 'activities', 'childFilterGuardians', 'customers', 'genders', 'guardianRelationships',
-    'guardians', 'peopleStatuses', 'permissions', 'roles', 'userFilterRoles',
-], 'Unexpected baseline permission definitions or Select providers.');
+    'activeActivities', 'activities', 'attendanceTypes', 'childFilterGuardians', 'customers', 'employeeStatuses', 'genders', 'guardianRelationships',
+    'guardians', 'jobStatuses', 'jobs', 'peopleStatuses', 'permissions', 'roles', 'userFilterRoles',
+], 'Unexpected historical permission definitions or current Select providers.');
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'currentDefinitions' => count(PermissionCatalogue::keys()), 'selectProviders' => $providerKeys]);
 
 // Candidate DDL from the reviewed plan; isolated service only, never registered as migrations.

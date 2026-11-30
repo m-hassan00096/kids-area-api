@@ -38,6 +38,7 @@ use Tests\Support\EmployeeMutationProbe;
 use Tests\Support\EmployeePhotoFixture;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
+use Tests\Support\LegacyUsersFixture;
 use Tests\Support\RolesCacheBarrier;
 use Tests\Support\UsersBoundaryProbe;
 use Tests\Support\UsersMeasuredCommit;
@@ -92,6 +93,18 @@ if (is_string($barrierDir) && dirname($barrierDir) === sys_get_temp_dir()
 }
 $barrier = $request->headers->get('X-Identity-Test-Barrier');
 $mode = $request->headers->get('X-Identity-Test-Mode');
+if ($request->headers->get('X-Identity-Test-Legacy-Users') === '1' && $request->is('api/v1/users', 'api/v1/users/*')) {
+    LegacyUsersFixture::register();
+}
+// Target Employees tests use the actual registered controllers/routes.
+if (is_string($mode) && in_array($mode, [
+    'employees-real-normal', 'employees-real-account-rollback',
+], true)) {
+    EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
+    if ($mode === 'employees-real-account-rollback') {
+        \Modules\Employees\Models\Employee::saved(static fn () => throw new RuntimeException('Synthetic linked account reference fault.'));
+    }
+}
 // Activity-specific fault and barrier modes use the same guarded CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'activity-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1')) {
