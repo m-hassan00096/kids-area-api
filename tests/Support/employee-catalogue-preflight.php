@@ -1,10 +1,17 @@
 <?php
 
+use App\Services\Select\SelectRegistry;
 use Composer\InstalledVersions;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Modules\Identity\Models\User;
+use Modules\Identity\Services\IdentityAccess;
+use Modules\Identity\Services\IdentityMutex;
+use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Support\PermissionCatalogue;
+use Tests\Support\AuthenticationHttpServer;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -144,6 +151,16 @@ foreach ($baselineTables as $table) {
 }
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_BASELINE', ['migrations' => $migrations, 'engines' => $engines, 'businessRows' => 0]);
 
+$baselineDefinitions = PermissionCatalogue::definitions();
+$registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
+$providerKeys = array_keys($registered);
+sort($providerKeys, SORT_STRING);
+requireEmployeePreflight(count($baselineDefinitions) === 27 && $providerKeys === [
+    'activeActivities', 'activities', 'childFilterGuardians', 'customers', 'genders', 'guardianRelationships',
+    'guardians', 'peopleStatuses', 'permissions', 'roles', 'userFilterRoles',
+], 'Unexpected baseline permission definitions or Select providers.');
+emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'selectProviders' => $providerKeys]);
+
 // Candidate DDL from the reviewed plan; isolated service only, never registered as migrations.
 $db->statement(<<<'SQL'
     CREATE TABLE jobs (
@@ -245,7 +262,12 @@ foreach ($expectedColumns as $table => $expected) {
         requireEmployeePreflight(! isset($actualIndexes[$index->name]), 'Unexpected multi-column index.');
         $actualIndexes[$index->name] = [(int) $index->non_unique, $index->column_name];
     }
-    requireEmployeePreflight($actualIndexes === $expectedIndexes[$table], 'Unexpected indexes: '.$table);
+    // INFORMATION_SCHEMA ordering follows its own collation, not PHP key order.
+    $expectedIndexSet = $expectedIndexes[$table];
+    ksort($actualIndexes, SORT_STRING);
+    ksort($expectedIndexSet, SORT_STRING);
+    emitEmployeePreflight('EMPLOYEE_PREFLIGHT_INDEXES', ['table' => $table, 'actual' => $actualIndexes]);
+    requireEmployeePreflight($actualIndexes === $expectedIndexSet, 'Unexpected indexes: '.$table);
     $checks = $db->table('information_schema.TABLE_CONSTRAINTS')->whereRaw('TABLE_SCHEMA = DATABASE()')->where('TABLE_NAME', $table)
         ->where('CONSTRAINT_TYPE', 'CHECK')->orderBy('CONSTRAINT_NAME')->get(['CONSTRAINT_NAME as name', 'ENFORCED as enforced']);
     requireEmployeePreflight($checks->pluck('name')->all() === $expectedChecks[$table]
@@ -275,7 +297,7 @@ $db->beginTransaction();
 try {
     $a = $job('Synthetic active job');
     $b = $job('Synthetic inactive job', ['is_active' => 0]);
-    $user = $db->table('users')->insertGetId(['name' => 'Synthetic account', 'username' => 'synthetic.preflight', 'password' => \Tests\Support\AuthenticationHttpServer::TEST_DUMMY]);
+    $user = $db->table('users')->insertGetId(['name' => 'Synthetic account', 'username' => 'synthetic.preflight', 'password' => AuthenticationHttpServer::TEST_DUMMY]);
     $c = $employee($a, 'Synthetic same name');
     $d = $employee($b, 'Synthetic same name', ['attendance_type' => 2, 'is_active' => 0, 'notes' => str_repeat('ع', 2000)]);
     $e = $employee($a, 'Synthetic linked', ['user_id' => $user, 'phone' => '01234567890', 'photo_path' => str_repeat('a', 32).'.png']);
@@ -379,6 +401,115 @@ $actualTables = $db->table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA 
 $expectedTables = [...$baselineTables, 'jobs', 'employees'];
 sort($expectedTables, SORT_STRING);
 requireEmployeePreflight($actualTables === $expectedTables, 'Unexpected additional preflight table.');
+
+// Feasibility only: use the actual Identity locking access check and synthetic
+// candidate marker/link rows. This is NOT the future provisioner or route gate.
+$baselineEssential = IdentityPermissions::ESSENTIAL;
+$newKeys = [];
+foreach (['jobs', 'employees'] as $resource) {
+    foreach (['index', 'show', 'store', 'update', 'delete'] as $action) {
+        $newKeys[] = 'employees.'.$resource.'.'.$action;
+    }
+}
+$extraEssential = ['employees.employees.index', 'employees.employees.show', 'employees.employees.store'];
+$targetEssential = [...$baselineEssential, ...$extraEssential];
+$priorMarkers = ['activities.catalogue.v1', 'people.children_guardians.v1', 'people.customers.v1'];
+$marker = 'employees.core.v1';
+$access = app(IdentityAccess::class);
+$activation = [];
+$db->beginTransaction();
+try {
+    $role = static fn (string $name): int => $db->table('roles')->insertGetId(['name' => $name, 'guard_name' => 'web', 'is_active' => true]);
+    $manager = $role('manager');
+    $reception = $role('reception');
+    $custom = $role('synthetic-custom-admin');
+    app(IdentityMutex::class)->lock();
+    $ids = [];
+    foreach ($baselineDefinitions as $name => $alias) {
+        $ids[$name] = $db->table('permissions')->insertGetId(['name' => $name, 'guard_name' => 'web', 'alias_name' => $alias]);
+    }
+    foreach ($newKeys as $name) {
+        $ids[$name] = $db->table('permissions')->insertGetId(['name' => $name, 'guard_name' => 'web', 'alias_name' => 'Synthetic candidate']);
+    }
+    $grant = static function (int $roleId, array $names) use ($db, $ids): void {
+        foreach ($names as $name) {
+            $db->table('role_has_permissions')->insert(['role_id' => $roleId, 'permission_id' => $ids[$name]]);
+        }
+    };
+    $grant($manager, array_keys($baselineDefinitions));
+    $grant($custom, $baselineEssential);
+    $addMarker = static fn (string $key) => $db->table('identity_feature_provisions')->insert(['feature_key' => $key, 'completed_at' => now()]);
+    foreach ($priorMarkers as $key) {
+        $addMarker($key);
+    }
+    $exactMarker = static function (string $key) use ($db): bool {
+        $row = $db->table('identity_feature_provisions')->where('feature_key', $key)->lockForUpdate()->first();
+
+        return $row !== null && $row->feature_key === $key;
+    };
+    $priorReady = static fn (): bool => collect($priorMarkers)->every($exactMarker);
+    $safeLinks = static function () use ($db): bool {
+        if (! $db->table('users')->where('id', 1)->exists()
+            || $db->table('employees')->where('user_id', 1)->exists()) {
+            return false;
+        }
+
+        return ! $db->table('users as u')->where('u.id', '!=', 1)
+            ->whereNotExists(static function ($query): void {
+                $query->selectRaw('1')->from('employees as e')->whereColumn('e.user_id', 'u.id');
+            })->exists();
+    };
+    requireEmployeePreflight($priorReady() && ! $exactMarker($marker) && ! $safeLinks(), 'Candidate missing-marker/founder evidence failed.');
+    $activation[] = 'prior_markers_present_new_marker_absent_missing_founder_blocked';
+    $db->table('identity_feature_provisions')->where('feature_key', $priorMarkers[0])->delete();
+    requireEmployeePreflight(! $priorReady(), 'Missing prior marker not detected.');
+    $addMarker($priorMarkers[0]);
+    $addMarker($marker.' ');
+    requireEmployeePreflight(! $exactMarker($marker), 'Corrupt padded marker accepted.');
+    $db->table('identity_feature_provisions')->where('feature_key', $marker)->delete();
+    $activation[] = 'missing_prior_and_nonexact_marker_detected';
+
+    $grant($manager, $newKeys);
+    requireEmployeePreflight($db->table('users')->count() === 0
+        && $db->table('role_has_permissions')->where('role_id', $manager)->count() === 37
+        && $db->table('role_has_permissions')->where('role_id', $reception)->count() === 0, 'Fresh candidate grant prerequisites failed.');
+    $activation[] = 'fresh_manager_full_catalogue_reception_unchanged';
+
+    // In a populated upgrade, granting only the Manager defaults does not
+    // make a founder on a custom six-permission role a viable nine-set admin.
+    $db->table('users')->insert(['id' => 1, 'name' => 'Synthetic founder', 'username' => 'synthetic.founder', 'password' => AuthenticationHttpServer::TEST_DUMMY]);
+    $db->table('model_has_roles')->insert(['role_id' => $custom, 'model_type' => (new User)->getMorphClass(), 'model_id' => 1]);
+    requireEmployeePreflight($safeLinks() && $access->currentHasAll($baselineEssential)
+        && ! $access->currentHasAll($targetEssential), 'Custom-only six-to-nine viability check failed.');
+    $activation[] = 'manager_only_new_grants_do_not_rescue_custom_six_path';
+    $j = $job('Synthetic activation job');
+    $linkedFounder = $employee($j, 'Synthetic prohibited founder link', ['user_id' => 1]);
+    requireEmployeePreflight(! $safeLinks(), 'Founder link not detected.');
+    $db->table('employees')->where('id', $linkedFounder)->delete();
+    $ordinary = $db->table('users')->insertGetId(['name' => 'Synthetic ordinary', 'username' => 'synthetic.ordinary', 'password' => AuthenticationHttpServer::TEST_DUMMY]);
+    requireEmployeePreflight(! $safeLinks(), 'Standalone nonfounder not detected.');
+    $employee($j, 'Synthetic linked ordinary', ['user_id' => $ordinary]);
+    requireEmployeePreflight($safeLinks(), 'Valid linked ordinary fixture not recognized.');
+    $activation[] = 'founder_link_and_unlinked_nonfounder_block_cutover';
+
+    // This is an explicit synthetic fixture correction, never automatic
+    // application grant behavior. Demonstrate why the actual provisioner
+    // must require nine viable capabilities before persisting its marker.
+    $grant($custom, $extraEssential);
+    requireEmployeePreflight($access->currentHasAll($targetEssential), 'Corrected synthetic nine-set is not viable.');
+    $addMarker($marker);
+    requireEmployeePreflight($exactMarker($marker) && $safeLinks() && $priorReady(), 'Exact activation marker fixture failed.');
+    $db->table('role_has_permissions')->where('role_id', $custom)->where('permission_id', $ids[$extraEssential[0]])->delete();
+    requireEmployeePreflight($exactMarker($marker) && $access->currentHasAll($baselineEssential)
+        && ! $access->currentHasAll($targetEssential), 'Post-activation nine-set loss not detected.');
+    $activation[] = 'exact_marker_nine_set_and_no_six_fallback_candidate';
+} finally {
+    $db->rollBack();
+}
+requireEmployeePreflight($snapshot() == $before && $db->table('jobs')->count() === 0
+    && $db->table('employees')->count() === 0, 'Activation fixture changed baseline rows.');
+emitEmployeePreflight('EMPLOYEE_PREFLIGHT_ACTIVATION', ['checks' => $activation, 'scope' => 'candidate SQL and actual IdentityAccess locking reads only; actual route gates/provisioning/fresh bootstrap remain T09-T13/T27']);
+
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_COLLATION', $observations);
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_LITERAL_SEARCH', $literal);
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CONSTRAINTS', ['passed' => $passed, 'count' => count($passed)]);

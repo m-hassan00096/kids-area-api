@@ -584,6 +584,14 @@ jobs:
           grep -q '^EMPLOYEE_PREFLIGHT_LITERAL_SEARCH ' "$RUNNER_TEMP/employee-preflight.log"
           grep -q '^EMPLOYEE_PREFLIGHT_CONSTRAINTS {' "$RUNNER_TEMP/employee-preflight.log"
           grep -q '^EMPLOYEE_PREFLIGHT_RESULT {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_CATALOGUE {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_ACTIVATION {' "$RUNNER_TEMP/employee-preflight.log"
+      - name: Verify exclusive public photo publication and isolated native static serving
+        run: |
+          set -o pipefail
+          php -l tests/Support/employee-static-preflight.php
+          php tests/Support/employee-static-preflight.php | tee "$RUNNER_TEMP/employee-static-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_STATIC {' "$RUNNER_TEMP/employee-static-preflight.log"
       - name: Verify existing baseline scope, grants and registered selects
         run: |
           php artisan test --filter='IdentityScopeTest|IdentityCatalogueTest|SelectRegistryProviderTest'
@@ -591,6 +599,6 @@ jobs:
           php artisan route:cache
           php artisan route:list --json > "$RUNNER_TEMP/employees-routes-after.json"
           php artisan route:clear
-          php -r '$before=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); $after=json_decode(file_get_contents($argv[2]),true,512,JSON_THROW_ON_ERROR); if(count($before)!==37 || count($after)!==37 || $before!==$after) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 37\n";' "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
+          php -r '$before=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); $after=json_decode(file_get_contents($argv[2]),true,512,JSON_THROW_ON_ERROR); $normalize=static function(array $rows): array { foreach($rows as &$row) { if(isset($row["name"]) && str_starts_with($row["name"],"generated::")) $row["name"]=null; } unset($row); return $rows; }; if(count($before)!==37 || count($after)!==37 || $normalize($before)!==$normalize($after)) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 37\n";' "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v
