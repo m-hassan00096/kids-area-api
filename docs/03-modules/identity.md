@@ -93,6 +93,8 @@ Proposed account core, subject to migration-level type/length verification: `id`
 
 ### 4.2 Operations and permissions
 
+**Version boundary:** The original Users CRUD table below describes the verified pre-Employees baseline. The user-approved Employees F01 target supersedes standalone Users administration only at its reviewed implementation/cutover; see §4.5 and [Employees Core spec](../../specs/employees/employees-core/spec.md). Do not treat this historical baseline table as an instruction to retain ordinary Users CRUD after cutover.
+
 | Method | `/api/v1` path | Permission | Behavior |
 |---|---|---|---|
 | GET | `/users` | `identity.users.view` | Authorized index, search, filters, pagination |
@@ -120,6 +122,8 @@ An actor with `identity.users.update` may update another Manager's account just 
 
 ### 4.4 Conditional hard deletion
 
+**Historical baseline:** The conditional deletion rules in this subsection describe the original Identity feature. Employees F01 retires the standalone User delete route; linked accounts may be disabled but not deleted/unlinked in V1 Employees Core. The protected founding account and all historical deletion/evidence safeguards remain applicable to any separately approved future deletion feature.
+
 Hard delete is explicitly allowed for a User **only when no important operational/historical dependencies exist**. Examples that **block** deletion include posted receipts/payments, cashier shifts, important attendance/action history, sensitive administrative evidence or other relationships identified by their owning modules. For a blocked deletion, return `409 Conflict` with a safe Arabic message recommending account deactivation.
 
 - The founding User (ID 1) can never be deleted. An authorized deletion of another Manager still cannot remove the **last viable administrative path**.
@@ -129,6 +133,23 @@ Hard delete is explicitly allowed for a User **only when no important operationa
 - Check dependencies, special protections and transaction-safe locking **at deletion time**. Do not rely on a pre-delete UI check or permit a concurrent referenced operation to disappear.
 
 Deactivation remains the alternative for any otherwise nondeletable account. **Approved Feature 03 (2026-11-25):** disabling a User invalidates all their sessions; re-enabling never restores them. An eligible active-role change keeps sessions and applies fresh grants on the next protected request. Self-deletion is forbidden for all Users. An existing inactive role can be retained on ordinary edits, but cannot be newly assigned or used to re-enable a disabled account. Deactivation retains the role/history and does not automatically reassign the User.
+
+### 4.5 Approved Employees F01 account administration target (2026-11-29)
+
+See [Employees reference](employees.md) and [Employees Core spec](../../specs/employees/employees-core/spec.md). The user approved independent General Information / Login Account tabs within Employee management, no standalone ordinary Users screen, no existing-user picker, and no duplicate personal phone/photo. Identity continues to own User credentials/roles/sessions. This is a target contract awaiting reviewed plan, tasks and implementation, not current runtime evidence.
+
+| Existing route | F01 target |
+|---|---|
+| GET /users | Retire |
+| POST /users | Retire |
+| DELETE /users/{user} | Retire |
+| GET /users/{user} | Founder actor ID 1 and target ID 1 only, existing users.view |
+| PUT /users/{user} | Founder actor ID 1 and target ID 1 only, existing users.update and all existing founder protections |
+| GET /users/{user}/avatar | Founder actor ID 1 and target ID 1 only, existing private avatar contract and users.view |
+
+Retain existing `identity.users.*` technical definitions; `identity.users.delete` has no live deletion operation after cutover. Account read in employee detail requires employees.employees.show AND identity.users.view; employee-scoped account POST/PUT require employees.employees.show AND existing identity.users.create/update respectively. Create active account only for an active employee with no account, atomic link. General employee edit synchronizes the linked User name through Identity-owned constrained operation; no other credential/account field changes via general edit except authorized atomic deactivation. No new linked User phone/avatar copies. Employee active-to-inactive plus linked active User deactivation requires both employee-update and user-update authority, revokes all target sessions and preserves last viable admin in same transaction. Re-enable employee does not re-enable login; no active login for inactive employee. No founder link, self password-reset bypass, automatic deletion or standalone account creation. Preserve auth/me, login/logout, Profile password, role CRUD, stored roles and existing roles/userFilterRoles/permissions providers. New linked users continue to have one active eligible role at creation, existing disabled-role retention rules on ordinary updates, and exact username/password/email constraints.
+
+Existing non-founder accounts without Employee links, if any, require explicit separately reviewed upgrade resolution before cutover (no automatic mapping/deletion/disabling or production operations). Fresh install bootstrap founder remains standalone. Plan must inventory affected routes/validation, native session invalidation, transaction ownership, tests and upgrade order; block unsafe cutover. Nine-essential target below, not a new role bypass.
 
 ## 5. Roles and permission catalogue
 
@@ -183,7 +204,7 @@ Reception does **not** automatically get refunds, sensitive pricing/financial co
 
 **Multiple Managers are permitted.** Do not enforce a one-Manager-only constraint.
 
-Every committed User/Role/permission update or deletion must leave **at least one active, usable User with exactly one active Role and all six effective essential access-management capabilities**: `identity.users.view`, `identity.users.create`, `identity.users.update`, `identity.roles.index`, `identity.roles.show` and `identity.roles.update`. **The Role name is irrelevant**: an eligible active custom-Role User counts just as an eligible `manager` User does. No additional `identity.users.delete`, `identity.roles.delete` or `identity.audit.view` permission is necessary to satisfy this viability invariant. Protect the last viable path even if User ID 1 remains physically present: a present but unauthorized or otherwise unusable founding account is **not** proof of viable administration.
+Every committed User/Role/permission mutation and any Employee mutation affecting account viability must leave **at least one active, usable User with exactly one active Role and all applicable effective essential access-management capabilities**. The verified pre-Employees baseline uses six: `identity.users.view`, `identity.users.create`, `identity.users.update`, `identity.roles.index`, `identity.roles.show` and `identity.roles.update`. **Approved Employees F01 target:** preserve these six and add `employees.employees.index`, `employees.employees.show`, `employees.employees.store` (nine total at cutover). Until reviewed atomic provisioning/activation and viability verification succeed, the existing six remain the implemented baseline; refuse unsafe upgrade, do not silently regrant unrelated revoked permissions. See [Permissions Standards §8.1](../02-standards/permissions-standards.md#81-protect-the-last-viable-administrative-path) and Employees F01. **The Role name is irrelevant**: an eligible active custom-Role User counts just as an eligible `manager` User does. No additional `identity.users.delete`, `identity.roles.delete` or `identity.audit.view` permission is necessary to satisfy this viability invariant. Protect the last viable path even if User ID 1 remains physically present: a present but unauthorized or otherwise unusable founding account is **not** proof of viable administration.
 
 Apply one consistent MySQL InnoDB serialization/locking strategy across mutations affecting this invariant, re-evaluate inside the transaction and persist the authorized change atomically. **Do not introduce a separate `identity_access_guard` (or other sentinel) table**: the user explicitly rejected it as unnecessary; reuse a stable existing Identity record for necessary shared serialization (for example, the permanent seeded `manager` Role row), without treating the `manager` Role as the only viable administrator. The final row-lock ordering/isolation details belong in the Feature 01 plan and real MySQL 8 concurrency tests. **After the deferred Audit feature is implemented**, its mandatory change event must be written within that transaction. Return `409 Conflict` when an authorized attempted change would strand administration. Test genuine races between managers, assignments, role status changes, grant revocations and deletions. No hidden admin bypass.
 
@@ -244,7 +265,7 @@ The feature specs and plans must concretize migrations, payloads, role/permissio
 6. Changing a User password invalidates appropriate old sessions; no hashes or secrets in Resources, audit or error logs.
 7. User and role active-state changes block the very next newly protected request; roleless/multi-role/direct-permission anomalies fail closed.
 8. User ID 1 cannot be deleted/deactivated by anybody, updated by another actor, or have their password reset by another actor; own permitted edits and old-password Profile change behave correctly.
-9. More than one Manager is permitted; an active custom-role User holding **all six essential permissions** counts as a viable admin; any change leaving zero viable paths fails safely and race-free even if User ID 1 remains.
+9. More than one Manager is permitted; an active custom-role User holding **all applicable essential permissions** (six before Employees cutover, nine after) counts as a viable admin; any change leaving zero viable paths fails safely and race-free even if User ID 1 remains.
 10. Users PUT changes role/status/password only as authorized; `identity.users.delete` stays independently permissioned.
 11. Hard delete of an unlinked non-founding User succeeds with audit history preserved; linked User fails `409` and retains records; a creation-audit event alone does not incorrectly block deletion.
 12. Seeded `manager`/`reception` cannot be deleted/deactivated; unassigned custom Role can be deleted; assigned custom Role (including inactive User assignment) cannot; deleting Role does not delete Permission definitions.

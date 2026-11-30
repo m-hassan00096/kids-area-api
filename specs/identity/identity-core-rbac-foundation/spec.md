@@ -1,5 +1,7 @@
 # Feature 01 — Identity Core & RBAC Foundation
 
+> **Employees F01 supersession (approved functional discussion, 2026-11-29):** The six-essential administrator predicate below records the historical Identity baseline; approved Employees F01 extends it to nine at reviewed cutover (three employee access capabilities). See [Employees Core spec](../../employees/employees-core/spec.md) and the owning module/permission references. This target is not implemented yet; retain historical merged evidence and original-version test contracts, and add target regression coverage in Employees F01.
+
 > **Status:** APPROVED — user approved the functional specification on 2026-11-25; **scoped implementation subsequently authorized on 2026-11-25**.
 > **Owner:** `Modules/Identity`
 > **Target stack:** Laravel 12, MySQL 8/InnoDB, `nwidart/laravel-modules` ^12, Spatie Laravel Permission (`web` guard, Teams disabled).

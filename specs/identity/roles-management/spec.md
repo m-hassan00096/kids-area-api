@@ -1,5 +1,7 @@
 # Feature 04 — Roles & Permissions Management
 
+> **Employees F01 supersession (approved functional discussion, 2026-11-29):** The six-essential administrator predicate below records the historical Identity baseline; approved Employees F01 extends it to nine at reviewed cutover (three employee access capabilities). See [Employees Core spec](../../employees/employees-core/spec.md) and the owning module/permission references. This target is not implemented yet; retain historical merged evidence and original-version test contracts, and add target regression coverage in Employees F01.
+
 > **Status:** APPROVED (2026-11-26). F04-01–12 and T01–T43 verified on exact application/test source 1ad5649 / CI 45839858158, 206/16610 full, Pint 184. Final docs-only CI/Ready for Review gate T44 pending at publication (live PR #12 checks). No real DB, merge or deployment.
 > **Baseline:** develop `41b5eeca7e9b04eb7b064f93464b290754fea16a`, PR #10 merged; [exact final CI 45811979133](https://github.com/m-hassan00096/kids-area-api/actions/runs/45811979133) 174 tests / 9101 assertions, Pint 159. Existing schema and historical F01–F03 evidence are not proof of this change.
 > **Sources:** [Identity](../../../docs/03-modules/identity.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Localization](../../../docs/02-standards/localization-standards.md), [API](../../../docs/02-standards/api-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
