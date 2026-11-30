@@ -4,6 +4,7 @@ namespace Modules\Employees\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Employees\Enums\AttendanceType;
 use Modules\Employees\Enums\EmployeeStatus;
 use Modules\Identity\Models\User;
@@ -20,7 +21,7 @@ final class Employee extends Model
         'notes',
     ];
 
-    protected $hidden = ['photo_path', 'user_id', 'user'];
+    protected $hidden = ['photo_path', 'user_id', 'user', 'contracts'];
 
     protected $attributes = ['is_active' => EmployeeStatus::ACTIVE->value];
 
@@ -35,6 +36,11 @@ final class Employee extends Model
     public function job(): BelongsTo
     {
         return $this->belongsTo(Job::class);
+    }
+
+    public function contracts(): HasMany
+    {
+        return $this->hasMany(EmploymentContract::class);
     }
 
     public function user(): BelongsTo

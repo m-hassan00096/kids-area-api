@@ -15,6 +15,16 @@ return [
     'account_updated' => 'تم تعديل حساب الدخول بنجاح.',
     'account_already_exists' => 'يوجد حساب دخول مرتبط بهذا الموظف بالفعل.',
     'enums' => [
+        'compensation_type' => [
+            'fixed_monthly' => 'راتب شهري ثابت',
+            'per_class' => 'أجر بالحصة',
+            'fixed_plus_class' => 'راتب ثابت + أجر بالحصة',
+        ],
+        'contract_status' => [
+            'upcoming' => 'مستقبلي',
+            'active' => 'ساري',
+            'expired' => 'منتهي',
+        ],
         'job_status' => [
             'inactive' => 'غير نشط',
             'active' => 'نشط',

@@ -16,7 +16,7 @@ class CustomerSchemaTest extends IdentityDatabaseTestCase
     {
         $this->assertInstanceOf(PeopleServiceProvider::class, app()->getProvider(PeopleServiceProvider::class));
         $this->assertSame(['id', 'name', 'mobile', 'is_active', 'created_at', 'updated_at'], Schema::getColumnListing('customers'));
-        $this->assertSame(15, DB::table('migrations')->count());
+        $this->assertSame(16, DB::table('migrations')->count());
         $this->assertTrue(DB::table('migrations')->where('migration', '2026_11_28_000011_create_customers_table')->exists());
 
         $columns = DB::table('information_schema.COLUMNS')->whereRaw('TABLE_SCHEMA = DATABASE()')

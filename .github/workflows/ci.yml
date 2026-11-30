@@ -748,5 +748,16 @@ jobs:
           grep -q '^CONTRACT_PREFLIGHT_BASELINE {' "$RUNNER_TEMP/contract-preflight.log"
           grep -q '^CONTRACT_PREFLIGHT_DDL {' "$RUNNER_TEMP/contract-preflight.log"
           grep -q '^CONTRACT_PREFLIGHT_RESULT {' "$RUNNER_TEMP/contract-preflight.log"
+      - name: Verify registered F02 schema, model and populated forward migration
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmploymentContractSchemaTest|EmploymentContractForwardMigrationTest' > "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractSchemaTest::test_actual_migration_matches_verified_contract_schema' "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractSchemaTest::test_actual_contract_table_rejects_invalid_writes' "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractSchemaTest::test_models_casts_relations_hidden_fields_and_inclusive_status' "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractForwardMigrationTest::test_contract_forward_migration_preserves_populated_f01_baseline' "$RUNNER_TEMP/contract-schema-tests.txt"
+          php artisan test --filter=EmploymentContractSchemaTest
+          php artisan test --filter=EmploymentContractForwardMigrationTest | tee "$RUNNER_TEMP/contract-forward.log"
+          grep -q '^CONTRACT_FORWARD_MIGRATION {' "$RUNNER_TEMP/contract-forward.log"
       - name: Verify formatting
         run: vendor/bin/pint --test -v

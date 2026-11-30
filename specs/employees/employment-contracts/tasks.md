@@ -1,19 +1,19 @@
 # Employees F02 — Employment Contracts Tasks
 
-> Written draft; 0/32 verified, 0/24 ACs passed. No implementation. Baseline develop 41876814d26cf59f1e26698db98ed8fc0c96afc7, F01 PR #23. PR #24 handoff merged into develop 04d5a35a36d6172091ac348953b8ae62c91d86dd (documentation only; runtime baseline unchanged).
+> Status: T01–T04 verified (4/32); Phase B authored pending CI; 0/24 ACs Passed. Implementation authorized on feature/employment-contracts, Draft PR #26, verified develop `51b94e6add2f033f824521ffae799f320c0ed1d1`. CI 46469535849 completed all six jobs, Foundation 482/58,349, Pint420, candidate schema 28/28. No production operations or merge.
 > Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## Execution rules
-One feature branch/PR after docs merge and separate authorization. Each checkbox requires real applicable evidence; no task completed by writing docs/tests or queued CI. Guarded disposable CI MySQL only per plan; no real data/migrations/grants/deployment/backups. Existing nine essentials, dependencies, historical migrations and F01 behavior preserved. Material scope/architecture change requires review. No audit/correction/payroll/attachments, no automatic retry after uncertain commit. PR #24 merged; inactive employee restrictions and 2000-character limits approved and included. Maintain one living handoff. Written review corrections and fresh exact-head CI remain required before docs merge. No merge inferred from task review.
+One feature branch/PR after docs merge and separate authorization. Each checkbox requires real applicable evidence; no task completed by writing docs/tests or queued CI. Guarded disposable CI MySQL only per plan; no real data/migrations/grants/deployment/backups. Existing nine essentials, dependencies, historical migrations and F01 behavior preserved. Material scope/architecture change requires review. No audit/correction/payroll/attachments, no automatic retry after uncertain commit. PR #24 merged; inactive employee restrictions and 2000-character limits approved and included. Maintain one living handoff. Written review corrections and docs merge completed in PR #25; implementation requires fresh exact-head CI at each gate. No merge inferred from task review.
 
 ## Phase A — Documentation and baseline
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T01 | — | Write/review module reference, spec, plan and tasks; verify written review corrections, F01 closure and single updated handoff after merged PR #24; verify exact docs-only diff and CI. No implementation inferred. |
-| [ ] T02 | T01 | Explicit authorization to merge documentation PR; recheck exact head/base and required green CI, merge to develop only, verify resulting tree. |
-| [ ] T03 | T02 | Obtain separate implementation authorization, create feature/employment-contracts from verified develop, open Draft implementation PR after first commit. |
-| [ ] T04 | T03 | Inventory actual module/Identity/middleware/tests/migrations/versions and baseline counts; verify guarded MySQL fixture; candidate DDL/constraint/FK/strict UTC preflight, stop on mismatch. |
+| [x] T01 | — | Write/review module reference, spec, plan and tasks; verify written review corrections, F01 closure and single updated handoff after merged PR #24; verify exact docs-only diff and CI. No implementation inferred. |
+| [x] T02 | T01 | Explicit authorization to merge documentation PR; recheck exact head/base and required green CI, merge to develop only, verify resulting tree. |
+| [x] T03 | T02 | Obtain separate implementation authorization, create feature/employment-contracts from verified develop, open Draft implementation PR after first commit. |
+| [x] T04 | T03 | Inventory actual module/Identity/middleware/tests/migrations/versions and baseline counts; verify guarded MySQL fixture; candidate DDL/constraint/FK/strict UTC preflight, stop on mismatch. |
 
 ## Phase B — Database and domain models
 
@@ -109,3 +109,7 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 
 ## Definition of done
 All 32 tasks verified at applicable gate, all 24 backend ACs passed, actual MySQL schema/forward/HTTP/authorization/race/fault/performance evidence, full regression and exact-head required CI, Pint/route cache/Composer checks, actual inventory and handoff. Expected 16 migrations, 52 routes, 43 definitions, 17 providers, nine essentials; verify not assume. Separate explicit final merge. Existing production release gates remain open; synthetic evidence does not verify actual hosting or deployment.
+
+## Phase A verified; Phase B candidate
+
+Docs PR #25 merged and verified at `51b94e6add2f033f824521ffae799f320c0ed1d1`; implementation separately authorized and Draft PR #26 opened. Exact head `727846376eef2208193c4bcfff84e75315d05e38`, [CI 46469535849](https://github.com/m-hassan00096/kids-area-api/actions/runs/46469535849), contract job 142027333328: PHP 8.2.36/MySQL 8.0.46 strict UTC/InnoDB, exact 15/46/37/15 baseline, verified 14 columns/four indexes/three RESTRICT FKs/six enforced CHECKs, 28/28 cases, all baseline schema/rows/migration records preserved after rollback. All six jobs green; Foundation 482/58,349, Pint420. Initial 3819 invalid-type assertion fixed to accept either of the two exact violated CHECK names, no DDL change. T01–T04 checked. T05–T08 authored: one forward-only preflight-identical migration, int-backed localized enums, explicit model/casts and relationships, actual schema and populated forward tests including synthetic public/private photo references/bytes; current migration counts updated, prior historical fixtures unchanged. Actual test evidence pending, no F02 AC marked Passed. T09 depends on successful T08. No production operation or merge.
