@@ -31,17 +31,25 @@ function emitContractPreflight(string $label, array $data): void
     echo $label.' '.json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE).PHP_EOL;
 }
 
-function contractPreflightRejected(string $label, Closure $operation, int|array $code, ?string $constraint = null): void
+function contractPreflightRejected(string $label, Closure $operation, int|array $code, string|array|null $constraint = null): void
 {
     try {
         $operation();
     } catch (QueryException $failure) {
         $actual = (int) ($failure->errorInfo[1] ?? 0);
-        $matches = $constraint === null || str_contains((string) ($failure->errorInfo[2] ?? ''), $constraint);
+        $matchedConstraint = null;
+        foreach ((array) $constraint as $expectedConstraint) {
+            if (str_contains((string) ($failure->errorInfo[2] ?? ''), $expectedConstraint)) {
+                $matchedConstraint = $expectedConstraint;
+                break;
+            }
+        }
+        $matches = $constraint === null || $matchedConstraint !== null;
         emitContractPreflight('CONTRACT_PREFLIGHT_REJECTION', [
             'case' => $label,
             'code' => $actual,
             'constraint' => $constraint,
+            'matchedConstraint' => $matchedConstraint,
             'constraintMatched' => $matches,
         ]);
         requireContractPreflight(in_array($actual, (array) $code, true) && $matches, 'Unexpected MySQL rejection: '.$label);
@@ -246,11 +254,13 @@ try {
     requireContractPreflight($row->monthly_salary === '9999999999.99' && $row->class_rate === '150.00'
         && (int) $row->version === 1 && $row->end_date === null && mb_strlen($row->notes) === 2000, 'Exact monetary/default/text round-trip failed.');
     $passed[] = 'valid_three_types_one_day_open_end_distinct_employee_exact_decimal';
-    $reject = static function (string $label, array $fields, int|array $code, ?string $constraint = null) use ($insert, &$passed): void {
+    $reject = static function (string $label, array $fields, int|array $code, string|array|null $constraint = null) use ($insert, &$passed): void {
         contractPreflightRejected($label, static fn () => $insert(array_replace(['start_date' => '2028-01-01', 'end_date' => '2028-01-31'], $fields)), $code, $constraint);
         $passed[] = $label;
     };
-    $reject('invalid_type', ['compensation_type' => 4], 3819, 'chk_contracts_type');
+    // An invalid enum violates both reviewed CHECKs. MySQL can report either
+    // first; still require 3819 and one of these exact named constraints.
+    $reject('invalid_type', ['compensation_type' => 4], 3819, ['chk_contracts_type', 'chk_contracts_compensation']);
     $reject('fixed_missing_amount', ['monthly_salary' => null], 3819, 'chk_contracts_compensation');
     $reject('fixed_zero_amount', ['monthly_salary' => '0.00'], 3819, 'chk_contracts_compensation');
     $reject('fixed_negative_amount', ['monthly_salary' => '-1.00'], 3819, 'chk_contracts_compensation');
