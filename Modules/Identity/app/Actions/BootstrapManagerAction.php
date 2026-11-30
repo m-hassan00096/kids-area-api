@@ -9,6 +9,7 @@ use Modules\Identity\Models\User;
 use Modules\Identity\Services\ActivityCatalogueGrants;
 use Modules\Identity\Services\CustomerCatalogueGrants;
 use Modules\Identity\Services\EmployeesActivation;
+use Modules\Identity\Services\EmploymentContractsActivation;
 use Modules\Identity\Services\FamilyCatalogueGrants;
 use Modules\Identity\Services\FounderSequence;
 use Modules\Identity\Services\IdentityAccess;
@@ -28,6 +29,7 @@ final class BootstrapManagerAction
         private readonly CustomerCatalogueGrants $customerGrants,
         private readonly FamilyCatalogueGrants $familyGrants,
         private readonly EmployeesActivation $employeesActivation,
+        private readonly EmploymentContractsActivation $contractsActivation,
     ) {}
 
     public function execute(#[SensitiveParameter] array $credentials): User
@@ -96,7 +98,7 @@ final class BootstrapManagerAction
             || $permissions->pluck('name')->unique()->count() !== count(PermissionCatalogue::keys())
             || array_diff($ids, $granted) !== [] || array_diff($granted, $ids) !== []
             || ! $this->activityGrants->completed() || ! $this->customerGrants->completed() || ! $this->familyGrants->completed()
-            || ! $this->employeesActivation->completed()) {
+            || ! $this->employeesActivation->completed() || ! $this->contractsActivation->completed()) {
             throw new BusinessException(__('identity.seed_prerequisites'), errorCode: 'IDENTITY_SEED_REQUIRED');
         }
     }

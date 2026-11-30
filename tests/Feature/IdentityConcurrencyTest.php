@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\File;
 use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Actions\ProvisionActivityCatalogueAction;
 use Modules\Identity\Actions\ProvisionCustomerCatalogueAction;
+use Modules\Identity\Actions\ProvisionEmployeesCatalogueAction;
 use Modules\Identity\Actions\ProvisionFamilyCatalogueAction;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
@@ -32,10 +33,10 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
         $this->assertSame('ok', $first['code']);
         $this->assertSame('ok', $second['code']);
         $this->assertSame(2, Role::count());
-        $this->assertSame(37, Permission::count());
+        $this->assertSame(43, Permission::count());
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Role::findByName('manager', 'web')->permissions()->pluck('name')->all());
         $this->assertEqualsCanonicalizing(['activities.index', 'activities.show', 'people.children.index', 'people.children.show', 'people.children.store', 'people.children.update', 'people.customers.show', 'people.customers.store', 'people.customers.update', 'people.guardians.update'], Role::findByName('reception', 'web')->permissions()->pluck('name')->all());
-        $this->assertSame(['activities.catalogue.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
+        $this->assertSame(['activities.catalogue.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());
     }
 
@@ -240,6 +241,21 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
         $this->assertEqualsCanonicalizing([...$managerBefore, ...EmployeesPermissions::keys()], $this->grantKeys($manager));
         $this->assertSame($receptionBefore, $this->grantKeys($reception));
         $this->assertSame(1, DB::table('identity_feature_provisions')->where('feature_key', 'employees.core.v1')->count());
+    }
+
+    public function test_overlapping_contract_provisions_serialize_once(): void
+    {
+        [$manager, $reception] = $this->legacyEmployeesRoles();
+        $this->assertTrue(app(ProvisionEmployeesCatalogueAction::class)->execute());
+        $managerBefore = $this->grantKeys($manager);
+        $receptionBefore = $this->grantKeys($reception);
+        $this->assertSame([], array_values(array_intersect($managerBefore, EmployeesPermissions::contractKeys())));
+        [$first, $second] = $this->race(['mode' => 'contracts-provision'], ['mode' => 'contracts-provision']);
+        $this->assertTrue($first['applied']);
+        $this->assertFalse($second['applied']);
+        $this->assertEqualsCanonicalizing([...$managerBefore, ...EmployeesPermissions::contractKeys()], $this->grantKeys($manager));
+        $this->assertSame($receptionBefore, $this->grantKeys($reception));
+        $this->assertSame(1, DB::table('identity_feature_provisions')->where('feature_key', 'employees.contracts.v1')->count());
     }
 
     public function test_employee_grant_revocation_after_activation_and_before_replay_wins(): void
@@ -548,7 +564,7 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
                 $contested = match ($mode) {
                     'seed' => str_starts_with($query, 'insert into roles'),
                     'unique' => str_starts_with($query, 'insert into users'),
-                    'access', 'bootstrap', 'provision', 'customer-provision', 'family-provision', 'employees-provision' => str_contains($query, 'from roles') && str_contains($query, 'for update'),
+                    'access', 'bootstrap', 'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision' => str_contains($query, 'from roles') && str_contains($query, 'for update'),
                 };
                 if ($contested) {
                     $this->assertTrue($process->isRunning());

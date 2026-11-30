@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Tasks
 
-> Status: T01–T04 verified (4/32); Phase B authored pending CI; 0/24 ACs Passed. Implementation authorized on feature/employment-contracts, Draft PR #26, verified develop `51b94e6add2f033f824521ffae799f320c0ed1d1`. CI 46469535849 completed all six jobs, Foundation 482/58,349, Pint420, candidate schema 28/28. No production operations or merge.
+> Status: T01–T08 verified (8/32); Phase C authored pending CI; 0/24 ACs Passed. Implementation authorized on feature/employment-contracts, Draft PR #26, verified develop `51b94e6add2f033f824521ffae799f320c0ed1d1`. Exact Phase B CI 46484312393 all six jobs passed, Foundation 486/58,331, Pint426, candidate 28/28, actual schema/model 3/158, populated forward migration 1/80. No production operations or merge.
 > Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## Execution rules
@@ -19,10 +19,10 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T05 | T04 | Register one preflight-verified forward migration for employment_contracts, named constraints/indexes, no grant writes or destructive down. |
-| [ ] T06 | T04 | Implement localized integer CompensationType and derived ContractStatus enums; test business date boundaries. |
-| [ ] T07 | T05,T06 | EmploymentContract model, explicit casts/fillable, Employee relation, exact decimal strings, no persisted status/hire_date or audit. |
-| [ ] T08 | T07 | Native schema and populated forward migration tests, direct negative constraints, preserve existing rows/grants/markers/session/photos, repeat migrate no-op. |
+| [x] T05 | T04 | Register one preflight-verified forward migration for employment_contracts, named constraints/indexes, no grant writes or destructive down. |
+| [x] T06 | T04 | Implement localized integer CompensationType and derived ContractStatus enums; test business date boundaries. |
+| [x] T07 | T05,T06 | EmploymentContract model, explicit casts/fillable, Employee relation, exact decimal strings, no persisted status/hire_date or audit. |
+| [x] T08 | T07 | Native schema and populated forward migration tests, direct negative constraints, preserve existing rows/grants/markers/session/photos, repeat migrate no-op. |
 
 ## Phase C — Permissions and provisioning
 
@@ -113,3 +113,7 @@ All 32 tasks verified at applicable gate, all 24 backend ACs passed, actual MySQ
 ## Phase A verified; Phase B candidate
 
 Docs PR #25 merged and verified at `51b94e6add2f033f824521ffae799f320c0ed1d1`; implementation separately authorized and Draft PR #26 opened. Exact head `727846376eef2208193c4bcfff84e75315d05e38`, [CI 46469535849](https://github.com/m-hassan00096/kids-area-api/actions/runs/46469535849), contract job 142027333328: PHP 8.2.36/MySQL 8.0.46 strict UTC/InnoDB, exact 15/46/37/15 baseline, verified 14 columns/four indexes/three RESTRICT FKs/six enforced CHECKs, 28/28 cases, all baseline schema/rows/migration records preserved after rollback. All six jobs green; Foundation 482/58,349, Pint420. Initial 3819 invalid-type assertion fixed to accept either of the two exact violated CHECK names, no DDL change. T01–T04 checked. T05–T08 authored: one forward-only preflight-identical migration, int-backed localized enums, explicit model/casts and relationships, actual schema and populated forward tests including synthetic public/private photo references/bytes; current migration counts updated, prior historical fixtures unchanged. Actual test evidence pending, no F02 AC marked Passed. T09 depends on successful T08. No production operation or merge.
+
+## Phase B verified; Phase C candidate
+
+Exact Phase B head `3fd17b221d9e395730197db61c3686e546ddf1f7`, [CI 46484312393](https://github.com/m-hassan00096/kids-area-api/actions/runs/46484312393) 6/6 green. Initial run 46481389786 passed contract schema/model (3/158) and populated forward migration (1/80) but three jobs failed the unchanged exact table inventory in IdentityScopeTest. Repaired only the approved table inventory and added absence assertions (no stored status, deleted_at or employee hire_date). Final contract job 142079657285: 28/28 candidate cases, actual 3/158 and 1/80, all prior 15 migration records, tables/rows/roles/grants/markers/session and synthetic public/private photo bytes preserved, repeat no-op. Foundation job 142079656617: 486/58,331, Pint426. T05–T08 verified. T09–T12 authored: separate F01 ten and F02 six keys, full 43 definitions, separate activation and marker, Manager-only additive explicit upgrade, existing F01 no-regrant and fresh atomic seed/Bootstrap gates, Arabic CLI and errors, native provisioning/transition/rollback/uncertain outcome/concurrency tests. Current catalogue inventory assertions updated, frozen historical baseline counts retained. F01 pre-bootstrap no-op checks only its original catalogue after explicit F02 definition seed. Actual Phase C test evidence pending; no F02 acceptance criterion accepted. Do not begin T13 until this checkpoint passes. No live grants, merge, deployment or schema changes beyond the already verified 000016 on this branch.

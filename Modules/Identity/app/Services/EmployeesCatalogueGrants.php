@@ -58,7 +58,10 @@ final class EmployeesCatalogueGrants
                 $this->invalid();
             }
             if ($users->isEmpty()) {
-                $this->assertFresh($users, $employees, $managerBefore, $validIds);
+                // F01 readiness is independent of the later contract defaults.
+                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, EmployeesPermissions::contractKeys(), true))
+                    ->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $this->assertFresh($users, $employees, array_values(array_intersect($managerBefore, $coreIds)), $coreIds);
             } else {
                 $this->assertSafeUpgrade($users, $linked);
                 $this->assertTargetViable();

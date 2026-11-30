@@ -6,6 +6,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Support\PermissionCatalogue;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
@@ -117,7 +118,9 @@ foreach ($parents as $parent) {
     requireContractPreflight($parent->type === 'bigint unsigned' && $parent->nullable === 'NO', 'Unexpected FK parent type.');
 }
 $providers = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
-requireContractPreflight(count(PermissionCatalogue::keys()) === 37 && count($providers) === 15
+requireContractPreflight(count(PermissionCatalogue::keys()) === 43
+    && count(array_diff(PermissionCatalogue::keys(), EmployeesPermissions::contractKeys())) === 37
+    && count(EmployeesPermissions::contractKeys()) === 6 && count($providers) === 15
     && count($app->make('router')->getRoutes()) === 46, 'Unexpected F01 runtime inventory.');
 $snapshot = static function () use ($db, $baselineTables): array {
     $state = [];
@@ -135,7 +138,7 @@ $before = $snapshot();
 foreach ($baselineTables as $table) {
     requireContractPreflight($before[$table]['count'] === ($table === 'migrations' ? 15 : 0), 'Unexpected baseline rows.');
 }
-emitContractPreflight('CONTRACT_PREFLIGHT_BASELINE', ['migrations' => $expectedMigrations, 'tables' => $baselineTables, 'routes' => 46, 'definitions' => 37, 'providers' => 15]);
+emitContractPreflight('CONTRACT_PREFLIGHT_BASELINE', ['migrations' => $expectedMigrations, 'tables' => $baselineTables, 'routes' => 46, 'definitions' => 37, 'currentDefinitions' => 43, 'providers' => 15]);
 
 // Reviewed candidate DDL only; not a registered migration.
 $db->statement(<<<'SQL'

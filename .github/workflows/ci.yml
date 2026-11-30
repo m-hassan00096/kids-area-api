@@ -759,5 +759,15 @@ jobs:
           php artisan test --filter=EmploymentContractSchemaTest
           php artisan test --filter=EmploymentContractForwardMigrationTest | tee "$RUNNER_TEMP/contract-forward.log"
           grep -q '^CONTRACT_FORWARD_MIGRATION {' "$RUNNER_TEMP/contract-forward.log"
+      - name: Verify contract catalogue activation, rollback, bootstrap and native concurrency
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmploymentContractProvisioningTest|test_overlapping_contract_provisions_serialize_once' > "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_upgrade_adds_six_only_and_never_restores_revoked_grants' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_activation_transition_matrix_preserves_f01_and_fails_closed' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_native_marker_rejection_rolls_back_six_grants_and_cache' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_contract_provisions_serialize_once' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          php artisan test --filter='EmploymentContractProvisioningTest|test_overlapping_contract_provisions_serialize_once'
       - name: Verify formatting
         run: vendor/bin/pint --test -v

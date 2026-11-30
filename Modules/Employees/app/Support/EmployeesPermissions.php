@@ -17,6 +17,16 @@ final class EmployeesPermissions
         'employees.employees.delete' => 'حذف موظف',
     ];
 
+    // Keep the original Core grant set independent of contract activation.
+    public const CONTRACT_CATALOGUE = [
+        'employees.contracts.index' => 'عرض قائمة عقود الموظفين',
+        'employees.contracts.show' => 'عرض تفاصيل عقد الموظف',
+        'employees.contracts.store' => 'إضافة عقد موظف',
+        'employees.contracts.update' => 'تعديل عقد موظف',
+        'employees.contracts.delete' => 'حذف عقد موظف',
+        'employees.contracts.terminate' => 'إنهاء عقد موظف',
+    ];
+
     public const ESSENTIAL = [
         'employees.employees.index',
         'employees.employees.show',
@@ -26,5 +36,10 @@ final class EmployeesPermissions
     public static function keys(): array
     {
         return array_keys(self::CATALOGUE);
+    }
+
+    public static function contractKeys(): array
+    {
+        return array_keys(self::CONTRACT_CATALOGUE);
     }
 }
