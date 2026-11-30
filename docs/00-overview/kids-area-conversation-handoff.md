@@ -1,13 +1,34 @@
 # Kids Area - Conversation Handoff
 
 > Snapshot: 2026-11-30 (Africa/Cairo)
-> Purpose: Resume Employees Core F01 final verification; prior People F02 closure preserved below as history.
-> Status: 38/40 tasks formally verified (T01–T38); T39 implementation review completed on the verified head, final evidence-only exact-head CI/Ready for Review gate pending; T40 merge expressly held. All 20 backend ACs Passed on the verified implementation head. Draft PR #23, feature/employees-core -> develop. User expressly prohibits merge now. See §0 for latest state; older snapshots are historical.
+> Purpose: Resume at Employees F02 — Employment Contracts discovery after verified Employees F01 merge.
+> Status: **Employees F01 — Core complete and merged (40/40 tasks, 20/20 applicable backend ACs).** PR #23 merged into develop `41876814d26cf59f1e26698db98ed8fc0c96afc7`; final CI 46419777790 all five jobs passed. Next: Employees F02 Employment Contracts discovery and review only; no implementation authorization yet. Section 0 is the current checkpoint; all older checkpoints below are historical.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active feature branch (use develop after feature merge).
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Employees Core (2026-11-30)
+## 0. CURRENT NEXT STEP — Employees F02 Employment Contracts (2026-11-30)
+
+### Employees F01 — formally closed and verified
+
+- [PR #23](https://github.com/m-hassan00096/kids-area-api/pull/23) merged into `develop` on 2026-11-30 at 13:25:09 UTC (15:25:09 Africa/Cairo). Explicit user approval is recorded in [PR comment](https://github.com/m-hassan00096/kids-area-api/pull/23#issuecomment-7279813416). Merge commit `41876814d26cf59f1e26698db98ed8fc0c96afc7`; parents `447c2e7112610a9eefc940461f7ad51d4b65902d` and exact reviewed head `cc1a854f4be848bb2160e991062e616869b327bb`.
+- Merged tree `1d8104b1a02323230d89e5175476e512357ea5d3` equals reviewed head and the CI-tested synthetic merge ref `21bb19990c87e660a9cae307be235551ff32f0b6`; Git comparison zero changed files. Current develop verified at the merge before the handoff-only change. No separate post-merge CI run claimed.
+- Final [CI 46419777790](https://github.com/m-hassan00096/kids-area-api/actions/runs/46419777790) completed 5/5 successful: Foundation 141851641721, Employees 141851641212, Activity 141851641684, Customer 141851641726, Family 141851641875. Foundation **482 tests / 58,243 assertions**, Pint 419 files, Composer checks passed with no security advisories. Target API 8/481, native independent authority/race/fault 14/1,982, performance 5/11,421. Earlier implementation CI 46416355071 (482/58,443) is separate historical evidence, not the final run. Run-specific assertion counts differ; all required tests passed.
+- **40/40 tasks, 20/20 applicable backend ACs passed.** T39/T40 closure is recorded in the merged PR body. F01 committed spec/plan/tasks retain their pre-merge evidence snapshot at 38/40; read the final PR closure and this section to reconcile it, and update those snapshot status fields in the next reviewed documentation change rather than rewriting the verified merge tree.
+- Verified backend inventory: 15 migrations (13 historical unchanged + jobs/employees), 46 cached/uncached routes, 37 permission definitions, 15 Select providers, nine essential permissions after activation. Existing root Composer files and existing module manifests unchanged. Native MySQL 8 race/rollback, lock timeout/deadlock, file lifecycle, permission checks and synthetic performance at 200/500/2,000/10,000 employees passed. No production SLA claimed.
+- No deployment, live migration/provision/grant changes, production data inventory or operational backup/restore performed. Actual host script-execution/nosniff/static serving, legacy unlinked-account resolution, daily consistent DB/private/public-file backup and isolated operational restore, deferred Audit and future owner reference protections remain separate release gates. Node checkout deprecation is nonblocking maintenance.
+
+### Resume F02 — Employment Contracts (discussion, not implementation)
+
+Read the latest handoff, verify live develop and PR #23, then read [Employees module §10](../03-modules/employees.md#10-contracts-and-downstream-rules-f02-deferred), [Database Standards](../02-standards/database-standards.md), [API Standards](../02-standards/api-standards.md), [Permissions Standards](../02-standards/permissions-standards.md), [Backend Architecture](../01-architecture/backend-architecture.md), project overview and F01 feature documents. Reconcile any material contradictions with the user rather than inventing a decision.
+
+Already approved from Employees §10: monthly fixed pay, per actually delivered class pay, or fixed plus per-class pay; required start date and optional end date; effective-dated history with no overlapping applicable terms; material pay changes create a new effective-dated contract/version; no pay columns on employees; hire date derived from earliest contract start (null before first), never stored. Attendance type/job and compensation are independent. Workforce owns shift assignment/schedule changes; Payroll owns immutable calculations/snapshots using effective terms and actual delivery; Finance owns actual payout.
+
+Still to review with user: exact contract start/end-date semantics, future-dated contracts, amount representation/validation, corrections vs new version, closing/open-ended terms and rehire/history, proration boundary (avoid implementing payroll here), eligibility/status, independent permissions, deletion/reference protection, API/resource/select needs and transactional overlap prevention. These are discussion topics, not newly approved requirements. Do not create contract tables/routes/permissions, feature spec or implementation until the relevant review/approval gates. Proceed in existing GitHub-first manually authored Spec Kit workflow: module/feature business review -> spec approval -> plan approval -> tasks review -> documentation PR explicit merge -> separate implementation authorization/branch -> tests and final explicit implementation merge. F02 Contracts is the next feature before the subsequent Groups/Schedules/Class Generation work as recorded in the approved F01 handoff/task sequence.
+
+**Handoff-only update:** user requested this snapshot and conversation transition. Proposed on `docs/employees-f01-handoff` through the normal documentation PR workflow; no automatic merge. Until that PR is explicitly approved and merged, new chats should read this branch's handoff at [the current handoff](https://github.com/m-hassan00096/kids-area-api/blob/docs/employees-f01-handoff/docs/00-overview/kids-area-conversation-handoff.md), and verify actual develop separately. No F02 work started.
+
+## Historical Employees F01 checkpoint — before final review and merge
 
 **CURRENT verified state — supersedes the historical checkpoints below:** Verified implementation head (not the subsequent evidence-only commit): `56b6fe6bb888e1c3a92d2791acf165cc401703c4`, tree `7deea025168feca7183f78c8776039d8bffa31b3`, unchanged develop `447c2e7112610a9eefc940461f7ad51d4b65902d`; CI-tested merge ref `5c8c230f3b9c509ba90023ad6ed4bb1bae0af5c0` has that exact tree. [CI 46416355071](https://github.com/m-hassan00096/kids-area-api/actions/runs/46416355071) all five jobs completed successfully: Foundation 141839920868, Employees 141839920513, Family 141839920774, Customer 141839920835, Activity 141839920780. Foundation 482 PHPUnit tests / 58,443 assertions; Pint 419 files; Composer strict validation/platform/audit passed (no security advisories).
 
@@ -114,7 +135,7 @@ The following entries record earlier observations only. Final closure is recorde
 
 - Repository: https://github.com/m-hassan00096/kids-area-api
 - Working development branch: `develop`
-- Verified `develop` HEAD: `b604d51893b89312096703d31fe3065ebb049227` (PR #14 merged; exact tree equals final green documentation head a4fb5aa1ccf621689d0ff4392a6d6681631f40cb).
+- Latest verified `develop` baseline: `41876814d26cf59f1e26698db98ed8fc0c96afc7` (PR #23 merged; identical reviewed/CI-tested tree `1d8104b1a02323230d89e5175476e512357ea5d3`). See §0 for current evidence. Earlier repository milestones below are historical.
 - Approved Identity docs merged via PR #3: https://github.com/m-hassan00096/kids-area-api/pull/3
 - Living GitHub Handoff and AI entry instructions merged via PR #4: https://github.com/m-hassan00096/kids-area-api/pull/4
 - Root `AGENTS.md`, `README.md` and AI Workflow Rules now direct new chats to this single handoff before relevant canonical sources.
