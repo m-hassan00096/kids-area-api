@@ -134,7 +134,9 @@ $snapshot = static function () use ($db, $baselineTables): array {
     $state = [];
     foreach ($baselineTables as $table) {
         $state[$table] = [
-            'ddl' => (array) $db->selectOne('SHOW CREATE TABLE '.chr(96).$table.chr(96)),
+            // InnoDB rolls back inserted rows, not allocated AUTO_INCREMENT IDs.
+            // Compare actual DDL structure and row counts, not sequence counters.
+            'ddl' => array_map(static fn (string $value): string => preg_replace('/ AUTO_INCREMENT=[0-9]+/', '', $value), (array) $db->selectOne('SHOW CREATE TABLE '.chr(96).$table.chr(96))),
             'count' => $db->table($table)->count(),
         ];
     }
@@ -516,6 +518,7 @@ emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CONSTRAINTS', ['passed' => $passed, 'c
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_RESULT', [
     'fixtureRowsAfterRollback' => 0,
     'baselineSchemaAndRowsPreserved' => true,
+    'autoIncrementCountersExcluded' => true,
     'migrationRecordsUnchanged' => 13,
     'collationPairs' => count($observations),
     'literalSearchCases' => count($literal),
