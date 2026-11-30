@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 use Modules\Employees\Services\Photos\EmployeePhotoLifecycle;
 use Modules\Employees\Services\Photos\EmployeePhotoStorage;
+use Modules\Identity\Models\User;
+use Modules\Identity\Services\Avatar\AvatarStorage;
+use Modules\Identity\Services\Avatar\NormalizedAvatar;
+use Modules\People\Services\Photos\ChildPhotoStorage;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Process\Process;
@@ -235,6 +239,68 @@ class EmployeePhotoInfrastructureTest extends IdentityDatabaseTestCase
             $this->assertArrayHasKey('photo', $failure->errors());
         }
         $this->assertSame([$this->path($new)], glob($this->root.'/app/public/employees/*'));
+    }
+
+    public function test_isolated_database_and_public_private_file_snapshot_restores_exact_references_and_bytes(): void
+    {
+        $storage = new EmployeePhotoStorage;
+        $image = $this->image();
+        $public = $storage->stage($image);
+        $avatarStorage = new AvatarStorage;
+        $avatar = $avatarStorage->stage(new NormalizedAvatar($image->extension, $image->bytes));
+        $childStorage = new ChildPhotoStorage;
+        $childPhoto = $childStorage->stage($image);
+        $founder = User::factory()->create();
+        DB::table('users')->where('id', $founder->id)->update(['avatar_key' => $avatar]);
+        $guardian = DB::table('guardians')->insertGetId(['name' => 'Restore parent', 'phone' => '01000000001']);
+        DB::table('children')->insert(['guardian_id' => $guardian, 'name' => 'Restore child', 'gender' => 1, 'photo_path' => $childPhoto]);
+        $job = DB::table('jobs')->insertGetId(['name' => 'Restore job']);
+        DB::table('employees')->insert(['job_id' => $job, 'name' => 'Restore employee', 'attendance_type' => 1, 'photo_path' => $public]);
+        $tables = ['users', 'guardians', 'children', 'jobs', 'employees'];
+        $backup = $this->root.'/snapshot';
+        $this->assertTrue(mkdir($backup, 0700));
+        $rows = DB::transaction(static fn (): array => collect($tables)->mapWithKeys(static fn ($table) => [$table => DB::table($table)->get()->map(static fn ($row) => (array) $row)->all()])->all());
+        $this->assertNotFalse(file_put_contents($backup.'/rows.json', json_encode($rows, JSON_THROW_ON_ERROR)));
+        $files = [
+            'public' => [$this->path($public), 0644],
+            'avatar' => [$this->root.'/app/private/identity-avatars/'.$avatar, 0600],
+            'child' => [$this->root.'/app/private/people/children/'.$childPhoto, 0600],
+        ];
+        foreach ($files as $type => [$path, $mode]) {
+            $this->assertTrue(copy($path, $backup.'/'.$type));
+            $this->assertTrue(unlink($path));
+            $this->assertFileDoesNotExist($path);
+        }
+        // Isolated disposable database only. No disabled foreign keys or real
+        // production restore; preserve dependency order and exact row ids.
+        DB::transaction(static function () use ($tables): void {
+            foreach (array_reverse($tables) as $table) {
+                DB::table($table)->delete();
+            }
+        });
+        foreach ($tables as $table) {
+            $this->assertSame(0, DB::table($table)->count());
+        }
+        $restored = json_decode(file_get_contents($backup.'/rows.json'), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($files as $type => [$path, $mode]) {
+            $this->assertTrue(copy($backup.'/'.$type, $path));
+            $this->assertTrue(chmod($path, $mode));
+        }
+        DB::transaction(static function () use ($tables, $restored): void {
+            foreach ($tables as $table) {
+                DB::table($table)->insert($restored[$table]);
+            }
+        });
+        foreach ($tables as $table) {
+            $this->assertSame($rows[$table], DB::table($table)->get()->map(static fn ($row) => (array) $row)->all());
+        }
+        $this->assertSame($image->bytes, $storage->read(DB::table('employees')->value('photo_path'))->bytes);
+        $this->assertSame($image->bytes, $avatarStorage->read(DB::table('users')->value('avatar_key'))->bytes);
+        $this->assertSame($image->bytes, $childStorage->read(DB::table('children')->value('photo_path'))->bytes);
+        $this->assertFileDoesNotExist($this->root.'/web/storage/identity-avatars/'.$avatar);
+        $this->assertFileDoesNotExist($this->root.'/web/storage/people/children/'.$childPhoto);
+        $this->assertSame($image->bytes, file_get_contents($this->root.'/web/storage/employees/'.$public));
+        $this->assertSame(0644, fileperms($this->path($public)) & 0777);
     }
 
     private function image(): NormalizedImage

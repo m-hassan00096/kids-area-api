@@ -670,5 +670,17 @@ jobs:
           grep -Fq 'Tests\Feature\EmployeeRaceHttpTest::test_real_account_creation_duplicate_and_delete_stop_interleavings' "$RUNNER_TEMP/employee-native-tests.txt"
           grep -Fq 'Tests\Feature\EmployeeFaultHttpTest::test_real_lock_timeout_and_lost_account_commit_ack_are_not_retried' "$RUNNER_TEMP/employee-native-tests.txt"
           php artisan test --filter='EmployeeAuthorizationHttpTest|EmployeeRaceHttpTest|EmployeeFaultHttpTest'
+      - name: Verify Employees guarded synthetic four-scale performance
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmployeePerformanceTest > "$RUNNER_TEMP/employee-performance-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePerformanceTest::test_measure_native_employee_reads_writes_and_contention_at_four_scales' "$RUNNER_TEMP/employee-performance-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePerformanceTest::test_measure_normalization_publication_and_static_file_read' "$RUNNER_TEMP/employee-performance-tests.txt"
+          php artisan test --filter=EmployeePerformanceTest | tee "$RUNNER_TEMP/employee-performance.log"
+          for size in 200 500 2000 10000; do
+            grep -Fq "EMPLOYEE_PERF_SCALE {\"size\":$size," "$RUNNER_TEMP/employee-performance.log"
+          done
+          grep -Fq 'EMPLOYEE_CONTENTION_PERF ' "$RUNNER_TEMP/employee-performance.log"
+          grep -Fq 'EMPLOYEE_IMAGE_PERF ' "$RUNNER_TEMP/employee-performance.log"
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v

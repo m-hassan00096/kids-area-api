@@ -244,6 +244,56 @@ class EmployeeApiHttpTest extends AuthenticationHttpTestCase
         $this->assertNull($this->data($this->send($browser, 'GET', $path))['photo']);
     }
 
+    public function test_actual_linked_credentials_reset_role_retention_and_profile_password(): void
+    {
+        $founder = $this->user('Employees.Credential.Founder');
+        $admin = $this->browser($this->server());
+        $this->assertSame(200, $admin->login($founder->username)->status);
+        $job = (int) DB::table('jobs')->insertGetId(['name' => 'Credential fixture']);
+        $role = Role::create(['name' => 'credential-fixture', 'guard_name' => 'web', 'is_active' => true]);
+        $id = $this->data($this->send($admin, 'POST', '/employees', ['name' => 'Credential employee', 'jobId' => $job, 'attendanceType' => 1]), 201)['id'];
+        $path = '/employees/'.$id.'/account';
+        $base = ['username' => 'Employees.Credential.Linked', 'email' => 'credential@example.test', 'roleId' => $role->id];
+        $this->assertSame([], $this->data($this->send($admin, 'POST', $path, $base + ['password' => self::PASSWORD, 'passwordConfirmation' => self::PASSWORD]), 201));
+        $user = User::where('username', $base['username'])->sole();
+        $first = $this->browser($admin->server);
+        $second = $this->browser($admin->server);
+        $this->assertSame(200, $first->login($user->username, self::PASSWORD)->status);
+        $this->assertSame(200, $second->login($user->username, self::PASSWORD)->status);
+        $generation = $user->auth_version;
+        $update = $base + ['isActive' => true];
+        foreach ([null, ''] as $password) {
+            $this->assertSame([], $this->data($this->send($admin, 'PUT', $path, $update + ['password' => $password])));
+            $this->assertSame($user->password, $user->fresh()->password);
+            $this->assertSame($generation, $user->fresh()->auth_version);
+        }
+        $new = 'synthetic-employee-reset-password';
+        $this->assertSame([], $this->data($this->send($admin, 'PUT', $path, $update + ['password' => $new, 'passwordConfirmation' => $new])));
+        $this->assertTrue(Hash::check($new, $user->fresh()->password));
+        $this->assertSame($generation + 1, $user->fresh()->auth_version);
+        $this->assertSame(0, DB::table('sessions')->where('auth_user_id', $user->id)->count());
+        $this->assertSame(401, $first->me()->status);
+        $this->assertSame(401, $second->me()->status);
+        $this->assertSame(204, $first->handshake()->status);
+        $this->assertSame(200, $first->login($user->username, $new)->status);
+        $profile = 'synthetic-employee-profile-password';
+        $this->assertSame(200, $first->request('PUT', '/api/v1/profile/password', ['currentPassword' => $new, 'password' => $profile, 'passwordConfirmation' => $profile])->status);
+        $this->assertTrue(Hash::check($profile, $user->fresh()->password));
+        $this->assertSame($generation + 2, $user->fresh()->auth_version);
+        $this->assertSame(401, $first->me()->status);
+
+        $disabled = Role::create(['name' => 'credential-disabled', 'guard_name' => 'web', 'is_active' => false]);
+        $this->assertSame(422, $this->send($admin, 'PUT', $path, array_replace($update, ['roleId' => $disabled->id]))->status);
+        $role->update(['is_active' => false]);
+        $this->assertSame([], $this->data($this->send($admin, 'PUT', $path, array_replace($update, ['email' => null]))));
+        $this->assertSame([], $this->data($this->send($admin, 'PUT', $path, array_replace($update, ['isActive' => false]))));
+        $this->assertSame(422, $this->send($admin, 'PUT', $path, $update)->status);
+        $this->assertSame(1, DB::table('employees')->where('id', $id)->value('is_active'));
+        $this->assertFalse($user->fresh()->is_active);
+        $this->assertSame($generation + 3, $user->fresh()->auth_version);
+        $this->assertSame($role->id, $user->fresh()->roles()->sole()->id);
+    }
+
     private function send(AuthenticationBrowser $browser, string $method, string $path, ?array $fields = null, ?string $mode = null): AuthenticationHttpResponse
     {
         return $browser->request($method, '/api/v1'.$path, $fields, $mode === null ? [] : ['headers' => ['X-Identity-Test-Mode' => $mode]]);

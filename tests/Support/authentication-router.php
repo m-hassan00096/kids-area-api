@@ -514,6 +514,14 @@ if ($inspect) {
             }
         }
     }
+    if ($request->is('api/v1/employees', 'api/v1/employees/*', 'api/v1/jobs', 'api/v1/jobs/*')) {
+        foreach (['name', 'phone', 'address', 'notes', 'username', 'email', 'filter.search'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value) && strlen($value) >= 8) {
+                $familySecrets[] = $value;
+            }
+        }
+    }
     foreach ($fields as $field) {
         $value = $request->input($field);
         if (is_string($value) && strlen($value) >= 8) {
@@ -827,7 +835,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         'employees-real-hold-job-update' => str_starts_with($sql, 'update jobs set '),
         'employees-real-hold-job-delete' => str_starts_with($sql, 'delete from jobs '),
         'employees-real-hold-insert' => str_starts_with($sql, 'insert into employees '),
-        'employees-real-hold-update' => str_starts_with($sql, 'update employees set '),
+        'employees-real-hold-update', 'employees-real-performance-hold-update' => str_starts_with($sql, 'update employees set '),
         'employees-real-hold-delete' => str_starts_with($sql, 'delete from employees '),
         'employees-real-hold-account-insert' => $userInsert,
         'employees-real-hold-account-update' => $userWrite,
@@ -900,7 +908,7 @@ if ($mode === 'cleanup') {
 
 // Simulate a lost acknowledgement only after a real MySQL COMMIT, without
 // changing production code, using a guarded disposable test connection.
-if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe'], true)) {
+if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
 }
 if ($mode === 'users-performance' && $request->isMethod('POST') && $request->is('api/v1/users')) {
@@ -923,14 +931,19 @@ if (in_array($mode, ['customer-performance', 'customer-performance-hold-update']
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
 $familyPerformance = in_array($mode, ['family-real-performance', 'family-real-performance-hold-update'], true);
+$employeePerformance = in_array($mode, ['employees-real-performance', 'employees-real-performance-hold-update'], true);
 $handlerCounters = static function (PDO $pdo): array {
     $values = $pdo->query("SHOW SESSION STATUS WHERE Variable_name IN ('Handler_read_key', 'Handler_read_next', 'Handler_read_prev', 'Handler_read_rnd', 'Handler_read_rnd_next', 'Handler_read_first', 'Handler_read_last')")->fetchAll(PDO::FETCH_KEY_PAIR);
 
     return array_map(static fn ($value): int => (int) $value, $values);
 };
-$performancePdo = $familyPerformance ? $connection->getPdo() : null;
+$performancePdo = ($familyPerformance || $employeePerformance) ? $connection->getPdo() : null;
 $handlerBefore = $performancePdo === null ? [] : $handlerCounters($performancePdo);
 if ($familyPerformance && $request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians/*')
+    && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
+    $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
+}
+if ($employeePerformance && $request->is('api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*')
     && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
@@ -940,11 +953,11 @@ if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-acti
     $connection->setPdo($commitFault);
 }
 
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
+if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     memory_reset_peak_usage();
 }
 $response = $kernel->handle($request);
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
+if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $response->headers->set('X-Test-Php-Peak-Bytes', (string) memory_get_peak_usage(true));
     $usage = getrusage();
     if (is_array($usage) && isset($usage['ru_maxrss'])) {
@@ -958,6 +971,7 @@ if (in_array($mode, ['users-performance', 'roles-performance', 'activity-perform
                 'activity-performance', 'activity-performance-hold-update' => 'X-Test-Activity-',
                 'customer-performance', 'customer-performance-hold-update' => 'X-Test-Customer-',
                 'family-real-performance', 'family-real-performance-hold-update' => 'X-Test-Family-',
+                'employees-real-performance', 'employees-real-performance-hold-update' => 'X-Test-Employees-',
                 default => 'X-Test-Users-',
             };
             $response->headers->set($prefix.$header, (string) round($value, 3));
@@ -973,10 +987,11 @@ if ($performancePdo !== null) {
     foreach ($handlerBefore as $key => $value) {
         $delta[$key] = max(0, $handlerAfter[$key] - $value);
     }
-    $response->headers->set('X-Test-Family-Handler-Reads', (string) array_sum($delta));
+    $performancePrefix = $employeePerformance ? 'X-Test-Employees-' : 'X-Test-Family-';
+    $response->headers->set($performancePrefix.'Handler-Reads', (string) array_sum($delta));
     $transactionMs = $request->attributes->get('_test_users_transaction_ms');
     if (is_float($transactionMs)) {
-        $response->headers->set('X-Test-Family-Transaction-Ms', (string) round($transactionMs, 3));
+        $response->headers->set($performancePrefix.'Transaction-Ms', (string) round($transactionMs, 3));
     }
 }
 if ($commitFault !== null) {

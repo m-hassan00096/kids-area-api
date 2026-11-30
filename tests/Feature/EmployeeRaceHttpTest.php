@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
+use Modules\Identity\Services\EmployeesActivation;
+use Modules\Identity\Support\PermissionCatalogue;
 use Tests\Support\AuthenticationRaceHarness;
 use Tests\Support\EmployeeHttpFixtures;
 
@@ -189,6 +191,82 @@ class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
         $this->employeeRejected($second, 403);
         $this->assertSame('0', $second->header('X-Test-Employees-Writes'));
         $this->assertSame('Fixture employee', DB::table('employees')->where('id', $target)->value('name'));
+    }
+
+    public function test_last_viable_nine_permission_admin_survives_concurrent_employee_stop_and_role_revocation(): void
+    {
+        $founderRole = Role::create(['name' => 'founder-custom-nine', 'guard_name' => 'web', 'is_active' => true]);
+        $founderRole->syncPermissions(PermissionCatalogue::keys());
+        $backupRole = Role::create(['name' => 'backup-custom-nine', 'guard_name' => 'web', 'is_active' => true]);
+        $backupRole->syncPermissions(EmployeesActivation::targetEssential());
+        $founder = $this->user('Employees.LastAdmin.Founder', $founderRole->name);
+        $backup = $this->user('Employees.LastAdmin.Backup', $backupRole->name);
+        $job = $this->employeeJob();
+        $id = $this->employeeRow($job, $backup->name, $backup->id);
+        $a = $this->browser($this->server());
+        $b = $this->browser($this->server());
+        $staff = $this->browser($b->server);
+        $this->assertSame(200, $a->login($founder->username)->status);
+        $this->assertSame(200, $b->login($founder->username)->status);
+        $this->assertSame(200, $staff->login($backup->username)->status);
+        $generation = $backup->auth_version;
+        $path = '/api/v1/employees/'.$id;
+        $rolePath = '/api/v1/roles/'.$founderRole->id;
+        $reduced = array_values(array_diff(PermissionCatalogue::keys(), ['employees.employees.store']));
+        $roleUpdate = ['name' => 'founder-custom-reduced', 'isActive' => true, 'permissions' => $reduced];
+        $stop = $this->employeeFields($job, $backup->name) + ['isActive' => 0];
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $rolePath, $roleUpdate, $this->employeeMode('hold-role-write', 'first')),
+            $b->prepare('PUT', $path, $stop, $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->assertSame(200, $first->status);
+        $this->employeeRejected($second, 409, 'IDENTITY_LAST_ADMIN');
+        $this->assertTrue($backup->fresh()->is_active);
+        $this->assertSame($generation, $backup->fresh()->auth_version);
+        $this->assertSame(1, DB::table('employees')->where('id', $id)->value('is_active'));
+        $this->assertSame(200, $staff->me()->status);
+        $this->assertSame(200, $a->request('PUT', $rolePath, ['name' => 'founder-custom-nine', 'isActive' => true, 'permissions' => PermissionCatalogue::keys()])->status);
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $path, $stop, $this->employeeMode('employees-real-hold-update', 'first')),
+            $b->prepare('PUT', $rolePath, $roleUpdate, $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first);
+        $this->assertSame(409, $second->status);
+        $this->assertSame('IDENTITY_LAST_ADMIN', $second->json()['errors']['code']);
+        $this->assertSame('founder-custom-nine', $founderRole->fresh()->name);
+        $this->assertTrue($founderRole->fresh()->hasPermissionTo('employees.employees.store'));
+        $this->assertFalse($backup->fresh()->is_active);
+        $this->assertSame($generation + 1, $backup->fresh()->auth_version);
+        $this->assertSame(401, $staff->me()->status);
+    }
+
+    public function test_waiting_employee_write_rejects_session_revoked_by_role_disable(): void
+    {
+        $founder = $this->user('Employees.RoleDisable.Founder');
+        $role = Role::create(['name' => 'employee-disable-writer', 'guard_name' => 'web', 'is_active' => true]);
+        $role->givePermissionTo('employees.employees.update');
+        $staff = $this->user('Employees.RoleDisable.Staff', $role->name);
+        $job = $this->employeeJob();
+        $this->employeeRow($job, $staff->name, $staff->id);
+        $target = $this->employeeRow($job);
+        $a = $this->browser($this->server());
+        $b = $this->browser($this->server());
+        $this->assertSame(200, $a->login($founder->username)->status);
+        $this->assertSame(200, $b->login($staff->username)->status);
+        $generation = $staff->auth_version;
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', '/api/v1/roles/'.$role->id, ['name' => $role->name, 'isActive' => false, 'permissions' => ['employees.employees.update']], $this->employeeMode('hold-role-write', 'first')),
+            $b->prepare('PUT', '/api/v1/employees/'.$target, $this->employeeFields($job, 'Must not commit') + ['isActive' => 1], $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->assertSame(200, $first->status);
+        $this->employeeRejected($second, 401);
+        $this->assertSame('0', $second->header('X-Test-Employees-Writes'));
+        $this->assertSame('Fixture employee', DB::table('employees')->where('id', $target)->value('name'));
+        $this->assertSame($generation + 1, $staff->fresh()->auth_version);
+        $this->assertSame(0, DB::table('sessions')->where('auth_user_id', $staff->id)->count());
     }
 
     private function pair(): array
