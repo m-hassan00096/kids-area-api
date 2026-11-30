@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Services\StaffSession;
-use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Services\EmployeesActivation;
 use Tests\Support\AuthenticationRaceHarness;
 use Tests\Support\UsersRaceFixtures;
 
@@ -17,7 +17,7 @@ class UsersAuthorityRaceTest extends AuthenticationHttpTestCase
     {
         $founder = $this->user('Fixture.Founder', 'reception');
         $role = Role::create(['name' => 'fixture-viable', 'guard_name' => 'web']);
-        $role->syncPermissions([...IdentityPermissions::ESSENTIAL, 'identity.users.delete']);
+        $role->syncPermissions([...EmployeesActivation::targetEssential(), 'identity.users.delete']);
         $one = $this->user('Fixture.One', $role->name);
         $two = $this->user('Fixture.Two', $role->name);
         $a = $this->browser($this->server());

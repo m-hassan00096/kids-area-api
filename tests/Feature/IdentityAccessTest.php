@@ -10,6 +10,7 @@ use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
+use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Services\IdentityAccess;
 use Modules\Identity\Services\IdentityAccessMutation;
 use Modules\Identity\Services\IdentityMutex;
@@ -53,6 +54,8 @@ class IdentityAccessTest extends IdentityDatabaseTestCase
     public function test_viability_depends_on_six_permissions_not_role_name_or_founder(): void
     {
         app(SeedIdentityCatalogueAction::class)->execute();
+        // Synthetic historical preactivation fixture only; production never removes a marker.
+        DB::table('identity_feature_provisions')->where('feature_key', EmployeesActivation::FEATURE_KEY)->delete();
         $manager = Role::findByName('manager', 'web');
         $founder = User::factory()->create();
         $founder->syncRoles([$manager]);
@@ -175,7 +178,7 @@ class IdentityAccessTest extends IdentityDatabaseTestCase
         return DB::transaction(function (): bool {
             app(IdentityMutex::class)->lock();
 
-            return app(IdentityAccess::class)->currentHasAll(IdentityPermissions::ESSENTIAL);
+            return app(IdentityAccess::class)->currentHasAll(app(EmployeesActivation::class)->applicableEssential());
         });
     }
 }

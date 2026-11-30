@@ -15,7 +15,7 @@ use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
 use Modules\Identity\Services\IdentityAccess;
 use Modules\Identity\Services\IdentityMutex;
-use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Support\PermissionCatalogue;
 use Modules\People\Support\FamilyPermissions;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -394,7 +394,7 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
 
         $roleA = Role::create(['name' => 'custom-a', 'guard_name' => 'web']);
         $roleB = Role::create(['name' => 'custom-b', 'guard_name' => 'web']);
-        $permissions = Permission::whereIn('name', IdentityPermissions::ESSENTIAL)->get();
+        $permissions = Permission::whereIn('name', EmployeesActivation::targetEssential())->get();
         $roleA->syncPermissions($permissions);
         $roleB->syncPermissions($permissions);
         $a = User::factory()->create();
@@ -421,7 +421,7 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
         $this->assertTrue(DB::transaction(function () use ($b): bool {
             app(IdentityMutex::class)->lock();
 
-            return app(IdentityAccess::class)->currentHasAll(IdentityPermissions::ESSENTIAL, $b->id);
+            return app(IdentityAccess::class)->currentHasAll(EmployeesActivation::targetEssential(), $b->id);
         }));
     }
 

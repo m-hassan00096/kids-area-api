@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
-use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Services\EmployeesActivation;
 use Tests\Support\AvatarFixtures;
 
 class UsersHttpIntegrationTest extends AuthenticationHttpTestCase
@@ -160,7 +160,7 @@ class UsersHttpIntegrationTest extends AuthenticationHttpTestCase
     {
         $founder = $this->user('Fixture.Founder');
         $role = Role::create(['name' => 'fixture-viable', 'guard_name' => 'web']);
-        $role->syncPermissions(IdentityPermissions::ESSENTIAL);
+        $role->syncPermissions(EmployeesActivation::targetEssential());
         $backup = $this->user('Fixture.Backup', $role->name);
         $server = $this->server();
         $a = $this->browser($server);
