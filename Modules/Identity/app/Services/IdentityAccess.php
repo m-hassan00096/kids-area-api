@@ -83,6 +83,28 @@ final class IdentityAccess
     }
 
     /**
+     * Employee writes may change a linked account or the nine-capability
+     * viability set. Lock existing authority before session and domain
+     * locks, including inactive targets and ungranted definitions.
+     */
+    public function lockEmployeeAuthority(): void
+    {
+        if (DB::transactionLevel() !== 1) {
+            throw new LogicException('Employee authority preparation requires the outer Identity transaction.');
+        }
+        $modelType = (new User)->getMorphClass();
+        DB::table('roles')->orderBy('id')->lockForUpdate()->get(['id']);
+        DB::table('users')->orderBy('id')->lockForUpdate()->get(['id']);
+        DB::table('model_has_roles')->where('model_type', $modelType)
+            ->orderBy('model_id')->orderBy('role_id')->lockForUpdate()->get(['model_id', 'role_id']);
+        DB::table('model_has_permissions')->where('model_type', $modelType)
+            ->orderBy('model_id')->orderBy('permission_id')->lockForUpdate()->get(['model_id', 'permission_id']);
+        DB::table('permissions')->orderBy('id')->lockForUpdate()->get(['id']);
+        DB::table('role_has_permissions')->orderBy('role_id')->orderBy('permission_id')
+            ->lockForUpdate()->get(['role_id', 'permission_id']);
+    }
+
+    /**
      * Current, locking reads for the small staff RBAC catalogue, only while the
      * permanent manager mutex is held by the outer transaction. Normal reads
      * never take this mutex. Lock roles, users, then pivots in stable key order.

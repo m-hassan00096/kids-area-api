@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use LogicException;
 use Modules\Identity\Models\User;
 use SensitiveParameter;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final readonly class CurrentStaffMutation
 {
@@ -49,7 +50,7 @@ final readonly class CurrentStaffMutation
     }
 
     /** Prepare authorized access rows before locking the initiating session. */
-    public function lockPrepared(#[SensitiveParameter] Request $request, string $permission, Closure $prepare): array
+    public function lockPrepared(#[SensitiveParameter] Request $request, string|array $permission, Closure $prepare, bool $employeeAuthority = false): array
     {
         if (DB::transactionLevel() !== 1 || $request !== request()) {
             throw new LogicException('Current staff check requires the original request and outer transaction.');
@@ -62,7 +63,11 @@ final readonly class CurrentStaffMutation
         }
 
         $actorId = $admitted->id;
-        $allowed = $this->access->currentHasAll([$permission], $actorId);
+        if ($employeeAuthority) {
+            $this->access->lockEmployeeAuthority();
+        }
+        $required = is_string($permission) ? [$permission] : $permission;
+        $allowed = $required !== [] && $this->access->currentHasAll($required, $actorId);
         $actor = User::query()->whereKey($actorId)->lockForUpdate()->first(['id', 'auth_version', 'is_active']);
         $prepared = null;
         $preparationFailure = null;
@@ -70,6 +75,11 @@ final readonly class CurrentStaffMutation
             try {
                 $prepared = $prepare();
             } catch (BusinessException|ValidationException $exception) {
+                $preparationFailure = $exception;
+            } catch (HttpExceptionInterface $exception) {
+                if (! in_array($exception->getStatusCode(), [403, 404], true)) {
+                    throw $exception;
+                }
                 $preparationFailure = $exception;
             }
         }

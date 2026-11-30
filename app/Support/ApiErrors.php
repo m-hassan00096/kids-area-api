@@ -116,7 +116,7 @@ final class ApiErrors
                 'exception_class' => $exception::class,
                 'status' => $status,
             ];
-            $outcome = request()->attributes->get('identity_users_outcome') ?? request()->attributes->get('identity_roles_outcome') ?? request()->attributes->get('activities_outcome') ?? request()->attributes->get('customers_outcome') ?? request()->attributes->get('family_outcome');
+            $outcome = request()->attributes->get('identity_users_outcome') ?? request()->attributes->get('identity_roles_outcome') ?? request()->attributes->get('activities_outcome') ?? request()->attributes->get('customers_outcome') ?? request()->attributes->get('family_outcome') ?? request()->attributes->get('employees_outcome');
             if (in_array($outcome, ['committed', 'rolled_back', 'unknown'], true)) {
                 $context['mutation_outcome'] = $outcome;
             }
