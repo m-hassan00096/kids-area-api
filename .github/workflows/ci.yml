@@ -770,6 +770,7 @@ jobs:
           grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_contract_provisions_serialize_once' "$RUNNER_TEMP/contract-provisioning-tests.txt"
           php artisan test --filter='EmploymentContractProvisioningTest|test_overlapping_contract_provisions_serialize_once'
       - name: Verify contract input, locked business actions and Employee reference protection
+        id: contract_domain_gate
         run: |
           set -o pipefail
           vendor/bin/phpunit --list-tests --filter=EmploymentContractActionsTest > "$RUNNER_TEMP/contract-action-tests.txt"
@@ -795,6 +796,9 @@ jobs:
           grep -Fq 'Tests\Feature\EmploymentContractFaultHttpTest::test_native_lock_timeout_and_post_commit_restore_failure_are_not_replayed' "$RUNNER_TEMP/contract-integration-tests.txt"
           php artisan test --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest'
       - name: Measure contract reads writes and lock contention at four native MySQL scales
+        # Independent disposable fixtures; an integration failure still fails
+        # this job, but must not hide unrelated benchmark evidence.
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
         run: |
           set -o pipefail
           vendor/bin/phpunit --list-tests --filter=EmploymentContractPerformanceTest > "$RUNNER_TEMP/contract-performance-tests.txt"
@@ -806,4 +810,5 @@ jobs:
             grep -Fq "CONTRACT_CONTENTION_PERF {\"employees\":$size," "$RUNNER_TEMP/contract-performance.log"
           done
       - name: Verify formatting
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
         run: vendor/bin/pint --test -v

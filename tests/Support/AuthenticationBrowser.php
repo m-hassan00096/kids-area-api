@@ -22,6 +22,9 @@ final class AuthenticationBrowser
     public function prepare(string $method, string $path, ?array $data = null, array $options = []): AuthenticationPendingRequest
     {
         $server = $options['server'] ?? $this->server;
+        if (! $server->pump()) {
+            throw new RuntimeException('Isolated HTTP server stopped before request; '.$server->diagnostic());
+        }
         $headers = [
             'Accept' => 'application/json',
             'Origin' => $server->origin,
@@ -59,7 +62,7 @@ final class AuthenticationBrowser
         if ($handle === false) {
             throw new RuntimeException('Unable to initialize synthetic HTTP request.');
         }
-        $pending = new AuthenticationPendingRequest($handle, $this);
+        $pending = new AuthenticationPendingRequest($handle, $this, $server, $method);
         curl_setopt_array($handle, [
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_NOBODY => $method === 'HEAD',

@@ -95,6 +95,13 @@ final class AuthenticationHttpServer
         throw new RuntimeException('Isolated authentication HTTP server did not start.');
     }
 
+    public function pump(): bool
+    {
+        // Symfony refreshes process status and drains available child output
+        // nonblocking. Keep the existing safe diagnostic extraction intact.
+        return $this->process->isRunning();
+    }
+
     public function diagnostic(): string
     {
         // Test server has synthetic data only. Emit only a safe error category,
