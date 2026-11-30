@@ -1,0 +1,204 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\DB;
+use Modules\Identity\Models\Role;
+use Modules\Identity\Models\User;
+use Tests\Support\AuthenticationRaceHarness;
+use Tests\Support\EmployeeHttpFixtures;
+
+class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
+{
+    use AuthenticationRaceHarness, EmployeeHttpFixtures;
+
+    public function test_real_overlapping_job_name_employee_phone_and_assignment_state_races(): void
+    {
+        [$a, $b] = $this->pair();
+        [$first, $second] = $this->race(
+            $a->prepare('POST', '/api/v1/jobs', ['name' => 'Concurrent job'], $this->employeeMode('employees-real-hold-job-insert', 'first')),
+            $b->prepare('POST', '/api/v1/jobs', ['name' => 'Concurrent job'], $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first, 201);
+        $this->employeeRejected($second, 422);
+        $this->assertArrayHasKey('name', $second->json()['errors']);
+        $this->assertSame('1062', $second->header('X-Test-Employees-MySQL-Code'));
+        $job = (int) DB::table('jobs')->sole()->id;
+
+        $fields = $this->employeeFields($job) + ['phone' => '01000000001'];
+        [$first, $second] = $this->race(
+            $a->prepare('POST', '/api/v1/employees', $fields, $this->employeeMode('employees-real-hold-insert', 'first')),
+            $b->prepare('POST', '/api/v1/employees', $fields, $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first, 201);
+        $this->employeeRejected($second, 422);
+        $this->assertArrayHasKey('phone', $second->json()['errors']);
+        $this->assertSame('1062', $second->header('X-Test-Employees-MySQL-Code'));
+        $this->assertSame(1, DB::table('employees')->count());
+
+        foreach (['disable', 'delete'] as $operation) {
+            $target = $this->employeeJob('Assignment '.$operation);
+            $path = '/api/v1/jobs/'.$target;
+            $stop = $operation === 'disable' ? 'PUT' : 'DELETE';
+            $body = $operation === 'disable' ? ['name' => 'Assignment '.$operation, 'isActive' => 0] : null;
+            $mode = $operation === 'disable' ? 'employees-real-hold-job-update' : 'employees-real-hold-job-delete';
+            [$first, $second] = $this->race(
+                $a->prepare($stop, $path, $body, $this->employeeMode($mode, 'first')),
+                $b->prepare('POST', '/api/v1/employees', $this->employeeFields($target), $this->employeeMode('employees-real-observe', 'second')),
+                'manager',
+            );
+            $this->employeeCommitted($first);
+            $this->employeeRejected($second, 422);
+            $this->assertArrayHasKey('jobId', $second->json()['errors']);
+            $this->assertSame(0, DB::table('employees')->where('job_id', $target)->count());
+
+            $target = $this->employeeJob('Reverse assignment '.$operation);
+            $path = '/api/v1/jobs/'.$target;
+            $body = $operation === 'disable' ? ['name' => 'Reverse assignment '.$operation, 'isActive' => 0] : null;
+            [$first, $second] = $this->race(
+                $a->prepare('POST', '/api/v1/employees', $this->employeeFields($target), $this->employeeMode('employees-real-hold-insert', 'first')),
+                $b->prepare($stop, $path, $body, $this->employeeMode('employees-real-observe', 'second')),
+                'manager',
+            );
+            $this->employeeCommitted($first, 201);
+            $this->employeeRejected($second, 409, 'JOB_REFERENCED');
+            $this->assertSame(1, DB::table('jobs')->where('id', $target)->value('is_active'));
+            $this->assertSame(1, DB::table('employees')->where('job_id', $target)->count());
+        }
+    }
+
+    public function test_real_account_creation_duplicate_and_delete_stop_interleavings(): void
+    {
+        [$a, $b] = $this->pair();
+        $job = $this->employeeJob();
+        $id = $this->employeeRow($job);
+        $path = '/api/v1/employees/'.$id;
+        [$first, $second] = $this->race(
+            $a->prepare('POST', $path.'/account', $this->employeeAccount('Race.Link.First'), $this->employeeMode('employees-real-hold-account-insert', 'first')),
+            $b->prepare('POST', $path.'/account', $this->employeeAccount('Race.Link.Second'), $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first, 201);
+        $this->employeeRejected($second, 409, 'EMPLOYEE_ACCOUNT_ALREADY_EXISTS');
+        $this->assertSame(2, User::count());
+        $this->assertSame(User::where('username', 'Race.Link.First')->value('id'), DB::table('employees')->where('id', $id)->value('user_id'));
+
+        foreach (['delete', 'stop'] as $operation) {
+            $id = $this->employeeRow($job);
+            $path = '/api/v1/employees/'.$id;
+            $method = $operation === 'delete' ? 'DELETE' : 'PUT';
+            $body = $operation === 'delete' ? null : $this->employeeFields($job) + ['isActive' => 0];
+            $mode = $operation === 'delete' ? 'employees-real-hold-delete' : 'employees-real-hold-update';
+            $before = User::count();
+            [$first, $second] = $this->race(
+                $a->prepare($method, $path, $body, $this->employeeMode($mode, 'first')),
+                $b->prepare('POST', $path.'/account', $this->employeeAccount('Race.Blocked.'.$operation), $this->employeeMode('employees-real-observe', 'second')),
+                'manager',
+            );
+            $this->employeeCommitted($first);
+            $this->employeeRejected($second, $operation === 'delete' ? 404 : 409, $operation === 'stop' ? 'EMPLOYEE_INACTIVE' : null);
+            $this->assertSame($before, User::count());
+
+            $id = $this->employeeRow($job);
+            $path = '/api/v1/employees/'.$id;
+            [$first, $second] = $this->race(
+                $a->prepare('POST', $path.'/account', $this->employeeAccount('Race.Winner.'.$operation), $this->employeeMode('employees-real-hold-account-insert', 'first')),
+                $b->prepare($method, $path, $body, $this->employeeMode('employees-real-observe', 'second')),
+                'manager',
+            );
+            $this->employeeCommitted($first, 201);
+            $user = User::findOrFail(DB::table('employees')->where('id', $id)->value('user_id'));
+            if ($operation === 'delete') {
+                $this->employeeRejected($second, 409, 'EMPLOYEE_REFERENCED');
+                $this->assertTrue($user->is_active);
+            } else {
+                $this->employeeCommitted($second);
+                $this->assertFalse($user->is_active);
+                $this->assertSame(0, DB::table('employees')->where('id', $id)->value('is_active'));
+            }
+            $this->assertSame($before + 1, User::count());
+        }
+    }
+
+    public function test_real_rename_and_enable_stop_both_orders_under_shared_mutex(): void
+    {
+        [$a, $b] = $this->pair();
+        $job = $this->employeeJob();
+        $user = $this->user('Race.Linked.Staff', 'reception');
+        $id = $this->employeeRow($job, $user->name, $user->id);
+        $path = '/api/v1/employees/'.$id;
+        $update = $this->employeeAccount($user->username, true);
+        $generation = $user->auth_version;
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $path, $this->employeeFields($job, 'Renamed employee') + ['isActive' => 1], $this->employeeMode('employees-real-hold-update', 'first')),
+            $b->prepare('PUT', $path.'/account', array_replace($update, ['email' => 'race-linked@example.test']), $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first);
+        $this->employeeCommitted($second);
+        $this->assertSame('Renamed employee', $user->fresh()->name);
+        $this->assertSame('race-linked@example.test', $user->fresh()->email);
+        $this->assertSame($user->password, $user->fresh()->password);
+        $this->assertSame($generation, $user->fresh()->auth_version);
+        $stop = $this->employeeFields($job, 'Renamed employee') + ['isActive' => 0];
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $path, $stop, $this->employeeMode('employees-real-hold-update', 'first')),
+            $b->prepare('PUT', $path.'/account', $update, $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first);
+        $this->employeeRejected($second, 409, 'EMPLOYEE_INACTIVE');
+        $this->assertFalse($user->fresh()->is_active);
+        $this->employeeCommitted($a->request('PUT', $path, array_replace($stop, ['isActive' => 1])));
+        $this->assertFalse($user->fresh()->is_active);
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $path.'/account', $update, $this->employeeMode('employees-real-hold-account-update', 'first')),
+            $b->prepare('PUT', $path, $stop, $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->employeeCommitted($first);
+        $this->employeeCommitted($second);
+        $this->assertFalse($user->fresh()->is_active);
+        $this->assertSame(0, DB::table('employees')->where('id', $id)->value('is_active'));
+        $this->assertSame($generation + 2, $user->fresh()->auth_version);
+    }
+
+    public function test_waiting_employee_write_rechecks_role_revocation_and_session_eligibility(): void
+    {
+        $founder = $this->user('Race.Revoke.Manager');
+        $role = Role::create(['name' => 'employee-race-writer', 'guard_name' => 'web', 'is_active' => true]);
+        $role->givePermissionTo('employees.employees.update');
+        $staff = $this->user('Race.Revoke.Staff', $role->name);
+        $job = $this->employeeJob();
+        $this->employeeRow($job, $staff->name, $staff->id);
+        $target = $this->employeeRow($job);
+        $a = $this->browser($this->server());
+        $b = $this->browser($this->server());
+        $this->assertSame(200, $a->login($founder->username)->status);
+        $this->assertSame(200, $b->login($staff->username)->status);
+        $rolePath = '/api/v1/roles/'.$role->id;
+        $path = '/api/v1/employees/'.$target;
+        [$first, $second] = $this->race(
+            $a->prepare('PUT', $rolePath, ['name' => 'employee-race-revoked', 'isActive' => true, 'permissions' => []], $this->employeeMode('hold-role-write', 'first')),
+            $b->prepare('PUT', $path, $this->employeeFields($job, 'Must not commit') + ['isActive' => 1], $this->employeeMode('employees-real-observe', 'second')),
+            'manager',
+        );
+        $this->assertSame(200, $first->status);
+        $this->employeeRejected($second, 403);
+        $this->assertSame('0', $second->header('X-Test-Employees-Writes'));
+        $this->assertSame('Fixture employee', DB::table('employees')->where('id', $target)->value('name'));
+    }
+
+    private function pair(): array
+    {
+        $founder = $this->user('Employees.Race.Founder');
+        $a = $this->browser($this->server());
+        $b = $this->browser($this->server());
+        $this->assertSame(200, $a->login($founder->username)->status);
+        $this->assertSame(200, $b->login($founder->username)->status);
+
+        return [$a, $b];
+    }
+}

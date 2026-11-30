@@ -662,5 +662,13 @@ jobs:
           grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_selects_full_options_exact_order_and_all_or_nothing_authority' "$RUNNER_TEMP/employee-api-tests.txt"
           grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_multipart_photo_url_and_remove_without_photo_route' "$RUNNER_TEMP/employee-api-tests.txt"
           php artisan test --filter=EmployeeApiHttpTest
+      - name: Verify target Employees independent authority real races and faults
+        run: |
+          vendor/bin/phpunit --list-tests --filter='EmployeeAuthorizationHttpTest|EmployeeRaceHttpTest|EmployeeFaultHttpTest' > "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeAuthorizationHttpTest::test_all_ten_capabilities_and_dual_account_capabilities_on_actual_routes' "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeRaceHttpTest::test_real_overlapping_job_name_employee_phone_and_assignment_state_races' "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeRaceHttpTest::test_real_account_creation_duplicate_and_delete_stop_interleavings' "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeFaultHttpTest::test_real_lock_timeout_and_lost_account_commit_ack_are_not_retried' "$RUNNER_TEMP/employee-native-tests.txt"
+          php artisan test --filter='EmployeeAuthorizationHttpTest|EmployeeRaceHttpTest|EmployeeFaultHttpTest'
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v

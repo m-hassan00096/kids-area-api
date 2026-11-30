@@ -97,9 +97,7 @@ if ($request->headers->get('X-Identity-Test-Legacy-Users') === '1' && $request->
     LegacyUsersFixture::register();
 }
 // Target Employees tests use the actual registered controllers/routes.
-if (is_string($mode) && in_array($mode, [
-    'employees-real-normal', 'employees-real-account-rollback',
-], true)) {
+if (is_string($mode) && str_starts_with($mode, 'employees-real-')) {
     EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
     if ($mode === 'employees-real-account-rollback') {
         \Modules\Employees\Models\Employee::saved(static fn () => throw new RuntimeException('Synthetic linked account reference fault.'));
@@ -615,11 +613,14 @@ $customerReads = 0;
 $customerWrites = 0;
 $familyReads = 0;
 $familyWrites = 0;
+$employeeReads = 0;
+$employeeWrites = 0;
+$employeeAccountReads = 0;
 $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_start' => null];
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -674,6 +675,16 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     }
     if (preg_match('/\A(?:insert into|update|delete from) (children|guardians)\b/', $sql) === 1) {
         $familyWrites++;
+    }
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom (employees|jobs)\b/', $sql) === 1) {
+        $employeeReads++;
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) (employees|jobs)\b/', $sql) === 1) {
+        $employeeWrites++;
+    }
+    if (str_starts_with($sql, 'select id, username, email, is_active from users')
+        || str_starts_with($sql, 'select r.id, r.name, r.guard_name from model_has_roles as mr')) {
+        $employeeAccountReads++;
     }
     $customerSelect = str_starts_with($sql, 'select') && preg_match('/\bfrom customers\b/', $sql) === 1;
     if ($customerSelect) {
@@ -811,6 +822,16 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         throw new RuntimeException('Synthetic Family reference lookup failure.');
     }
     $hit = match ($mode) {
+        'employees-real-hold-job-insert' => str_starts_with($sql, 'insert into jobs '),
+        'employees-real-hold-job-update' => str_starts_with($sql, 'update jobs set '),
+        'employees-real-hold-job-delete' => str_starts_with($sql, 'delete from jobs '),
+        'employees-real-hold-insert' => str_starts_with($sql, 'insert into employees '),
+        'employees-real-hold-update' => str_starts_with($sql, 'update employees set '),
+        'employees-real-hold-delete' => str_starts_with($sql, 'delete from employees '),
+        'employees-real-hold-account-insert' => $userInsert,
+        'employees-real-hold-account-update' => $userWrite,
+        'employees-real-fault-revoke' => $revoke,
+        'employees-real-fault-link' => str_starts_with($sql, 'update employees set ') && str_contains($sql, 'user_id'),
         'family-real-hold-insert' => str_starts_with($sql, 'insert into children '),
         'family-real-hold-update', 'family-real-performance-hold-update' => str_starts_with($sql, 'update children set '),
         'family-real-hold-guardian' => str_starts_with($sql, 'update guardians set '),
@@ -853,7 +874,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         return;
     }
     $armed = false;
-    if (str_starts_with($mode, 'fault-')) {
+    if (str_starts_with($mode, 'fault-') || str_starts_with($mode, 'employees-real-fault-')) {
         throw new RuntimeException('Synthetic failure: '.implode(' ', $secrets));
     }
     if ($mode === 'hold-late-insert') {
@@ -878,7 +899,7 @@ if ($mode === 'cleanup') {
 
 // Simulate a lost acknowledgement only after a real MySQL COMMIT, without
 // changing production code, using a guarded disposable test connection.
-if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
+if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe'], true)) {
     $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
 }
 if ($mode === 'users-performance' && $request->isMethod('POST') && $request->is('api/v1/users')) {
@@ -913,7 +934,7 @@ if ($familyPerformance && $request->is('api/v1/children', 'api/v1/children/*', '
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
 $commitFault = null;
-if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-action-commit-ack', 'roles-action-commit-ack', 'activity-commit-ack', 'customer-commit-ack', 'family-real-commit-ack'], true)) {
+if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-action-commit-ack', 'roles-action-commit-ack', 'activity-commit-ack', 'customer-commit-ack', 'family-real-commit-ack', 'employees-real-commit-ack'], true)) {
     $commitFault = new AuthenticationCommitFault($connection->getPdo(), $connection);
     $connection->setPdo($commitFault);
 }
@@ -1028,6 +1049,14 @@ foreach (['calls', 'wait', 'commits'] as $metric) {
         $response->headers->set('X-Test-Family-'.ucfirst($metric), (string) $request->attributes->get('_test_family_'.$metric));
     }
 }
+$response->headers->set('X-Test-Employees-Reads', (string) $employeeReads);
+$response->headers->set('X-Test-Employees-Writes', (string) $employeeWrites);
+$response->headers->set('X-Test-Employees-Account-Reads', (string) $employeeAccountReads);
+foreach (['code', 'count'] as $metric) {
+    if ($request->attributes->has('_test_employees_mysql_'.$metric)) {
+        $response->headers->set('X-Test-Employees-MySQL-'.ucfirst($metric), (string) $request->attributes->get('_test_employees_mysql_'.$metric));
+    }
+}
 $employeesOutcome = $request->attributes->get('employees_outcome');
 if (is_string($employeesOutcome)) {
     $response->headers->set('X-Test-Employees-Outcome', $employeesOutcome);
@@ -1079,6 +1108,9 @@ if ($inspect) {
     $familyVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query[0]) === 1)
         || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query['query']) === 1);
     $response->headers->set('X-Test-Family-Sensitive-Query-Visible', $familyVisible ? '1' : '0');
+    $employeeVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query[0]) === 1)
+        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query['query']) === 1);
+    $response->headers->set('X-Test-Employees-Sensitive-Query-Visible', $employeeVisible ? '1' : '0');
     $response->headers->set('X-Test-Family-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Family lock timeout restoration failed.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Cleanup-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Child photo lifecycle retained file.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Outcome-Reported', collect($logs)->contains(fn ($log) => $log[0] === 'API operation failed.'
