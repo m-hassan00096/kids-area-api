@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Modules\Activities\Models\Activity;
+use Modules\Employees\Http\Middleware\NormalizeEmployeesInput;
+use Modules\Employees\Http\Middleware\RequireEmployeesCapability;
 use Modules\Identity\Actions\DeleteUserAction;
 use Modules\Identity\Http\Controllers\UsersController;
 use Modules\Identity\Http\Middleware\FinalizeLoginSession;
@@ -30,6 +32,7 @@ use Modules\People\Models\Guardian;
 use Modules\People\Services\Photos\ChildPhotoStorage;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\AuthenticationCommitFault;
+use Tests\Support\EmployeeBoundaryProbe;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\RolesCacheBarrier;
@@ -178,6 +181,35 @@ if (is_string($mode) && (str_starts_with($mode, 'family-action-') || in_array($m
             Route::match([$method], '/api/v1/'.$path, [$familyProbe, $action])
                 ->where(['child' => '[1-9][0-9]*', 'guardian' => '[1-9][0-9]*'])
                 ->middleware([RequireFamilyCapability::class.':'.$capability, NormalizeChildrenInput::class]);
+        }
+    });
+}
+
+// Native Employees input probes are test-only until the reviewed route phase.
+if ($mode === 'employees-input') {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['GET', 'jobs', 'jobs', 'employees.jobs.index'],
+            ['POST', 'jobs', 'storeJob', 'employees.jobs.store'],
+            ['GET', 'jobs/{job}', 'read', 'employees.jobs.show'],
+            ['PUT', 'jobs/{job}', 'updateJob', 'employees.jobs.update'],
+            ['DELETE', 'jobs/{job}', 'read', 'employees.jobs.delete'],
+            ['GET', 'employees', 'employees', 'employees.employees.index'],
+            ['POST', 'employees', 'storeEmployee', 'employees.employees.store'],
+            ['GET', 'employees/{employee}', 'read', 'employees.employees.show'],
+            ['PUT', 'employees/{employee}', 'updateEmployee', 'employees.employees.update'],
+            ['DELETE', 'employees/{employee}', 'read', 'employees.employees.delete'],
+            ['POST', 'employees/{employee}/account', 'createAccount', 'employees.employees.show,identity.users.create'],
+            ['PUT', 'employees/{employee}/account', 'updateAccount', 'employees.employees.show,identity.users.update'],
+        ] as [$method, $path, $action, $capabilities]) {
+            Route::match([$method], '/api/v1/'.$path, [EmployeeBoundaryProbe::class, $action])
+                ->where(['job' => '[1-9][0-9]*', 'employee' => '[1-9][0-9]*'])
+                ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
         }
     });
 }

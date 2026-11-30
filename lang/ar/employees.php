@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'account_already_exists' => 'يوجد حساب دخول مرتبط بهذا الموظف بالفعل.',
     'enums' => [
         'job_status' => [
             'inactive' => 'غير نشط',

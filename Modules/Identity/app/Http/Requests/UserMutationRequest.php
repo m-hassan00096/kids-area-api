@@ -4,15 +4,13 @@ namespace Modules\Identity\Http\Requests;
 
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use Modules\Identity\Models\User;
 use Modules\Identity\Services\Avatar\AvatarImageNormalizer;
 use Modules\Identity\Services\Avatar\NormalizedAvatar;
+use Modules\Identity\Support\UserCredentialRules;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 abstract class UserMutationRequest extends FormRequest
@@ -78,14 +76,12 @@ abstract class UserMutationRequest extends FormRequest
             if (! is_string($name) || ! mb_check_encoding($name, 'UTF-8') || Str::trim($name) === '' || mb_strlen($name) > 255) {
                 $invalid('name');
             }
-            if (! is_string($data['username'] ?? null) || preg_match('/\A[A-Za-z0-9._-]{3,50}\z/', $data['username']) !== 1) {
+            if (! UserCredentialRules::validUsername($data['username'] ?? null)) {
                 $invalid('username');
             }
             $email = $data['email'] ?? null;
             $phone = $data['phone'] ?? null;
-            if ($email !== null && (! is_string($email) || $email === '' || $email !== Str::trim($email)
-                || ! mb_check_encoding($email, 'UTF-8')
-                || ValidatorFacade::make(['email' => $email], ['email' => ['required', 'email:rfc', 'max:254']])->fails())) {
+            if (! UserCredentialRules::validEmail($email)) {
                 $invalid('email');
             }
             if ($phone !== null && (! is_string($phone) || preg_match('/\A[0-9]{11}\z/', $phone) !== 1)) {
@@ -110,7 +106,7 @@ abstract class UserMutationRequest extends FormRequest
                     $invalid('passwordConfirmation');
                 }
             } else {
-                if (! is_string($password) || ! mb_check_encoding($password, 'UTF-8') || mb_strlen($password) < 8) {
+                if (! UserCredentialRules::validPassword($password)) {
                     $invalid('password');
                 }
                 if (! is_string($confirmation) || $confirmation !== $password) {
@@ -128,31 +124,10 @@ abstract class UserMutationRequest extends FormRequest
             }
 
             $target = $this->updating() ? $this->target() : null;
-            $role = DB::table('roles')->useWritePdo()->where('id', $roleId)->first(['id', 'guard_name', 'is_active']);
-            if ($role === null || $role->guard_name !== 'web') {
-                $invalid('roleId');
-            } elseif (! (bool) $role->is_active) {
-                $memberships = $target === null ? collect() : DB::table('model_has_roles')->useWritePdo()
-                    ->where('model_type', $target->getMorphClass())->where('model_id', $target->id)->pluck('role_id');
-                if ($target === null || $memberships->count() !== 1 || (int) $memberships->first() !== $roleId
-                    || (! $target->is_active && $data['isActive'])) {
-                    $invalid('roleId');
-                }
-            }
-
-            // Laravel's presence verifier uses the primary connection.
-            foreach (['username' => $data['username'], 'email' => $email, 'phone' => $phone] as $field => $value) {
-                if ($value === null) {
-                    continue;
-                }
-                $rule = Rule::unique('users', $field);
-                if ($target !== null) {
-                    $rule->ignore($target->id, 'id');
-                }
-                if (ValidatorFacade::make([$field => $value], [$field => [$rule]])->fails()) {
-                    $invalid($field);
-                }
-            }
+            UserCredentialRules::validateAvailability([
+                'username' => $data['username'], 'email' => $email, 'phone' => $phone,
+                'roleId' => $roleId, 'isActive' => $data['isActive'] ?? true,
+            ], $target, $invalid);
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }

@@ -624,5 +624,13 @@ jobs:
           grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_employees_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/employee-provisioning-tests.txt"
           php artisan test --filter='EmployeeProvisioningTest|test_overlapping_employees_provisions_serialize_once|test_employee_grant_revocation_after_activation_and_before_replay_wins|test_employees_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted'
           php artisan test --filter='IdentityAccessTest|IdentityBootstrapTest|IdentityCatalogueTest|ActivityProvisioningTest|CustomerProvisioningTest|FamilyProvisioningTest'
+      - name: Verify native Employees transport and FormRequest inputs
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmployeeInputTest > "$RUNNER_TEMP/employee-input-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeInputTest::test_native_job_and_employee_inputs_types_uniqueness_and_optional_replacement' "$RUNNER_TEMP/employee-input-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeInputTest::test_native_transport_origin_csrf_override_and_filter_scope' "$RUNNER_TEMP/employee-input-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeInputTest::test_account_input_combined_capabilities_exact_credentials_and_self_reset' "$RUNNER_TEMP/employee-input-tests.txt"
+          php artisan test --filter='EmployeeInputTest|UsersMutationValidationTest|FamilyInputTest'
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v
