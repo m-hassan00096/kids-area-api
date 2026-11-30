@@ -191,6 +191,7 @@ final class IdentityAccessMutation
             $result = $connection->transaction(function () use ($request, $permission, $prepare, $mutation, &$commitAttempted): mixed {
                 $manager = $this->mutex->lock();
                 [$actor, $prepared] = $this->currentStaff->lockPrepared($request, $permission, function () use ($prepare, $manager): mixed {
+                    $this->employeesActivation->requireCompleted();
                     // Lock the existing viability rows before any session row.
                     // Do not require preexisting viability: the write may repair it.
                     $this->currentViableAdmin();

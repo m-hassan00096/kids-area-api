@@ -51,6 +51,25 @@ final class EmployeesActivation
         }
     }
 
+    // Preliminary primary reads only, after capability admission. Mutations
+    // repeat the authoritative gate inside the permanent Manager transaction.
+    public function requireReadyForRead(): void
+    {
+        $markers = [ActivityCatalogueGrants::FEATURE_KEY, CustomerCatalogueGrants::FEATURE_KEY,
+            FamilyCatalogueGrants::FEATURE_KEY, self::FEATURE_KEY];
+        sort($markers, SORT_STRING);
+        if (! Schema::hasTable('jobs') || ! Schema::hasTable('employees')
+            || DB::table('migrations')->useWritePdo()->whereIn('migration', self::MIGRATIONS)->orderBy('migration')->pluck('migration')->all() !== self::MIGRATIONS) {
+            $this->invalid();
+        }
+        $actual = DB::table('identity_feature_provisions')->useWritePdo()
+            ->whereIn('feature_key', $markers)->pluck('feature_key')->all();
+        sort($actual, SORT_STRING);
+        if ($actual !== $markers) {
+            $this->invalid();
+        }
+    }
+
     public function requireCompleted(): void
     {
         if (! $this->completed()) {

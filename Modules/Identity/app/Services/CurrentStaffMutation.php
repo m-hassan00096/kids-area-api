@@ -28,6 +28,11 @@ final readonly class CurrentStaffMutation
     {
         [$actor, $target] = $this->lockPrepared($request, $permission, function () use ($request, $permission): ?User {
             $snapshot = $request->attributes->get('users_target');
+            if ($request->attributes->get('founder_users_only') === true) {
+                app(EmployeesActivation::class)->requireCompleted();
+                abort_unless($snapshot instanceof User && $snapshot->id === 1
+                    && (int) $request->attributes->get('staff_binding')->auth_user_id === 1, 404);
+            }
             $target = null;
             if ($permission !== 'identity.users.create' && $snapshot instanceof User) {
                 $target = User::query()->whereKey($snapshot->id)->lockForUpdate()->first();
