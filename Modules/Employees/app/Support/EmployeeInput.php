@@ -97,6 +97,32 @@ final class EmployeeInput
         ];
     }
 
+    // Actions receive canonical fields, not the raw request. Revalidate
+    // without allowing create-time status or account overrides.
+    public static function canonicalJob(#[SensitiveParameter] array $fields, bool $updating): array
+    {
+        if (! $updating) {
+            if (($fields['isActive'] ?? null) !== JobStatus::ACTIVE->value) {
+                self::invalid('isActive');
+            }
+            unset($fields['isActive']);
+        }
+
+        return self::job($fields, $updating);
+    }
+
+    public static function canonicalGeneral(#[SensitiveParameter] array $fields, bool $updating): array
+    {
+        if (! $updating) {
+            if (($fields['isActive'] ?? null) !== EmployeeStatus::ACTIVE->value || ($fields['removePhoto'] ?? null) !== false) {
+                self::invalid('request');
+            }
+            unset($fields['isActive'], $fields['removePhoto']);
+        }
+
+        return self::general($fields, $updating);
+    }
+
     public static function invalid(string $field): never
     {
         throw ValidationException::withMessages([$field => ApiResponse::text('api.errors.validation')]);
