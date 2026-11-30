@@ -642,5 +642,16 @@ jobs:
           grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_conditional_identity_capability_and_self_session_cleanup' "$RUNNER_TEMP/employee-mutation-tests.txt"
           php artisan test --filter=EmployeeMutationBoundaryTest
           php artisan test --filter='UsersMutationBoundaryTest|UsersHttpIntegrationTest|UsersMutationValidationTest|UsersAuthorityRaceTest'
+      - name: Verify actual Employees Jobs, employee actions and public photo lifecycle
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmployeePhotoInfrastructureTest|EmployeeActionsTest' > "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePhotoInfrastructureTest::test_actual_public_storage_normalizes_three_formats_and_serves_only_complete_public_bytes' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePhotoInfrastructureTest::test_partial_write_close_and_publication_faults_leave_no_partial_public_candidate' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeActionsTest::test_actual_job_and_employee_actions_enforce_reference_state_and_unique_inputs' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeActionsTest::test_actual_photo_actions_preserve_commit_rollback_unknown_and_cleanup_outcomes' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeActionsTest::test_actual_linked_employee_update_cascades_atomically_and_delete_never_unlinks' "$RUNNER_TEMP/employee-actions-tests.txt"
+          php artisan test --filter='EmployeePhotoInfrastructureTest|EmployeeActionsTest'
+          php artisan test --filter='ChildPhotoInfrastructureTest|AvatarInfrastructureTest'
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v

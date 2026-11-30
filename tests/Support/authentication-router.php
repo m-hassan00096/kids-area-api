@@ -32,8 +32,10 @@ use Modules\People\Models\Guardian;
 use Modules\People\Services\Photos\ChildPhotoStorage;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\AuthenticationCommitFault;
+use Tests\Support\EmployeeActionsProbe;
 use Tests\Support\EmployeeBoundaryProbe;
 use Tests\Support\EmployeeMutationProbe;
+use Tests\Support\EmployeePhotoFixture;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\RolesCacheBarrier;
@@ -235,6 +237,34 @@ if (is_string($mode) && in_array($mode, [
         ] as [$method, $path, $action, $capabilities]) {
             Route::match([$method], '/api/v1/'.$path, [EmployeeMutationProbe::class, $action])
                 ->where('employee', '[1-9][0-9]*')
+                ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
+        }
+    });
+}
+
+// Actual Employees Actions exercised through guarded test-only routes until T29.
+if (is_string($mode) && in_array($mode, [
+    'employees-action-normal', 'employees-action-stage-failure', 'employees-action-rollback',
+    'employees-action-user-rollback', 'employees-action-ack', 'employees-action-cleanup-failure',
+    'employees-action-duplicate-job', 'employees-action-duplicate-phone', 'employees-action-inactive-job',
+], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['POST', 'jobs', 'storeJob', 'employees.jobs.store'],
+            ['PUT', 'jobs/{job}', 'updateJob', 'employees.jobs.update'],
+            ['DELETE', 'jobs/{job}', 'deleteJob', 'employees.jobs.delete'],
+            ['POST', 'employees', 'storeEmployee', 'employees.employees.store'],
+            ['PUT', 'employees/{employee}', 'updateEmployee', 'employees.employees.update'],
+            ['DELETE', 'employees/{employee}', 'deleteEmployee', 'employees.employees.delete'],
+        ] as [$method, $path, $action, $capabilities]) {
+            Route::match([$method], '/api/v1/'.$path, [EmployeeActionsProbe::class, $action])
+                ->where(['job' => '[1-9][0-9]*', 'employee' => '[1-9][0-9]*'])
                 ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
         }
     });
