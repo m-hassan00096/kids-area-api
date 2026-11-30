@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Tasks
 
-> Status: T01–T12 verified (12/32); combined Phases D/E T13–T22 authored; targeted replacement repair pending CI, 0/24 ACs Passed. Implementation authorized on feature/employment-contracts, Draft PR #26, verified develop `51b94e6add2f033f824521ffae799f320c0ed1d1`. Exact Phase C CI 46513808047 all six jobs passed, Foundation 500/58,958, Pint431, contract provisioning/race 13/329. Larger connected execution batches requested by user; evidence gates and original task IDs unchanged. No production operation or merge.
+> Status: 20/32 checked (T01–T17,T19,T21–T22); T18/T20 written-scope behavior passed, independent termination provenance review still open. Exact D/E CI 46520998928 6/6 successful, Foundation 504/59,343, Pint447, actions 4/317. T23–T30 candidate promoted after full gate; current CI required. 0/24 ACs accepted. Draft PR #26, feature/employment-contracts; no production operation or merge.
 > Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## Execution rules
@@ -37,21 +37,21 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T13 | T08,T12 | Strict FormRequests for JSON fields, dates, amounts, types, version, 2000-character text limits, DELETE query and list allowlists, localized 422; reject extra fields/files. Extend NormalizeEmployeesInput only on exact F02 routes; preserve F01 transport. |
-| [ ] T14 | T12,T13 | Extend EmployeeMutation/current staff checks with contract operations, conditional terminate permission, existing lock order and one attempt/5s wait; preserve outcome tracking and F01. |
-| [ ] T15 | T14 | Authoritative overlap checker and version comparison, captured business date after locks, scoped contract locks, test boundary/null/current reads. |
-| [ ] T16 | T14,T15 | Safe named constraint/error mapping and Arabic translations; sensitive query/body/exception protections, no-store and no salary logging. |
+| [x] T13 | T08,T12 | Strict FormRequests for JSON fields, dates, amounts, types, version, 2000-character text limits, DELETE query and list allowlists, localized 422; reject extra fields/files. Extend NormalizeEmployeesInput only on exact F02 routes; preserve F01 transport. |
+| [x] T14 | T12,T13 | Extend EmployeeMutation/current staff checks with contract operations, conditional terminate permission, existing lock order and one attempt/5s wait; preserve outcome tracking and F01. |
+| [x] T15 | T14 | Authoritative overlap checker and version comparison, captured business date after locks, scoped contract locks, test boundary/null/current reads. |
+| [x] T16 | T14,T15 | Safe named constraint/error mapping and Arabic translations; sensitive query/body/exception protections, no-store and no salary logging. |
 
 ## Phase E — Business actions
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T17 | T16 | Create contract for active employee; exact terms, historical gaps/future, no overlap, version1; actual action tests. |
+| [x] T17 | T16 | Create contract for active employee; exact terms, historical gaps/future, no overlap, version1; actual action tests. |
 | [ ] T18 | T17 | Atomic confirmed replacement of eligible active open predecessor only, ID/version/reason and dual permissions, no historical shortening except same-day replacement; rollback if new insert fails. |
-| [ ] T19 | T16 | Update upcoming terms for active employees with valid new start >= today; inactive employee or started contract notes-only; no-op and version behavior, locked current state recheck. |
+| [x] T19 | T16 | Update upcoming terms for active employees with valid new start >= today; inactive employee or started contract notes-only; no-op and version behavior, locked current state recheck. |
 | [ ] T20 | T16 | Terminate active contract only, reason and end >= today, shorten not extend, no reopen/backdate; version check. |
-| [ ] T21 | T16 | Delete upcoming unprotected contract only, version check; no automatic reopening. |
-| [ ] T22 | T17–T21 | Protect employee deletion under current lock with indexed contract check and real RESTRICT FK; handle preactivation table absence, migrated schema without marker and inconsistent marker safely; preserve photo/account behavior. |
+| [x] T21 | T16 | Delete upcoming unprotected contract only, version check; no automatic reopening. |
+| [x] T22 | T17–T21 | Protect employee deletion under current lock with indexed contract check and real RESTRICT FK; handle preactivation table absence, migrated schema without marker and inconsistent marker safely; preserve photo/account behavior. |
 
 ## Phase F — API and integration
 
@@ -125,3 +125,11 @@ Exact Phase C head `1810ef080471f705990c61689a5ac0a5e3cb488d`, [CI 46513808047](
 ## Combined D/E first CI and targeted repair
 
 CI 46518631139 on `c6d8207d8e338b13d5675ad7e109af695feaf9d1`, dedicated job 142200997778: candidate schema/model 3/158, populated forward 1/80, provisioning/race 13/329 passed. EmploymentContractActionsTest: 3 passed, 1 failed (288 assertions), confirmed replacement expected 201 but got TypeError/500 at line 99; four other guarded module jobs succeeded, Foundation still running at review. Candidate repair replaces the replacement-only Carbon parse/date subtraction with clock-independent validated UTC calendar arithmetic using DateTimeImmutable, adds leap/non-leap/year boundaries, and strengthens the synthetic insert fault to prove predecessor DML, version and reason were present in the same transaction before fault, requires RuntimeException (not an accidental TypeError) and verifies rollback. Test-only exception class/location diagnostics expose no messages or data. Root-cause hypothesis not yet proven by CI. T13–T22 remain unchecked, 12/32 verified, 0/24 ACs. No production migration, merge or new API route.
+
+## D/E repair targeted evidence and F/G gated candidate
+
+Exact repair head `8c8c85756a95eddb66c2c6e21650e724cbdcbacf`, [CI 46520998928](https://github.com/m-hassan00096/kids-area-api/actions/runs/46520998928), dedicated job 142209416197: candidate 28/28, actual schema/model 3/158, populated forward 1/80, provisioning/race 13/329, action suite 4/317 including verified native predecessor DML before injected fault and exact rollback, Pint447. Four other guarded module jobs passed, Foundation running at candidate creation. Exact-head full regression still required before promotion or checking T13–T22. User requested a larger connected batch: candidate T23–T30 authors explicit Spatie query filtering/sorting and primary repeatable-read snapshot, scoped resources/employee detail MIN hireDate only when activated, six actual nested routes, two authorized enum Select providers, exact inventory checks (52 routes/17 providers with prior 16 migrations/43 permissions/nine essentials), and 11 new registered HTTP, authorization, independent native MySQL race and fault cases. CI explicitly lists and executes all 11; no results yet. Historical baseline migrations and preflight fixture data retained. Current written scope explicitly tracks termination reason and creator/last editor only (TP03/TP04), not independent termination actor/time or audit history; earlier provenance review remains disclosed before final acceptance, no schema changes. If Foundation succeeds, review exact candidate diff and promote to the approved branch, reconcile checked tasks using only applicable evidence, then verify new exact-head CI and repair. No merge, deployment, live migration/grant, or final acceptance.
+
+## D/E full gate passed; F/G promotion
+
+Exact repair head `8c8c85756a95eddb66c2c6e21650e724cbdcbacf`, [CI 46520998928](https://github.com/m-hassan00096/kids-area-api/actions/runs/46520998928) completed 6/6 successful. Foundation job 142209415462: 504/59,343, Pint447, route cache successful; dedicated job 142209416197 action tests 4/317. T13–T17,T19,T21–T22 checked against written scope. T18/T20 tested successfully for current reason/last-editor semantics but deliberately left unchecked pending final resolution of independent termination actor/time; no new audit/schema change made. This review item does not require changing the F/G interface or preventing independent API testing. Prior F/G candidate `04642b58a13d2f860761032cebb0da5bbbe47b8d` exact 23-file diff directly ahead of repair, verified and promoted with this documentation reconciliation; new exact-head CI still required. T23–T30 authored, not yet checked. T31–T32 pending. All 24 ACs remain Not Run until mapped final evidence. No automatic merge, no production actions.

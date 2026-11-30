@@ -78,7 +78,7 @@ class EmployeeApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(['id'], array_keys($created));
         $path = '/employees/'.$id;
         $base = ['id' => $id, 'name' => $fields['name'], 'phone' => $fields['phone'], 'job' => ['id' => $job, 'name' => 'Fixture coach'], 'attendanceType' => 1, 'photo' => null, 'isActive' => 1];
-        $detail = $base + ['address' => $fields['address'], 'notes' => $fields['notes']];
+        $detail = $base + ['address' => $fields['address'], 'notes' => $fields['notes'], 'hireDate' => null];
         $this->assertSame($detail + ['account' => null], $this->data($this->send($browser, 'GET', $path)));
         $account = ['username' => 'Employees.Linked.Account', 'email' => 'fixture-employee@example.test', 'roleId' => $role->id, 'password' => self::PASSWORD, 'passwordConfirmation' => self::PASSWORD];
         $failed = $this->send($browser, 'POST', $path.'/account', $account, 'employees-real-account-rollback');

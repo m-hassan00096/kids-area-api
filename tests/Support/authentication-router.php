@@ -107,6 +107,13 @@ if (is_string($mode) && str_starts_with($mode, 'employees-real-')) {
         Employee::saved(static fn () => throw new RuntimeException('Synthetic linked account reference fault.'));
     }
 }
+// Additional F02 native fault modes are isolated and use the real registered routes.
+if (is_string($mode) && str_starts_with($mode, 'employees-real-contract-')
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket'))) {
+    http_response_code(503);
+    exit;
+}
 // Activity-specific fault and barrier modes use the same guarded CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'activity-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1')) {
@@ -285,6 +292,24 @@ if (is_string($mode) && in_array($mode, [
     });
 }
 
+if (in_array($mode, ['contracts-create-rollback', 'employees-real-contract-insert-rollback'], true)) {
+    EmploymentContract::creating(static function (EmploymentContract $candidate): never {
+        $confirmation = request()->input('closePreviousContract');
+        $previous = is_array($confirmation)
+            ? DB::table('employment_contracts')->where('employee_id', $candidate->employee_id)
+                ->where('id', $confirmation['id'])->first(['end_date', 'version', 'termination_reason'])
+            : null;
+        // Prove the intended fault really ran after the predecessor DML
+        // in the same native transaction, not at an earlier failing step.
+        $closed = DB::transactionLevel() === 1 && $previous !== null
+            && $previous->end_date !== null
+            && (int) $previous->version === $confirmation['version'] + 1
+            && $previous->termination_reason === $confirmation['reason'];
+        request()->attributes->set('_test_contract_predecessor_closed', $closed);
+        throw new RuntimeException('Synthetic contract insert fault: synthetic-redaction-sentinel');
+    });
+}
+
 // F02 input and domain probes exist only in this guarded CI router.
 if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
     if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
@@ -293,23 +318,6 @@ if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
         exit;
     }
     EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
-    if ($mode === 'contracts-create-rollback') {
-        EmploymentContract::creating(static function (EmploymentContract $candidate): never {
-            $confirmation = request()->input('closePreviousContract');
-            $previous = is_array($confirmation)
-                ? DB::table('employment_contracts')->where('employee_id', $candidate->employee_id)
-                    ->where('id', $confirmation['id'])->first(['end_date', 'version', 'termination_reason'])
-                : null;
-            // Prove the intended fault really ran after the predecessor DML
-            // in the same native transaction, not at an earlier failing step.
-            $closed = DB::transactionLevel() === 1 && $previous !== null
-                && $previous->end_date !== null
-                && (int) $previous->version === $confirmation['version'] + 1
-                && $previous->termination_reason === $confirmation['reason'];
-            request()->attributes->set('_test_contract_predecessor_closed', $closed);
-            throw new RuntimeException('Synthetic contract insert fault: synthetic-redaction-sentinel');
-        });
-    }
     Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
         foreach ([
             ['GET', 'employees/{employee}/contracts', 'index', 'index'],
@@ -673,11 +681,13 @@ $familyWrites = 0;
 $employeeReads = 0;
 $employeeWrites = 0;
 $employeeAccountReads = 0;
+$contractReads = 0;
+$contractWrites = 0;
 $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_start' => null];
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -742,6 +752,15 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     if (str_starts_with($sql, 'select id, username, email, is_active from users')
         || str_starts_with($sql, 'select r.id, r.name, r.guard_name from model_has_roles as mr')) {
         $employeeAccountReads++;
+    }
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom employment_contracts\b/', $sql) === 1) {
+        $contractReads++;
+        if ($request->is('api/v1/selects')) {
+            $selectReads++;
+        }
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) employment_contracts\b/', $sql) === 1) {
+        $contractWrites++;
     }
     $customerSelect = str_starts_with($sql, 'select') && preg_match('/\bfrom customers\b/', $sql) === 1;
     if ($customerSelect) {
@@ -879,6 +898,9 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         throw new RuntimeException('Synthetic Family reference lookup failure.');
     }
     $hit = match ($mode) {
+        'employees-real-contract-hold-insert' => str_starts_with($sql, 'insert into employment_contracts '),
+        'employees-real-contract-hold-update' => str_starts_with($sql, 'update employment_contracts set '),
+        'employees-real-contract-hold-delete' => str_starts_with($sql, 'delete from employment_contracts '),
         'employees-real-hold-job-insert' => str_starts_with($sql, 'insert into jobs '),
         'employees-real-hold-job-update' => str_starts_with($sql, 'update jobs set '),
         'employees-real-hold-job-delete' => str_starts_with($sql, 'delete from jobs '),
@@ -1067,7 +1089,7 @@ if (is_string($rolesOutcome)) {
 if ($diagnostic !== null) {
     $response->headers->set('X-Test-Exception-Class', $diagnostic);
 }
-if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
+if (in_array($mode, ['contracts-actions', 'contracts-create-rollback', 'employees-real-contract-insert-rollback'], true)) {
     $site = $request->attributes->get('_test_contract_failure_site');
     if (is_string($site)) {
         $response->headers->set('X-Test-Contract-Failure-Site', $site);
@@ -1123,6 +1145,8 @@ foreach (['calls', 'wait', 'commits'] as $metric) {
 $response->headers->set('X-Test-Employees-Timeout-Statements', (string) $restoreStatements);
 $response->headers->set('X-Test-Employees-Reads', (string) $employeeReads);
 $response->headers->set('X-Test-Employees-Writes', (string) $employeeWrites);
+$response->headers->set('X-Test-Contracts-Reads', (string) $contractReads);
+$response->headers->set('X-Test-Contracts-Writes', (string) $contractWrites);
 $response->headers->set('X-Test-Employees-Account-Reads', (string) $employeeAccountReads);
 foreach (['code', 'count'] as $metric) {
     if ($request->attributes->has('_test_employees_mysql_'.$metric)) {

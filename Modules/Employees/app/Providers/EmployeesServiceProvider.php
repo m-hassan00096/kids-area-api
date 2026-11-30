@@ -5,10 +5,13 @@ namespace Modules\Employees\Providers;
 use App\Services\Select\SelectRegistry;
 use Illuminate\Support\ServiceProvider;
 use Modules\Employees\Services\Select\AttendanceTypeOptionsProvider;
+use Modules\Employees\Services\Select\CompensationTypeOptionsProvider;
+use Modules\Employees\Services\Select\ContractStatusOptionsProvider;
 use Modules\Employees\Services\Select\EmployeeStatusOptionsProvider;
 use Modules\Employees\Services\Select\JobOptionsProvider;
 use Modules\Employees\Services\Select\JobStatusOptionsProvider;
 use Modules\Identity\Services\EmployeesActivation;
+use Modules\Identity\Services\EmploymentContractsActivation;
 
 final class EmployeesServiceProvider extends ServiceProvider
 {
@@ -22,5 +25,10 @@ final class EmployeesServiceProvider extends ServiceProvider
         $registry->register('attendanceTypes', new AttendanceTypeOptionsProvider, $gate);
         $registry->register('employeeStatuses', new EmployeeStatusOptionsProvider, $gate);
         $registry->register('jobStatuses', new JobStatusOptionsProvider, $gate);
+        $contractsGate = static function (): void {
+            app(EmploymentContractsActivation::class)->requireReadyForRead();
+        };
+        $registry->register('compensationTypes', new CompensationTypeOptionsProvider, $contractsGate);
+        $registry->register('contractStatuses', new ContractStatusOptionsProvider, $contractsGate);
     }
 }

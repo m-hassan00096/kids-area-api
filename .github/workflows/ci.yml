@@ -602,7 +602,7 @@ jobs:
           php artisan test --filter=IdentityScopeTest
           php artisan route:clear
           diff -u "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
-          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==46) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 46\n";' "$RUNNER_TEMP/employees-routes-before.json"
+          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==52) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 52\n";' "$RUNNER_TEMP/employees-routes-before.json"
       - name: Verify actual Employees schema and populated historical forward migration
         run: |
           set -o pipefail
@@ -778,5 +778,21 @@ jobs:
           grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_updates_versions_termination_and_future_delete' "$RUNNER_TEMP/contract-action-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_scope_permissions_and_employee_deletion_transition' "$RUNNER_TEMP/contract-action-tests.txt"
           php artisan test --filter=EmploymentContractActionsTest
+      - name: Verify actual F02 routes, privacy, independent MySQL races and commit outcomes
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest' > "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_queries_exact_projection_filters_pagination_and_hire_date' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_mutations_replacement_inactive_notes_and_no_reopen' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_activation_transition_and_cairo_calendar_boundary' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractAuthorizationHttpTest::test_all_six_routes_require_parent_and_specific_permission_before_lookup' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractAuthorizationHttpTest::test_real_nested_scope_transport_select_batches_and_private_data' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_overlapping_creation_and_confirmed_renewal_serialize_on_current_rows' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_stale_edit_delete_and_terminate_interleavings' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_employee_delete_and_stop_versus_contract_creation_both_orders' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_waiting_contract_write_rechecks_permission_and_session_revocation' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractFaultHttpTest::test_actual_route_predecessor_update_insert_fault_and_lost_commit_acknowledgement' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractFaultHttpTest::test_native_lock_timeout_and_post_commit_restore_failure_are_not_replayed' "$RUNNER_TEMP/contract-integration-tests.txt"
+          php artisan test --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest'
       - name: Verify formatting
         run: vendor/bin/pint --test -v

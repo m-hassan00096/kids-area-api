@@ -7,7 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 final class EmployeeResource extends JsonResource
 {
-    public function __construct($resource, private readonly bool $canViewAccount, private readonly ?array $account)
+    public function __construct($resource, private readonly bool $canViewAccount, private readonly ?array $account, private readonly bool $contractsActive = false, private readonly ?string $hireDate = null)
     {
         parent::__construct($resource);
     }
@@ -17,6 +17,9 @@ final class EmployeeResource extends JsonResource
         $fields = (new EmployeeListResource($this->resource))->resolve($request);
         $fields['address'] = $this->resource->address;
         $fields['notes'] = $this->resource->notes;
+        if ($this->contractsActive) {
+            $fields['hireDate'] = $this->hireDate;
+        }
         if ($this->canViewAccount) {
             $fields['account'] = $this->account;
         }

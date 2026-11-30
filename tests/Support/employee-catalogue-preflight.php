@@ -163,7 +163,7 @@ $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getV
 $providerKeys = array_keys($registered);
 sort($providerKeys, SORT_STRING);
 requireEmployeePreflight(count($baselineDefinitions) === 27 && $providerKeys === [
-    'activeActivities', 'activities', 'attendanceTypes', 'childFilterGuardians', 'customers', 'employeeStatuses', 'genders', 'guardianRelationships',
+    'activeActivities', 'activities', 'attendanceTypes', 'childFilterGuardians', 'compensationTypes', 'contractStatuses', 'customers', 'employeeStatuses', 'genders', 'guardianRelationships',
     'guardians', 'jobStatuses', 'jobs', 'peopleStatuses', 'permissions', 'roles', 'userFilterRoles',
 ], 'Unexpected historical permission definitions or current Select providers.');
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'currentDefinitions' => count(PermissionCatalogue::keys()), 'selectProviders' => $providerKeys]);
