@@ -794,5 +794,16 @@ jobs:
           grep -Fq 'Tests\Feature\EmploymentContractFaultHttpTest::test_actual_route_predecessor_update_insert_fault_and_lost_commit_acknowledgement' "$RUNNER_TEMP/contract-integration-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractFaultHttpTest::test_native_lock_timeout_and_post_commit_restore_failure_are_not_replayed' "$RUNNER_TEMP/contract-integration-tests.txt"
           php artisan test --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest'
+      - name: Measure contract reads writes and lock contention at four native MySQL scales
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmploymentContractPerformanceTest > "$RUNNER_TEMP/contract-performance-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractPerformanceTest::test_measure_contract_queries_writes_and_contention_at_four_scales' "$RUNNER_TEMP/contract-performance-tests.txt"
+          php artisan test --filter=EmploymentContractPerformanceTest | tee "$RUNNER_TEMP/contract-performance.log"
+          for size in 200 500 2000 10000; do
+            grep -Fq "CONTRACT_PERF_SCALE {\"employees\":$size,\"initial_contracts\":$((size * 5))," "$RUNNER_TEMP/contract-performance.log"
+            grep -Fq "CONTRACT_EXPLAIN {\"employees\":$size," "$RUNNER_TEMP/contract-performance.log"
+            grep -Fq "CONTRACT_CONTENTION_PERF {\"employees\":$size," "$RUNNER_TEMP/contract-performance.log"
+          done
       - name: Verify formatting
         run: vendor/bin/pint --test -v

@@ -175,8 +175,15 @@ class EmploymentContractRaceHttpTest extends AuthenticationHttpTestCase
             $this->employeeRow($job, $staff->name, $staff->id);
             $b = $this->browser($this->server());
             $this->assertSame(200, $b->login($staff->username)->status);
+            // Revoke only a grant, or disable the role while retaining its
+            // grants. Each case must pause on its actual native DML.
+            $permissions = $active
+                ? ['employees.employees.show']
+                : ['employees.employees.show', 'employees.contracts.store'];
+            $mode = $active ? 'employees-real-contract-hold-role-revoke' : 'hold-role-write';
+            $generation = $staff->auth_version;
             [$first, $second] = $this->race(
-                $a->prepare('PUT', '/api/v1/roles/'.$role->id, ['name' => $role->name, 'isActive' => $active, 'permissions' => ['employees.employees.show']], $this->employeeMode('hold-role-write', 'first')),
+                $a->prepare('PUT', '/api/v1/roles/'.$role->id, ['name' => $role->name, 'isActive' => $active, 'permissions' => $permissions], $this->employeeMode($mode, 'first')),
                 $b->prepare('POST', $path, $terms, $this->employeeMode('employees-real-observe', 'second')),
                 'manager',
             );
@@ -184,6 +191,11 @@ class EmploymentContractRaceHttpTest extends AuthenticationHttpTestCase
             $this->employeeRejected($second, $active ? 403 : 401);
             $this->assertSame('0', $second->header('X-Test-Contracts-Writes'));
             $this->assertSame(0, DB::table('employment_contracts')->where('employee_id', $employee)->count());
+            $currentRole = $role->fresh();
+            $this->assertSame($active, $currentRole->is_active);
+            $this->assertEqualsCanonicalizing($permissions, $currentRole->permissions()->pluck('name')->all());
+            $this->assertSame($active ? $generation : $generation + 1, $staff->fresh()->auth_version);
+            $this->assertSame($active ? 200 : 401, $b->me()->status);
         }
     }
 

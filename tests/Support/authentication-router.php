@@ -898,6 +898,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         throw new RuntimeException('Synthetic Family reference lookup failure.');
     }
     $hit = match ($mode) {
+        'employees-real-contract-hold-role-revoke' => str_starts_with($sql, 'delete from role_has_permissions '),
         'employees-real-contract-hold-insert' => str_starts_with($sql, 'insert into employment_contracts '),
         'employees-real-contract-hold-update' => str_starts_with($sql, 'update employment_contracts set '),
         'employees-real-contract-hold-delete' => str_starts_with($sql, 'delete from employment_contracts '),
@@ -905,7 +906,8 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         'employees-real-hold-job-update' => str_starts_with($sql, 'update jobs set '),
         'employees-real-hold-job-delete' => str_starts_with($sql, 'delete from jobs '),
         'employees-real-hold-insert' => str_starts_with($sql, 'insert into employees '),
-        'employees-real-hold-update', 'employees-real-performance-hold-update' => str_starts_with($sql, 'update employees set '),
+        'employees-real-hold-update' => str_starts_with($sql, 'update employees set '),
+        'employees-real-performance-hold-update' => str_starts_with($sql, 'update employees set ') || str_starts_with($sql, 'update employment_contracts set '),
         'employees-real-hold-delete' => str_starts_with($sql, 'delete from employees '),
         'employees-real-hold-account-insert' => $userInsert,
         'employees-real-hold-account-update' => $userWrite,
