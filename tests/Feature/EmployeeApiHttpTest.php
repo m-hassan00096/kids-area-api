@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Images\ImageFormat;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Modules\Identity\Models\Role;
@@ -306,13 +307,24 @@ class EmployeeApiHttpTest extends AuthenticationHttpTestCase
         $role = Role::findByName('reception', 'web');
         $extra = Role::create(['name' => 'extra-role-fixture', 'guard_name' => 'web', 'is_active' => true]);
         $update = ['username' => $staff->username, 'email' => $staff->email, 'roleId' => $role->id, 'isActive' => true];
-        $staff->assignRole($extra);
+        // The existing Identity unique index must prevent a second membership.
+        try {
+            $staff->assignRole($extra);
+            $this->fail('Multiple role memberships must be rejected by MySQL.');
+        } catch (UniqueConstraintViolationException $failure) {
+            $this->assertSame(1062, (int) $failure->errorInfo[1]);
+        }
+        $this->assertSame(1, $staff->fresh()->roles()->count());
+        $this->assertSame($role->id, $this->data($this->send($browser, 'GET', $path))['account']['role']['id']);
+        // A wrong-guard historical row is possible without removing the index.
+        $wrong = Role::create(['name' => 'employee-other-guard', 'guard_name' => 'other']);
+        DB::table('model_has_roles')->where('model_id', $staff->id)->where('model_type', $staff->getMorphClass())->update(['role_id' => $wrong->id]);
         $this->assertNull($this->data($this->send($browser, 'GET', $path))['account']['role']);
         $before = $staff->fresh()->getRawOriginal();
         $this->conflict($this->send($browser, 'PUT', $path.'/account', $update), 'IDENTITY_USER_ROLE_ANOMALY');
         $this->assertSame($before, $staff->fresh()->getRawOriginal());
-        $this->assertSame(2, $staff->fresh()->roles()->count());
-        $staff->syncRoles([]);
+        $this->assertSame($wrong->id, DB::table('model_has_roles')->where('model_id', $staff->id)->where('model_type', $staff->getMorphClass())->value('role_id'));
+        DB::table('model_has_roles')->where('model_id', $staff->id)->where('model_type', $staff->getMorphClass())->delete();
         $this->assertNull($this->data($this->send($browser, 'GET', $path))['account']['role']);
         $this->assertSame($staff->id, DB::table('employees')->where('id', $id)->value('user_id'));
     }
