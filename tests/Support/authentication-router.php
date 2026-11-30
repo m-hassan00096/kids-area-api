@@ -33,6 +33,7 @@ use Modules\People\Services\Photos\ChildPhotoStorage;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\AuthenticationCommitFault;
 use Tests\Support\EmployeeBoundaryProbe;
+use Tests\Support\EmployeeMutationProbe;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\RolesCacheBarrier;
@@ -209,6 +210,31 @@ if ($mode === 'employees-input') {
         ] as [$method, $path, $action, $capabilities]) {
             Route::match([$method], '/api/v1/'.$path, [EmployeeBoundaryProbe::class, $action])
                 ->where(['job' => '[1-9][0-9]*', 'employee' => '[1-9][0-9]*'])
+                ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
+        }
+    });
+}
+
+// Guarded native boundary probes: no production Employees routes or actions.
+if (is_string($mode) && in_array($mode, [
+    'employees-boundary-write', 'employees-boundary-rollback', 'employees-boundary-ack',
+    'employees-boundary-duplicate', 'employees-boundary-deadlock-code', 'employees-boundary-revoke',
+    'employees-boundary-revoke-account', 'employees-boundary-session',
+], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['POST', 'jobs', 'storeJob', 'employees.jobs.store'],
+            ['PUT', 'employees/{employee}', 'updateEmployee', 'employees.employees.update'],
+            ['POST', 'employees/{employee}/account', 'createAccount', 'employees.employees.show,identity.users.create'],
+            ['PUT', 'employees/{employee}/account', 'updateAccount', 'employees.employees.show,identity.users.update'],
+        ] as [$method, $path, $action, $capabilities]) {
+            Route::match([$method], '/api/v1/'.$path, [EmployeeMutationProbe::class, $action])
+                ->where('employee', '[1-9][0-9]*')
                 ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
         }
     });
@@ -957,6 +983,15 @@ if (is_string($familyOutcome)) {
 foreach (['calls', 'wait', 'commits'] as $metric) {
     if ($request->attributes->has('_test_family_'.$metric)) {
         $response->headers->set('X-Test-Family-'.ucfirst($metric), (string) $request->attributes->get('_test_family_'.$metric));
+    }
+}
+$employeesOutcome = $request->attributes->get('employees_outcome');
+if (is_string($employeesOutcome)) {
+    $response->headers->set('X-Test-Employees-Outcome', $employeesOutcome);
+}
+foreach (['calls', 'wait', 'commits', 'order', 'file_outcome'] as $metric) {
+    if ($request->attributes->has('_test_employees_'.$metric)) {
+        $response->headers->set('X-Test-Employees-'.str_replace('_', '-', $metric), (string) $request->attributes->get('_test_employees_'.$metric));
     }
 }
 $customerOutcome = $request->attributes->get('customers_outcome');

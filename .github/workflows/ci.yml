@@ -632,5 +632,15 @@ jobs:
           grep -Fq 'Tests\Feature\EmployeeInputTest::test_native_transport_origin_csrf_override_and_filter_scope' "$RUNNER_TEMP/employee-input-tests.txt"
           grep -Fq 'Tests\Feature\EmployeeInputTest::test_account_input_combined_capabilities_exact_credentials_and_self_reset' "$RUNNER_TEMP/employee-input-tests.txt"
           php artisan test --filter='EmployeeInputTest|UsersMutationValidationTest|FamilyInputTest'
+      - name: Verify Employees mutation boundary and shared Identity account persistence
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmployeeMutationBoundaryTest > "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_native_lock_timeout_rollback_duplicate_and_lost_acknowledgement' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_current_capability_session_and_activation_checked_before_mutation' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_link_create_rename_and_disable_are_atomic_with_ordered_locks' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_conditional_identity_capability_and_self_session_cleanup' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          php artisan test --filter=EmployeeMutationBoundaryTest
+          php artisan test --filter='UsersMutationBoundaryTest|UsersHttpIntegrationTest|UsersMutationValidationTest|UsersAuthorityRaceTest'
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v

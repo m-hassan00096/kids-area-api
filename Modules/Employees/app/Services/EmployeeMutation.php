@@ -153,7 +153,7 @@ final readonly class EmployeeMutation
                     if ($snapshot !== null) {
                         abort_unless($employee instanceof Employee, 404);
                         if ((int) $employee->job_id !== (int) $snapshot->job_id
-                            || $employee->user_id !== $snapshot->user_id) {
+                            || ($employee->user_id === null ? null : (int) $employee->user_id) !== ($snapshot->user_id === null ? null : (int) $snapshot->user_id)) {
                             throw new BusinessException(__('employees.state_changed'), 409, 'EMPLOYEE_STATE_CHANGED');
                         }
                     }

@@ -33,6 +33,9 @@ final readonly class UserAccountWriter
     public function create(#[SensitiveParameter] array $fields, #[SensitiveParameter] string $hash, #[SensitiveParameter] ?string $avatarKey = null): User
     {
         $this->requireTransaction();
+        if (password_get_info($hash)['algoName'] !== 'argon2id') {
+            throw new RuntimeException('Unexpected credential hash algorithm.');
+        }
         if (User::query()->whereKey(1)->lockForUpdate()->first(['id']) === null) {
             throw new BusinessException(ApiResponse::text('identity.founder_id'), 409, 'IDENTITY_FOUNDER_REQUIRED');
         }
