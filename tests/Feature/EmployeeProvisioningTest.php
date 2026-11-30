@@ -129,6 +129,40 @@ class EmployeeProvisioningTest extends IdentityDatabaseTestCase
         $this->assertTrue(app(IdentityAccess::class)->allows($founder->id, 'employees.employees.store'));
     }
 
+    public function test_postactivation_last_admin_cannot_be_replaced_by_an_unlinked_or_inactive_employee(): void
+    {
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $manager = Role::findByName('manager', 'web');
+        $founder = User::factory()->create(['is_active' => true]);
+        $founder->syncRoles([$manager]);
+        $custom = Role::create(['name' => 'Synthetic viable role', 'guard_name' => 'web']);
+        $custom->syncPermissions(EmployeesActivation::targetEssential());
+        $staff = User::factory()->create(['is_active' => true]);
+        $staff->syncRoles([$custom]);
+
+        $revoke = fn () => $manager->revokePermissionTo('employees.employees.store');
+        $attempt = function () use ($founder, $revoke): void {
+            try {
+                app(IdentityAccessMutation::class)->execute($founder->id, 'identity.roles.update', $revoke);
+                $this->fail('Invalid backup account must not count as viable.');
+            } catch (BusinessException $failure) {
+                $this->assertSame('IDENTITY_LAST_ADMIN', $failure->errorCode);
+            }
+        };
+
+        $before = $this->fingerprint();
+        $attempt();
+        $this->assertSame($before, $this->fingerprint());
+        $employeeId = $this->link($staff, false);
+        $before = $this->fingerprint();
+        $attempt();
+        $this->assertSame($before, $this->fingerprint());
+        DB::table('employees')->where('id', $employeeId)->update(['is_active' => true]);
+        app(IdentityAccessMutation::class)->execute($founder->id, 'identity.roles.update', $revoke);
+        $this->assertFalse(app(IdentityAccess::class)->allows($founder->id, 'employees.employees.store'));
+        $this->assertTrue(app(IdentityAccess::class)->allows($staff->id, 'employees.employees.store'));
+    }
+
     #[DataProvider('blockers')]
     public function test_unsafe_upgrade_fails_without_grants_or_marker(string $problem): void
     {

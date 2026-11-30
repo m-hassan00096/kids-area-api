@@ -290,6 +290,8 @@ class RolesConcurrencyTest extends AuthenticationHttpTestCase
         $operator->syncPermissions(['identity.roles.update', 'identity.users.update']);
         $firstAdmin = $this->user('Fixture.ViableOne', $one->name);
         $secondAdmin = $this->user('Fixture.ViableTwo', $two->name);
+        $this->linkEmployeeForViability($firstAdmin);
+        $this->linkEmployeeForViability($secondAdmin);
         $staff = $this->user('Fixture.Operator', $operator->name);
         $a = $this->browser($this->server());
         $b = $this->browser($this->server());

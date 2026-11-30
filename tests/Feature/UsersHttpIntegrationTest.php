@@ -162,6 +162,7 @@ class UsersHttpIntegrationTest extends AuthenticationHttpTestCase
         $role = Role::create(['name' => 'fixture-viable', 'guard_name' => 'web']);
         $role->syncPermissions(EmployeesActivation::targetEssential());
         $backup = $this->user('Fixture.Backup', $role->name);
+        $this->linkEmployeeForViability($backup);
         $server = $this->server();
         $a = $this->browser($server);
         $b = $this->browser($server);

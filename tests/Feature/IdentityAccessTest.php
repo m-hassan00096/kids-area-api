@@ -178,7 +178,9 @@ class IdentityAccessTest extends IdentityDatabaseTestCase
         return DB::transaction(function (): bool {
             app(IdentityMutex::class)->lock();
 
-            return app(IdentityAccess::class)->currentHasAll(app(EmployeesActivation::class)->applicableEssential());
+            $required = app(EmployeesActivation::class)->applicableEssential();
+
+            return app(IdentityAccess::class)->currentHasAll($required, requireEmployeeLink: $required === EmployeesActivation::targetEssential());
         });
     }
 }

@@ -288,7 +288,7 @@ class RolesWriteHttpTest extends AuthenticationHttpTestCase
         $this->assertSame($actor->auth_version, $actor->fresh()->auth_version);
         $this->assertSame(200, $browser->me()->status);
 
-        $this->user('Fixture.AlternateAdmin');
+        $this->linkEmployeeForViability($this->user('Fixture.AlternateAdmin'));
         $response = $browser->request('PUT', $path, $body);
         $this->assertSame(200, $response->status, $response->header('X-Test-Exception-Class') ?? '');
         $this->assertFalse($role->fresh()->is_active);

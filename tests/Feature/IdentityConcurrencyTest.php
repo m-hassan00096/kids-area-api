@@ -401,6 +401,8 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
         $a->syncRoles([$roleA]);
         $b = User::factory()->create();
         $b->syncRoles([$roleB]);
+        $this->linkEmployeeForViability($a);
+        $this->linkEmployeeForViability($b);
 
         // A separately authorized operator stays able to attempt both mutations but is not viable.
         $operatorRole = Role::create(['name' => 'operator', 'guard_name' => 'web']);
@@ -421,7 +423,7 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
         $this->assertTrue(DB::transaction(function () use ($b): bool {
             app(IdentityMutex::class)->lock();
 
-            return app(IdentityAccess::class)->currentHasAll(EmployeesActivation::targetEssential(), $b->id);
+            return app(IdentityAccess::class)->currentHasAll(EmployeesActivation::targetEssential(), $b->id, requireEmployeeLink: true);
         }));
     }
 

@@ -193,7 +193,7 @@ final class IdentityAccessMutation
                 [$actor, $prepared] = $this->currentStaff->lockPrepared($request, $permission, function () use ($prepare, $manager): mixed {
                     // Lock the existing viability rows before any session row.
                     // Do not require preexisting viability: the write may repair it.
-                    $this->access->currentHasAll($this->employeesActivation->applicableEssential());
+                    $this->currentViableAdmin();
                     $this->assertPermanentRoles((int) $manager->id);
 
                     return $prepare();
@@ -268,9 +268,16 @@ final class IdentityAccessMutation
     public function assertPostcondition(int $managerId): void
     {
         $this->assertPermanentRoles($managerId);
-        if (! $this->access->currentHasAll($this->employeesActivation->applicableEssential())) {
+        if (! $this->currentViableAdmin()) {
             throw new BusinessException(__('identity.last_admin'), errorCode: 'IDENTITY_LAST_ADMIN');
         }
+    }
+
+    private function currentViableAdmin(): bool
+    {
+        $required = $this->employeesActivation->applicableEssential();
+
+        return $this->access->currentHasAll($required, requireEmployeeLink: $required === EmployeesActivation::targetEssential());
     }
 
     private function assertPermanentRoles(int $managerId): void

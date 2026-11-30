@@ -20,6 +20,8 @@ class UsersAuthorityRaceTest extends AuthenticationHttpTestCase
         $role->syncPermissions([...EmployeesActivation::targetEssential(), 'identity.users.delete']);
         $one = $this->user('Fixture.One', $role->name);
         $two = $this->user('Fixture.Two', $role->name);
+        $this->linkEmployeeForViability($one);
+        $this->linkEmployeeForViability($two);
         $a = $this->browser($this->server());
         $b = $this->browser($this->server());
         $this->assertSame(200, $a->login($one->username)->status);
@@ -58,6 +60,9 @@ class UsersAuthorityRaceTest extends AuthenticationHttpTestCase
 
     public function test_delete_first_revokes_waiting_actor_without_eliminating_remaining_admin(): void
     {
+        // Explicit pre-cutover legacy-delete regression. Linked-account deletion
+        // is prohibited by the new FK and this route is retired in T27.
+        DB::table('identity_feature_provisions')->where('feature_key', EmployeesActivation::FEATURE_KEY)->delete();
         $this->user('Fixture.Founder', 'reception');
         $one = $this->user('Fixture.One');
         $two = $this->user('Fixture.Two');
@@ -81,6 +86,9 @@ class UsersAuthorityRaceTest extends AuthenticationHttpTestCase
 
     public function test_delete_only_actor_and_self_disable_cannot_remove_last_admin_in_either_order(): void
     {
+        // Explicit pre-cutover legacy-delete regression. Linked-account deletion
+        // is prohibited by the new FK and this route is retired in T27.
+        DB::table('identity_feature_provisions')->where('feature_key', EmployeesActivation::FEATURE_KEY)->delete();
         $this->user('Fixture.Founder', 'reception');
         $one = $this->user('Fixture.One');
         $two = $this->user('Fixture.Two');
