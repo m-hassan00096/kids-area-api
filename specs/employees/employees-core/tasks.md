@@ -1,9 +1,9 @@
 # Employees F01 — Employees Core: Implementation Tasks
 
-> Status: Employees F01 implementation and full CI verified in Draft PR #23. **38/40 tasks formally verified (T01–T38); T39 implementation review completed on the verified head, final evidence-only exact-head CI/Ready for Review gate pending; T40 merge expressly held. All 20 backend ACs Passed on the verified implementation head.** No production operation. See §4 and §6 for authoritative current evidence; older checkpoints retained as history.
+> Status: **40/40 tasks verified; 20/20 applicable backend ACs Passed; F01 merged.** F01 merged in [PR #23](https://github.com/m-hassan00096/kids-area-api/pull/23) into develop `41876814d26cf59f1e26698db98ed8fc0c96afc7`; reviewed head `cc1a854f4be848bb2160e991062e616869b327bb`, tested merge tree `1d8104b1a02323230d89e5175476e512357ea5d3` identical. Final [CI 46419777790](https://github.com/m-hassan00096/kids-area-api/actions/runs/46419777790) 5/5 green; Foundation 482 tests / 58,243 assertions, Pint 419 files, Composer checks passed. T01–T40 verified, 20/20 backend ACs Passed. Earlier run 46416355071 (482/58,443) remains historical, not relabeled. No separate post-merge CI or production operation claimed.
 > Sources: [spec](spec.md), [plan](plan.md), [Employees reference](../../../docs/03-modules/employees.md), [Identity](../../../docs/03-modules/identity.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md), [handoff](../../../docs/00-overview/kids-area-conversation-handoff.md).
 > Verified develop baseline `a355c8dc1ca2ec82b3deb6a3d5d74abd0751ffc2`, People F02 merged PR #21; exact tested previous tree and CI 46267040288 all four jobs passed (415 tests / 42,588 assertions, Pint334, 13 migrations/37 routes/27 definitions/11 providers). Spec-head CI 46316653365 success. Plan-head CI 46327187906: in_progress at task-document preparation. These are prior-version/documentation checks only; no Employees acceptance.
-> Documentation plan head `d594d73ba55ff01b22701895dcd37ca56abab18e`. Implementation branch `feature/employees-core` created after both explicit authorizations; Draft PR #23 open.
+> Documentation plan head `d594d73ba55ff01b22701895dcd37ca56abab18e`. Implementation branch `feature/employees-core` created after both explicit authorizations; PR #23 merged; earlier checkpoints below are historical.
 
 ## 1. Execution rules and scope
 
@@ -93,8 +93,8 @@
 |---|---|---|
 | [x] T37 | T31, T32, T33, T34, T35, T36 | EmployeePerformance guarded synthetic 200/500/2000/10000 employee scales, representative jobs and linked accounts; repeated actual list/search/filter/detail/select/employee/account mutations, EXPLAIN, domain/total query counts, N+1/no account fetch on index, median/range/memory/payload, lock wait/contention and photo normalization/serving costs. Report observed bottlenecks and uncapped options/global mutex risks, not SLA. Keep reviewed baseline indexes/cache unless measured change approved. |
 | [x] T38 | T08, T13, T31, T32, T33, T34, T35, T36, T37 | Complete focused employee-preflight CI and preserve Foundation/Activity/Customer/Family jobs; nonzero required group discovery, real preflight/schema/forward/provision/native/photo/race/fault/performance and affected regression. Locked Composer validate/platform/audit, full PHPUnit, Pint, module/scope and route-cache checks. Verify actual 15 migrations, 46 route entries, 37 permission definitions, 15 providers, nine essentials after marker; inspect all five exact-head job logs and actual outcomes. Repair scoped failures and rerun required CI. |
-| [ ] T39 | T38 | Final implementation PR review: reconcile every AC and task with exact commit/tree/run/job evidence, review actual diff, unchanged historical migrations/dependencies, intentional legacy-route replacement and tested security/viability, measured limits, real downstream/release obligations. Ready for Review only after full applicable AC evidence and all required exact-head CI. If evidence-only commit changes head recheck exact-head CI; never mark tests passed from queued runs. No production operation. |
-| [ ] T40 | T39 | Obtain explicit user approval for implementation PR merge, verify reviewed head/base and green required CI and no scope drift, merge only feature PR into develop; verify merged commit/tree and current develop. Record exact evidence/closure in single handoff/tasks/spec and actual next feature per approved dependency order; no automatic next implementation/deployment. Separate authorization for hosting migration/grants/legacy resolution/static serving/backup restore/production release. |
+| [x] T39 | T38 | Final implementation PR review: reconcile every AC and task with exact commit/tree/run/job evidence, review actual diff, unchanged historical migrations/dependencies, intentional legacy-route replacement and tested security/viability, measured limits, real downstream/release obligations. Ready for Review only after full applicable AC evidence and all required exact-head CI. If evidence-only commit changes head recheck exact-head CI; never mark tests passed from queued runs. No production operation. |
+| [x] T40 | T39 | Obtain explicit user approval for implementation PR merge, verify reviewed head/base and green required CI and no scope drift, merge only feature PR into develop; verify merged commit/tree and current develop. Record exact evidence/closure in single handoff/tasks/spec and actual next feature per approved dependency order; no automatic next implementation/deployment. Separate authorization for hosting migration/grants/legacy resolution/static serving/backup restore/production release. |
 
 ## 3. Acceptance criteria traceability
 
@@ -123,7 +123,11 @@ Spec §9 is the authority; criteria unchanged. Every criterion has mapped implem
 | AC19 | Guarded representative data performance, query counts/no N+1, actual EXPLAIN and lock/Select/image costs; no production SLA claim | T28, T30, T37 | Passed (verified implementation head) |
 | AC20 | Full locked Composer/Pint/PHPUnit/module/scope/native HTTP/route-cache regression with intentional Identity supersession verified, two new tables and expected route/catalogue/provider counts, populated forward migration, no unrelated changes | T03, T04, T08, T13, T27, T29, T30, T36, T37, T38, T39 | Passed (verified implementation head) |
 
-## 4. Verification and execution checkpoint — current
+## 4. Verification and execution checkpoint — final closure
+
+F01 merged in [PR #23](https://github.com/m-hassan00096/kids-area-api/pull/23) into develop `41876814d26cf59f1e26698db98ed8fc0c96afc7`; reviewed head `cc1a854f4be848bb2160e991062e616869b327bb`, tested merge tree `1d8104b1a02323230d89e5175476e512357ea5d3` identical. Final [CI 46419777790](https://github.com/m-hassan00096/kids-area-api/actions/runs/46419777790) 5/5 green; Foundation 482 tests / 58,243 assertions, Pint 419 files, Composer checks passed. T01–T40 verified, 20/20 backend ACs Passed. Earlier run 46416355071 (482/58,443) remains historical, not relabeled. No separate post-merge CI or production operation claimed.
+
+Earlier implementation verification snapshot (preserved for historical evidence; superseded by final closure):
 
 Verified implementation head (not the subsequent evidence-only commit): `56b6fe6bb888e1c3a92d2791acf165cc401703c4`, tree `7deea025168feca7183f78c8776039d8bffa31b3`, unchanged develop `447c2e7112610a9eefc940461f7ad51d4b65902d`; CI-tested merge ref `5c8c230f3b9c509ba90023ad6ed4bb1bae0af5c0` has that exact tree. [CI 46416355071](https://github.com/m-hassan00096/kids-area-api/actions/runs/46416355071) all five jobs completed successfully: Foundation 141839920868, Employees 141839920513, Family 141839920774, Customer 141839920835, Activity 141839920780. Foundation 482 PHPUnit tests / 58,443 assertions; Pint 419 files; Composer strict validation/platform/audit passed (no security advisories).
 
@@ -135,16 +139,16 @@ Verified implementation head (not the subsequent evidence-only commit): `56b6fe6
 | Routes | 46 actual registered routes, equal canonical manifest before/after cache; 12 added, three retired |
 | Permissions | 37 definitions; 10 additive Manager-only grants, nine applicable essentials after activation |
 | Select Registry | 15 providers, full all-or-nothing batches, four new options providers |
-| CI | All five jobs passed on verified implementation head; exact evidence-only head rerun pending |
+| CI | All five jobs passed on verified implementation head and final exact documentation head; see closure above |
 | ACs | 20/20 backend ACs Passed on verified implementation head; production gates excluded |
-| Tasks | 38/40 verified (95%); T39 final exact-head confirmation pending, T40 held |
+| Tasks | 40/40 verified (100%); T39 final exact-head CI and T40 explicit merge verified |
 | Real hosting/production rollout | Not authorized or performed; release gates below |
 
-All backend evidence is from the guarded disposable CI environment, not production. The evidence-only documentation commit must receive its own exact-head five-job CI before the draft can become Ready for Review. T40 is expressly on hold by the user: no merge, production changes or F02 work. Actual hosting no-script-execution/nosniff/static serving, legacy-account inventory/resolution, deployment and consistent daily DB/private/public-file backups and operational restore, and deferred Audit/downstream reference gates remain separate.
+All backend evidence is from the guarded disposable CI environment, not production. T39/T40 are closed by the verified PR #23 final CI and explicitly authorized merge; see current status and closure above. Actual hosting no-script-execution/nosniff/static serving, legacy-account inventory/resolution, deployment and consistent daily DB/private/public-file backups and operational restore, and deferred Audit/downstream reference gates remain separate. F02 is separately reviewed; no implementation authorization implied.
 
 ## 5. Immediate next step
 
-Recheck the actual new documentation-only head, unchanged runtime/test/workflow tree paths, and all five required CI jobs; reconcile T39/Ready for Review in PR evidence only when green. No merge until separate explicit instruction, even if all checks pass. F02 Contracts remains next in the approved sequence after F01 merge, not authorized now.
+F01 is merged and closed. Next feature is F02 Employment Contracts documentation review in PR #25; no F02 implementation without separate authorization.
 
 ### Historical implementation checkpoints (superseded by current §4)
 
@@ -227,5 +231,5 @@ Each AC below is Passed for the verified implementation head, with the explicit 
 | AC19 | EmployeePerformanceTest (5 tests/11,452 assertions; guarded 200/500/2,000/10,000 scales; 14 read/9 write cases, EXPLAIN, 3 samples/case and 3 contention pairs/scale; loopback static image timings). |
 | AC20 | All five jobs above; Foundation 482/58,443 and Pint419; Composer validate/platform/audit, module/scope, nonzero discovery and route-cache checks, EmployeeForwardMigrationTest (13 historical + 2 new), actual 46 routes, 37 definitions, 15 providers, nine essentials; exact base/head and tested merge tree comparison, changed-patch review. |
 
-**Scope and remaining release/readiness gates:** All backend evidence is from the guarded disposable CI environment, not production. The evidence-only documentation commit must receive its own exact-head five-job CI before the draft can become Ready for Review. T40 is expressly on hold by the user: no merge, production changes or F02 work. Actual hosting no-script-execution/nosniff/static serving, legacy-account inventory/resolution, deployment and consistent daily DB/private/public-file backups and operational restore, and deferred Audit/downstream reference gates remain separate.
+**Scope and remaining release/readiness gates:** All backend evidence is from the guarded disposable CI environment, not production. T39/T40 are closed by the verified PR #23 final CI and explicitly authorized merge; see current status and closure above. Actual hosting no-script-execution/nosniff/static serving, legacy-account inventory/resolution, deployment and consistent daily DB/private/public-file backups and operational restore, and deferred Audit/downstream reference gates remain separate. F02 is separately reviewed; no implementation authorization implied.
 
