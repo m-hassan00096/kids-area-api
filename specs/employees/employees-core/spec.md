@@ -1,6 +1,6 @@
 # Feature Specification — Employees Core (F01)
 
-> Status: FS01–FS08 functional discussion and TP01–TP10 technical discussion approved by user; written [technical plan](plan.md) prepared for review on documentation PR #22. Implementation and all 20 acceptance tests Not Run. Review written plan/tasks, explicit docs merge and separate implementation authorization required.
+> Status: FS01–FS08 and TP01–TP10 discussion approved; written module/spec/plan and 40-task breakdown prepared for review on documentation PR #22. 0/40 tasks completed; 20 ACs Not Run. No Employees implementation. Explicit documentation merge and separate implementation authorization required. See [tasks](tasks.md).
 > Baseline: develop `a355c8dc1ca2ec82b3deb6a3d5d74abd0751ffc2`, People F02 merged PR #21; verified four-job CI 46267040288, 415 tests / 42,588 assertions, 13 migrations, 37 routes, 27 permission definitions, 11 Select providers.
 > Module authority: [Employees](../../../docs/03-modules/employees.md), [Identity](../../../docs/03-modules/identity.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Errors](../../../docs/02-standards/error-handling-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
