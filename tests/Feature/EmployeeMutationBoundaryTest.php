@@ -8,10 +8,11 @@ use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
 use Tests\Support\AuthenticationBrowser;
 use Tests\Support\AuthenticationHttpResponse;
-use Tests\Support\AuthenticationHttpServer;
 
 class EmployeeMutationBoundaryTest extends AuthenticationHttpTestCase
 {
+    private const ACCOUNT_PASSWORD = 'synthetic-employee-account-password';
+
     public function test_native_lock_timeout_rollback_duplicate_and_lost_acknowledgement(): void
     {
         $manager = $this->user('Employee.Boundary.Manager');
@@ -93,10 +94,10 @@ class EmployeeMutationBoundaryTest extends AuthenticationHttpTestCase
         $this->assertNull($user->phone);
         $this->assertNull($user->avatar_key);
         $this->assertSame('argon2id', password_get_info($user->password)['algoName']);
-        $this->assertTrue(Hash::check(AuthenticationHttpServer::TEST_DUMMY, $user->password));
+        $this->assertTrue(Hash::check(self::ACCOUNT_PASSWORD, $user->password));
         $this->assertSame(['reception'], $user->roles()->pluck('name')->all());
         $staffBrowser = $this->browser($browser->server);
-        $this->assertSame(200, $staffBrowser->login($user->username)->status);
+        $this->assertSame(200, $staffBrowser->login($user->username, self::ACCOUNT_PASSWORD)->status);
         $generation = $user->auth_version;
         $data = ['name' => 'Synthetic renamed', 'jobId' => $nextJob, 'attendanceType' => 2, 'isActive' => 0];
         $this->assertBoundary($this->send($browser, 'PUT', '/employees/'.$employee, $data, 'rollback'), 500, 'rolled_back', 1);
@@ -162,7 +163,7 @@ class EmployeeMutationBoundaryTest extends AuthenticationHttpTestCase
     private function account(string $username, int $role): array
     {
         return ['username' => $username, 'email' => null, 'roleId' => $role,
-            'password' => AuthenticationHttpServer::TEST_DUMMY, 'passwordConfirmation' => AuthenticationHttpServer::TEST_DUMMY];
+            'password' => self::ACCOUNT_PASSWORD, 'passwordConfirmation' => self::ACCOUNT_PASSWORD];
     }
 
     private function send(AuthenticationBrowser $browser, string $method, string $path, array $fields, string $mode = 'write'): AuthenticationHttpResponse
