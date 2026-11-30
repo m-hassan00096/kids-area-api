@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Role;
-use Modules\Identity\Services\StaffSession;
 use Modules\Identity\Services\EmployeesActivation;
+use Modules\Identity\Services\StaffSession;
 use Tests\Support\AuthenticationRaceHarness;
 use Tests\Support\UsersRaceFixtures;
 
