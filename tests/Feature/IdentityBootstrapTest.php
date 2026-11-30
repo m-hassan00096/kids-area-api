@@ -227,13 +227,14 @@ class IdentityBootstrapTest extends IdentityDatabaseTestCase
         $armed = true;
 
         DB::connection()->beforeExecuting(function (string $query) use (&$armed): void {
-            if ($armed && str_contains(strtolower($query), 'from information_schema.tables')) {
+            if ($armed && str_contains(strtolower($query), 'select auto_increment as next_id from information_schema.tables')) {
                 $armed = false;
                 throw new RuntimeException('Synthetic inaccessible sequence metadata');
             }
         });
 
         $this->assertRefusal('IDENTITY_FOUNDER_ID_UNAVAILABLE');
+        $this->assertFalse($armed, 'The founder sequence metadata fault must actually be exercised.');
         $this->assertSame($before, $this->state());
         $this->assertSame(1, $this->nextId());
         $this->assertSame($expiry, DB::selectOne('SELECT @@SESSION.information_schema_stats_expiry AS value')->value);
