@@ -653,5 +653,14 @@ jobs:
           grep -Fq 'Tests\Feature\EmployeeActionsTest::test_actual_linked_employee_update_cascades_atomically_and_delete_never_unlinks' "$RUNNER_TEMP/employee-actions-tests.txt"
           php artisan test --filter='EmployeePhotoInfrastructureTest|EmployeeActionsTest'
           php artisan test --filter='ChildPhotoInfrastructureTest|AvatarInfrastructureTest'
+      - name: Verify target Employees API accounts resources cutover and selects
+        run: |
+          vendor/bin/phpunit --list-tests --filter=EmployeeApiHttpTest > "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_cutover_retires_users_and_gates_founder_and_employee_routes' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_account_actions_and_exact_permission_conditional_resources' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_lists_literal_filters_pagination_and_projected_job_fields' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_selects_full_options_exact_order_and_all_or_nothing_authority' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_multipart_photo_url_and_remove_without_photo_route' "$RUNNER_TEMP/employee-api-tests.txt"
+          php artisan test --filter=EmployeeApiHttpTest
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v

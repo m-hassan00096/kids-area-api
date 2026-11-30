@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Modules\Activities\Support\ActivityPermissions;
 use Modules\Identity\Actions\ProvisionActivityCatalogueAction;
+use Modules\Identity\Actions\ProvisionCustomerCatalogueAction;
+use Modules\Identity\Actions\ProvisionEmployeesCatalogueAction;
+use Modules\Identity\Actions\ProvisionFamilyCatalogueAction;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
@@ -251,6 +254,19 @@ class ActivityProvisioningTest extends IdentityDatabaseTestCase
             $options = $admin->request('GET', '/api/v1/selects?selects=permissions');
             $this->assertSame(200, $options->status);
             $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), array_column($options->json()['data'][0]['options'], 'value'));
+
+            // Preserve the pre-cutover Activity session assertions above, then
+            // exercise the actual target Role-write gate and reviewed upgrade.
+            $blocked = $admin->request('POST', '/api/v1/roles', ['name' => 'Catalogue custom', 'permissions' => ['activities.delete', 'activities.index']]);
+            $this->assertSame(409, $blocked->status);
+            $this->assertSame('IDENTITY_SEED_REQUIRED', $blocked->json()['errors']['code']);
+            $this->assertFalse(Role::query()->where('name', 'Catalogue custom')->exists());
+            $this->assertTrue(app(ProvisionCustomerCatalogueAction::class)->execute());
+            $this->assertTrue(app(ProvisionFamilyCatalogueAction::class)->execute());
+            $job = DB::table('jobs')->insertGetId(['name' => 'Reviewed synthetic migration job']);
+            DB::table('employees')->insert(['name' => $receptionUser->name, 'job_id' => $job, 'attendance_type' => 1, 'user_id' => $receptionUser->id]);
+            $this->assertTrue(app(ProvisionEmployeesCatalogueAction::class)->execute());
+            $adminBefore = $admin->me()->json()['data']['permissions'];
 
             $create = $admin->request('POST', '/api/v1/roles', ['name' => 'Catalogue custom', 'permissions' => ['activities.delete', 'activities.index']]);
             $this->assertSame(201, $create->status);

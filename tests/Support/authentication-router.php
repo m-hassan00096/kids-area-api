@@ -643,7 +643,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     if ($sql === 'set transaction isolation level repeatable read, read only') {
         $usersSnapshot++;
     }
-    if ($request->is('api/v1/selects') && preg_match('/\Aselect id, name from roles\b/', $sql) === 1) {
+    if ($request->is('api/v1/selects') && preg_match('/\Aselect id, name from (?:roles|jobs)\b/', $sql) === 1) {
         $selectReads++;
         $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
     }
