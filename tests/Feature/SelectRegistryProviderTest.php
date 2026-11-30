@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
+use Modules\Identity\Support\PermissionCatalogue;
 
 class SelectRegistryProviderTest extends IdentityDatabaseTestCase
 {
@@ -30,7 +31,9 @@ class SelectRegistryProviderTest extends IdentityDatabaseTestCase
         DB::table('permissions')->where('name', 'identity.audit.view')->update(['name' => 'IDENTITY.AUDIT.VIEW']);
         $registry = app(SelectRegistry::class);
         $options = $registry->resolve('permissions', ['identity.roles.update'])[0]['options'];
-        $this->assertCount(36, $options);
+        $this->assertCount(42, $options);
+        $expected = array_values(array_diff(PermissionCatalogue::keys(), ['identity.audit.view']));
+        $this->assertEqualsCanonicalizing($expected, array_column($options, 'value'));
         $this->assertNotContains('IDENTITY.AUDIT.VIEW', array_column($options, 'value'));
         $this->assertSame($options, $registry->resolve('permissions', ['identity.roles.store'])[0]['options']);
 
