@@ -614,5 +614,15 @@ jobs:
           php artisan test --filter=EmployeeSchemaTest
           php artisan test --filter=EmployeeForwardMigrationTest | tee "$RUNNER_TEMP/employee-forward.log"
           grep -q '^EMPLOYEE_FORWARD_MIGRATION {' "$RUNNER_TEMP/employee-forward.log"
+      - name: Verify Employees provisioning, rollback, bootstrap and concurrent activation
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmployeeProvisioningTest|IdentityConcurrencyTest' > "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeProvisioningTest::test_fresh_seed_exact_catalogue_manager_defaults_and_founder_bootstrap' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeProvisioningTest::test_lost_acknowledgement_reports_unknown_and_replay_does_not_restore_revoked_grant' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_employees_provisions_serialize_once' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_employees_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          php artisan test --filter='EmployeeProvisioningTest|test_overlapping_employees_provisions_serialize_once|test_employee_grant_revocation_after_activation_and_before_replay_wins|test_employees_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted'
+          php artisan test --filter='IdentityAccessTest|IdentityBootstrapTest|IdentityCatalogueTest|ActivityProvisioningTest|CustomerProvisioningTest|FamilyProvisioningTest'
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v
