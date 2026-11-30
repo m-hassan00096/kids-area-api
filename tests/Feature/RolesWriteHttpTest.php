@@ -10,7 +10,7 @@ use Modules\Identity\Http\Middleware\RequireStaffSession;
 use Modules\Identity\Http\Middleware\RequireStatefulBrowser;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
-use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Services\EmployeesActivation;
 
 class RolesWriteHttpTest extends AuthenticationHttpTestCase
 {
@@ -274,13 +274,13 @@ class RolesWriteHttpTest extends AuthenticationHttpTestCase
     public function test_self_role_disable_rolls_back_if_last_admin_and_revokes_after_alternate_path_exists(): void
     {
         $role = Role::create(['name' => 'Fixture Self Admin', 'guard_name' => 'web']);
-        $role->syncPermissions(IdentityPermissions::ESSENTIAL);
+        $role->syncPermissions(EmployeesActivation::targetEssential());
         $actor = $this->user('Fixture.SelfRole', $role->name);
         $server = $this->server();
         $browser = $this->browser($server);
         $this->assertSame(200, $browser->login($actor->username)->status);
         $path = '/api/v1/roles/'.$role->id;
-        $body = ['name' => $role->name, 'isActive' => false, 'permissions' => IdentityPermissions::ESSENTIAL];
+        $body = ['name' => $role->name, 'isActive' => false, 'permissions' => EmployeesActivation::targetEssential()];
         $response = $browser->request('PUT', $path, $body);
         $this->assertSame(409, $response->status);
         $this->assertSame('IDENTITY_LAST_ADMIN', $response->json()['errors']['code']);
@@ -288,7 +288,7 @@ class RolesWriteHttpTest extends AuthenticationHttpTestCase
         $this->assertSame($actor->auth_version, $actor->fresh()->auth_version);
         $this->assertSame(200, $browser->me()->status);
 
-        $this->user('Fixture.AlternateAdmin');
+        $this->linkEmployeeForViability($this->user('Fixture.AlternateAdmin'));
         $response = $browser->request('PUT', $path, $body);
         $this->assertSame(200, $response->status, $response->header('X-Test-Exception-Class') ?? '');
         $this->assertFalse($role->fresh()->is_active);

@@ -21,7 +21,7 @@ final class UsersMeasuredCommit
     public function beginTransaction(): bool
     {
         $result = $this->pdo->beginTransaction();
-        if ($result && in_array(request()->headers->get('X-Identity-Test-Mode'), ['family-real-performance', 'family-real-performance-hold-update'], true)) {
+        if ($result && in_array(request()->headers->get('X-Identity-Test-Mode'), ['family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
             request()->attributes->set('_test_users_transaction_started_ns', hrtime(true));
         }
 

@@ -11,6 +11,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class UsersAvatarFkRaceTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use AuthenticationRaceHarness, UsersRaceFixtures;
 
     public function test_competing_replacements_and_delete_preserve_only_current_references(): void

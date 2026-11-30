@@ -11,6 +11,9 @@ use Tests\Support\AvatarFixtures;
 
 class UsersPostCommitIntegrationTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use AuthenticationRaceHarness;
 
     public function test_actual_self_disable_suppresses_touch_and_native_save_does_not_restore_authority(): void

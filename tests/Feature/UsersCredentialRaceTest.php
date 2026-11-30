@@ -9,6 +9,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class UsersCredentialRaceTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use AuthenticationRaceHarness, UsersRaceFixtures;
 
     public function test_both_orders_of_login_against_disable_reset_and_delete(): void

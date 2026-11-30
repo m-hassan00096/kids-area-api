@@ -12,6 +12,8 @@ final class AuthenticationBrowser
 
     public int $timeMs;
 
+    public bool $historicalUsersRoutes = false;
+
     public function __construct(public AuthenticationHttpServer $server)
     {
         $this->timeMs = time() * 1000;
@@ -41,6 +43,9 @@ final class AuthenticationBrowser
         }
         if ($data !== null || isset($options['raw'])) {
             $headers['Content-Type'] = 'application/json';
+        }
+        if ($this->historicalUsersRoutes && preg_match('#\A/api/v1/users(?:[/?]|$)#', $path) === 1) {
+            $headers['X-Identity-Test-Legacy-Users'] = '1';
         }
         foreach ($options['headers'] ?? [] as $name => $value) {
             if ($value === null) {

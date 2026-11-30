@@ -1,0 +1,11 @@
+{
+    "name": "Employees",
+    "alias": "employees",
+    "description": "Employees module — Employees Core F01",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Employees\\Providers\\EmployeesServiceProvider"
+    ],
+    "files": []
+}

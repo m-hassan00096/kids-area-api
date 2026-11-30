@@ -1,5 +1,6 @@
 {
     "Identity": true,
     "Activities": true,
-    "People": true
+    "People": true,
+    "Employees": true
 }

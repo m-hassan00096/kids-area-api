@@ -1,6 +1,6 @@
 # Feature Specification — Employees Core (F01)
 
-> Status: FS01–FS08 and TP01–TP10 discussion approved; written module/spec/plan and 40-task breakdown prepared for review on documentation PR #22. 0/40 tasks completed; 20 ACs Not Run. No Employees implementation. Explicit documentation merge and separate implementation authorization required. See [tasks](tasks.md).
+> Status: 38/40 tasks formally verified (T01–T38); T39 implementation review completed on the verified head, final evidence-only exact-head CI/Ready for Review gate pending; T40 merge expressly held. All 20 backend ACs Passed on the verified implementation head. See [tasks](tasks.md) for exact CI and review evidence. No production operation.
 > Baseline: develop `a355c8dc1ca2ec82b3deb6a3d5d74abd0751ffc2`, People F02 merged PR #21; verified four-job CI 46267040288, 415 tests / 42,588 assertions, 13 migrations, 37 routes, 27 permission definitions, 11 Select providers.
 > Module authority: [Employees](../../../docs/03-modules/employees.md), [Identity](../../../docs/03-modules/identity.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Errors](../../../docs/02-standards/error-handling-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
@@ -56,7 +56,7 @@ Full PUT semantics: required ordinary fields present; no arbitrary ID, timestamp
 
 ## 4. Routes, permissions and API responses
 
-All under /api/v1; standard first-party stateful Sanctum, current eligible staff session, native CSRF for writes, current effective permissions, authorization before target lookup, current authority/target state rechecked inside transaction. Existing ApiResponse and HttpStatusCodeEnum, Arabic translated messages, camelCase public fields/snake_case DB. GET success message empty; all mutations 201 create or 200 update/delete, data [] except employee create minimal {id}. Explicit Resources; no raw Eloquent serialization.
+All under /api/v1; standard first-party stateful Sanctum, current eligible staff session, native CSRF for writes, current effective permissions, authorization before target lookup, current authority/target state rechecked inside transaction. Existing ApiResponse and ApiErrors with integer HTTP status codes, Arabic translated messages, camelCase public fields/snake_case DB. GET success message empty; all mutations 201 create or 200 update/delete, data [] except employee create minimal {id}. Explicit Resources; no raw Eloquent serialization.
 
 | Method | Endpoint | Required capability |
 |---|---|---|
@@ -177,31 +177,63 @@ Every mutation uses real DB constraints and fresh authorization inside consisten
 
 ApiResponse failure success=false,message,errors only, safe Arabic translation keys; camelCase field errors, optional errors.code for business conflicts, no top-level code/raw SQL/stack/private path/hash. Request ID retained; no raw credential/image/private request logging. No central audit claim: deferred Audit remains separate, release gate for sensitive administration as previously approved. No live migration/provisioning/deployment/hosting changes.
 
-## 9. Acceptance Criteria — all Not Run
+## 9. Acceptance Criteria — 20/20 backend Passed on verified implementation head
 
 | ID | Criterion | Evidence status |
 |---|---|---|
-| AC01 | Job CRUD incl detail, unique trimmed name, default active, full update, duplicate race 422, exact Resource | Not Run |
-| AC02 | Stop/delete linked job rejected incl inactive employees; real FK and assign-vs-stop/delete race; reactivation valid | Not Run |
-| AC03 | Employee created with no login/contract, active default, minimal new id, no hidden user creation | Not Run |
-| AC04 | Required fields and enum/job eligibility; nullable unique 11-digit phone with leading zeros and multiple NULLs; strict payload/transport, invalid status/fields rejected | Not Run |
-| AC05 | Photo upload/replace/remove, all three formats/limits/metadata/retention/conflicts, known failure and safe cleanup including uncertain commit | Not Run |
-| AC06 | List/detail photo URL/null, actual direct static serving with no custom image API, other private storage remains inaccessible, safe path/name/no execution, backup/restore fixture | Not Run |
-| AC07 | Create/edit account through saved employee; exact Username/email/password/role rules, optional reset/session behavior, no duplicate personal fields, one Role | Not Run |
-| AC08 | Duplicate account creation, create vs delete/stop, true overlapping MySQL sessions; no second account or orphan on rejection | Not Run |
-| AC09 | Synchronized employee/User name atomically under concurrent updates; name-only projection does not change credentials/grants | Not Run |
-| AC10 | Stop employee + active login/session revocation, both permissions fresh at lock; failure rollback, self-session behavior | Not Run |
-| AC11 | Employee reactivation does not re-enable login; no create/enable inactive employee; account-only stop permitted | Not Run |
-| AC12 | Founder standalone protections, retire/restrict legacy routes, no bypass, nine-essential viability including custom-role and races, safe provisioning/fresh bootstrap/upgrade gates | Not Run |
-| AC13 | Conditional unused employee delete, blocked linked employee/User deletion/unlink, real current FK and deferred downstream reference obligations, photo cleanup | Not Run |
-| AC14 | All independent capabilities, authorized account projection/omission, no target enumeration, fresh auth/CSRF/credential privacy; Manager-only reviewed default grants, no reseed restoration | Not Run |
-| AC15 | Jobs/employee search/filter/sort/pagination, literal LIKE and deterministic ordering, exact list/detail and nulls, no extra data | Not Run |
-| AC16 | Four Select providers + existing roles, authorized all keys before reads, valid labels/values/order/empty output, unknown and mixed forbidden batch, full eligible options | Not Run |
-| AC17 | Real MySQL constraint/collation/lock ordering and concurrent Job/Employee/Identity/Role/access races; no stale grants or deadlock partial writes | Not Run |
-| AC18 | Fault injection: create-link/name/status/session/role/photo/provision rollback, unknown commit handling, no orphan/corrupt references or unsafe repeat | Not Run |
-| AC19 | Guarded representative data performance, query counts/no N+1, actual EXPLAIN and lock/Select/image costs; no production SLA claim | Not Run |
-| AC20 | Full locked Composer/Pint/PHPUnit/module/scope/native HTTP/route-cache regression with intentional Identity supersession verified, two new tables and expected route/catalogue/provider counts, populated forward migration, no unrelated changes | Not Run |
+| AC01 | Job CRUD incl detail, unique trimmed name, default active, full update, duplicate race 422, exact Resource | Passed (verified implementation head) |
+| AC02 | Stop/delete linked job rejected incl inactive employees; real FK and assign-vs-stop/delete race; reactivation valid | Passed (verified implementation head) |
+| AC03 | Employee created with no login/contract, active default, minimal new id, no hidden user creation | Passed (verified implementation head) |
+| AC04 | Required fields and enum/job eligibility; nullable unique 11-digit phone with leading zeros and multiple NULLs; strict payload/transport, invalid status/fields rejected | Passed (verified implementation head) |
+| AC05 | Photo upload/replace/remove, all three formats/limits/metadata/retention/conflicts, known failure and safe cleanup including uncertain commit | Passed (verified implementation head) |
+| AC06 | List/detail photo URL/null, actual direct static serving with no custom image API, other private storage remains inaccessible, safe path/name/no execution, backup/restore fixture | Passed (verified implementation head) |
+| AC07 | Create/edit account through saved employee; exact Username/email/password/role rules, optional reset/session behavior, no duplicate personal fields, one Role | Passed (verified implementation head) |
+| AC08 | Duplicate account creation, create vs delete/stop, true overlapping MySQL sessions; no second account or orphan on rejection | Passed (verified implementation head) |
+| AC09 | Synchronized employee/User name atomically under concurrent updates; name-only projection does not change credentials/grants | Passed (verified implementation head) |
+| AC10 | Stop employee + active login/session revocation, both permissions fresh at lock; failure rollback, self-session behavior | Passed (verified implementation head) |
+| AC11 | Employee reactivation does not re-enable login; no create/enable inactive employee; account-only stop permitted | Passed (verified implementation head) |
+| AC12 | Founder standalone protections, retire/restrict legacy routes, no bypass, nine-essential viability including custom-role and races, safe provisioning/fresh bootstrap/upgrade gates | Passed (verified implementation head) |
+| AC13 | Conditional unused employee delete, blocked linked employee/User deletion/unlink, real current FK and deferred downstream reference obligations, photo cleanup | Passed (verified implementation head) |
+| AC14 | All independent capabilities, authorized account projection/omission, no target enumeration, fresh auth/CSRF/credential privacy; Manager-only reviewed default grants, no reseed restoration | Passed (verified implementation head) |
+| AC15 | Jobs/employee search/filter/sort/pagination, literal LIKE and deterministic ordering, exact list/detail and nulls, no extra data | Passed (verified implementation head) |
+| AC16 | Four Select providers + existing roles, authorized all keys before reads, valid labels/values/order/empty output, unknown and mixed forbidden batch, full eligible options | Passed (verified implementation head) |
+| AC17 | Real MySQL constraint/collation/lock ordering and concurrent Job/Employee/Identity/Role/access races; no stale grants or deadlock partial writes | Passed (verified implementation head) |
+| AC18 | Fault injection: create-link/name/status/session/role/photo/provision rollback, unknown commit handling, no orphan/corrupt references or unsafe repeat | Passed (verified implementation head) |
+| AC19 | Guarded representative data performance, query counts/no N+1, actual EXPLAIN and lock/Select/image costs; no production SLA claim | Passed (verified implementation head) |
+| AC20 | Full locked Composer/Pint/PHPUnit/module/scope/native HTTP/route-cache regression with intentional Identity supersession verified, two new tables and expected route/catalogue/provider counts, populated forward migration, no unrelated changes | Passed (verified implementation head) |
 
 ## 10. Review gates
 
-This file records approved conversation behavior and the small conventional query/Select/transport defaults for written-spec review. No claim of implementation. Technical plan must verify actual installed code/versions, schema and public file serving, bounded photo lifecycle, canonical shared Identity mutation extraction, permissions and catalogue/bootstrap/upgrade ordering, true MySQL/native HTTP tests, performance and CI, and exact regression changes. Confirm actual downstream history protection at owning features. Approve written spec, plan and tasks separately; explicit docs PR merge and separate feature implementation approval; no production access.
+This file records the approved behavior and the verified backend implementation. Acceptance status refers to the exact tested implementation head below, not the new evidence-only head or production readiness. Technical plan must verify actual installed code/versions, schema and public file serving, bounded photo lifecycle, canonical shared Identity mutation extraction, permissions and catalogue/bootstrap/upgrade ordering, true MySQL/native HTTP tests, performance and CI, and exact regression changes. Confirm actual downstream history protection at owning features. Approve written spec, plan and tasks separately; explicit docs PR merge and separate feature implementation approval; no production access.
+
+
+### Verified acceptance evidence — 2026-11-30
+
+Verified implementation head (not the subsequent evidence-only commit): `56b6fe6bb888e1c3a92d2791acf165cc401703c4`, tree `7deea025168feca7183f78c8776039d8bffa31b3`, unchanged develop `447c2e7112610a9eefc940461f7ad51d4b65902d`; CI-tested merge ref `5c8c230f3b9c509ba90023ad6ed4bb1bae0af5c0` has that exact tree. [CI 46416355071](https://github.com/m-hassan00096/kids-area-api/actions/runs/46416355071) all five jobs completed successfully: Foundation 141839920868, Employees 141839920513, Family 141839920774, Customer 141839920835, Activity 141839920780. Foundation 482 PHPUnit tests / 58,443 assertions; Pint 419 files; Composer strict validation/platform/audit passed (no security advisories).
+
+Each AC below is Passed for the verified implementation head, with the explicit backend/release boundary. All cited test classes ran in the Employees job 141839920513 unless an existing regression/full-CI job is identified. Class names refer to `tests/Feature/` and preflight scripts to `tests/Support/` at the verified head. Full logs remain linked above. No test result is asserted for a queued/new documentation head.
+
+| AC | Actual evidence |
+|---|---|
+| AC01 | EmployeeActionsTest (actual Job Actions, CRUD and conflicts), EmployeeApiHttpTest (exact Arabic envelopes and resources), EmployeeRaceHttpTest (real duplicate name), EmployeeSchemaTest. |
+| AC02 | EmployeeActionsTest, EmployeeApiHttpTest (inactive references and reactivation), EmployeeRaceHttpTest (assign vs stop/delete), EmployeeSchemaTest (restrict FK). |
+| AC03 | EmployeeApiHttpTest (201 exact minimal ID; no User created), EmployeeActionsTest, EmployeeSchemaTest (defaults). |
+| AC04 | EmployeeInputTest (native input/transport), EmployeeActionsTest, EmployeeApiHttpTest (validation), EmployeeSchemaTest (phone constraints/multiple NULL), EmployeeRaceHttpTest. |
+| AC05 | EmployeeActionsTest, EmployeePhotoInfrastructureTest, EmployeeInputTest, EmployeeApiHttpTest (multipart), EmployeeRaceHttpTest (replace/replace and replace/delete), existing private-image regressions. |
+| AC06 | EmployeePhotoInfrastructureTest (native static HTTP, exact bytes, safe keys/paths, private isolation, synthetic restore), employee-static-preflight.php (isolated serving), EmployeeApiHttpTest (URL/null, no photo route), EmployeeRaceHttpTest. Host-specific script disabling/nosniff remain release gates; no hosting verification claimed. |
+| AC07 | EmployeeApiHttpTest (account lifecycle and exact credentials/role anomaly/reset), EmployeeInputTest, EmployeeMutationBoundaryTest, EmployeeFaultHttpTest; existing User regression. |
+| AC08 | EmployeeRaceHttpTest (independent connections, duplicate account/create vs delete/stop, competing credentials), EmployeeFaultHttpTest (link rollback, unknown commit, no replay), EmployeeApiHttpTest. |
+| AC09 | EmployeeActionsTest (name sync), EmployeeRaceHttpTest (rename/edit ordering), EmployeeMutationBoundaryTest, EmployeeFaultHttpTest. |
+| AC10 | EmployeeActionsTest (dual permission/self-session), EmployeeMutationBoundaryTest, EmployeeApiHttpTest (auth_version and sessions), EmployeeRaceHttpTest, EmployeeFaultHttpTest (rollback). |
+| AC11 | EmployeeApiHttpTest (inactive create/enable blocked, reactivation does not enable account, independent account disable), EmployeeActionsTest, EmployeeRaceHttpTest. |
+| AC12 | EmployeeProvisioningTest (nine essentials, fresh/upgrade, custom path, unsafe upgrade/rollback), IdentityConcurrencyTest, EmployeeApiHttpTest (retired/founder-only routes), EmployeeAuthorizationHttpTest, EmployeeRaceHttpTest, IdentityScopeTest before/after cache. |
+| AC13 | EmployeeActionsTest, EmployeeApiHttpTest (linked rejection/unlinked deletion), EmployeeSchemaTest (restrict FK), EmployeeRaceHttpTest (delete interleavings and photo cleanup). Future contract/attendance/history reference protection stays with owning features. |
+| AC14 | EmployeeAuthorizationHttpTest (independent capabilities, native CSRF, deny before reads), EmployeeApiHttpTest (projection/omission), EmployeeProvisioningTest, IdentityConcurrencyTest (revocation/replay), EmployeeRaceHttpTest, EmployeeFaultHttpTest (redaction). |
+| AC15 | EmployeeApiHttpTest (literal search, deterministic sort, paging, exact list/detail, no extra fields), EmployeeInputTest, EmployeePerformanceTest. |
+| AC16 | EmployeeApiHttpTest (four providers + roles, full options and invalid/denied batches), EmployeeAuthorizationHttpTest (OR matrix and read count), SelectRegistryProviderTest, EmployeePerformanceTest. |
+| AC17 | employee-catalogue-preflight.php (33 negative SQL outcomes, 11 collation pairs, 7 literal search cases), EmployeeSchemaTest, EmployeeMutationBoundaryTest, EmployeeRaceHttpTest, EmployeeFaultHttpTest (actual 1213/1205). |
+| AC18 | EmployeeFaultHttpTest, EmployeeActionsTest, EmployeeMutationBoundaryTest, EmployeeProvisioningTest, EmployeePhotoInfrastructureTest, EmployeeRaceHttpTest; known rollback, unknown commit retention, no blind retry; private image and role/session regressions. |
+| AC19 | EmployeePerformanceTest (5 tests/11,452 assertions; guarded 200/500/2,000/10,000 scales; 14 read/9 write cases, EXPLAIN, 3 samples/case and 3 contention pairs/scale; loopback static image timings). |
+| AC20 | All five jobs above; Foundation 482/58,443 and Pint419; Composer validate/platform/audit, module/scope, nonzero discovery and route-cache checks, EmployeeForwardMigrationTest (13 historical + 2 new), actual 46 routes, 37 definitions, 15 providers, nine essentials; exact base/head and tested merge tree comparison, changed-patch review. |
+
+**Scope and remaining release/readiness gates:** All backend evidence is from the guarded disposable CI environment, not production. The evidence-only documentation commit must receive its own exact-head five-job CI before the draft can become Ready for Review. T40 is expressly on hold by the user: no merge, production changes or F02 work. Actual hosting no-script-execution/nosniff/static serving, legacy-account inventory/resolution, deployment and consistent daily DB/private/public-file backups and operational restore, and deferred Audit/downstream reference gates remain separate.

@@ -11,6 +11,9 @@ use Tests\Support\AuthenticationHttpResponse;
 
 class UsersManagementReadTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     public function test_explicit_list_detail_and_me_contracts_and_anomalous_assignments(): void
     {
         $actor = $this->user('Fixture.Manager');

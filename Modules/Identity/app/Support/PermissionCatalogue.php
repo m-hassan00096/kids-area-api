@@ -5,6 +5,7 @@ namespace Modules\Identity\Support;
 use Illuminate\Database\Query\Builder;
 use LogicException;
 use Modules\Activities\Support\ActivityPermissions;
+use Modules\Employees\Support\EmployeesPermissions;
 use Modules\People\Support\CustomerPermissions;
 use Modules\People\Support\FamilyPermissions;
 
@@ -13,7 +14,7 @@ final class PermissionCatalogue
     public static function definitions(): array
     {
         $definitions = [];
-        foreach ([IdentityPermissions::CATALOGUE, ActivityPermissions::CATALOGUE, CustomerPermissions::CATALOGUE, FamilyPermissions::CATALOGUE] as $catalogue) {
+        foreach ([IdentityPermissions::CATALOGUE, ActivityPermissions::CATALOGUE, CustomerPermissions::CATALOGUE, FamilyPermissions::CATALOGUE, EmployeesPermissions::CATALOGUE] as $catalogue) {
             if (array_intersect_key($definitions, $catalogue) !== []) {
                 throw new LogicException('Duplicate permission catalogue key.');
             }

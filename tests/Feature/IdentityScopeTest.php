@@ -17,11 +17,11 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         app(SeedIdentityCatalogueAction::class)->execute();
 
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
-        $this->assertSame(27, Permission::count());
+        $this->assertSame(37, Permission::count());
         $this->assertEqualsCanonicalizing([
             'migrations', 'users', 'roles', 'permissions', 'model_has_roles',
             'model_has_permissions', 'role_has_permissions', 'sessions', 'identity_login_throttles',
-            'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children',
+            'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children', 'jobs', 'employees',
         ], DB::table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA = DATABASE()')->pluck('TABLE_NAME')->all());
         $this->assertEqualsCanonicalizing([
             'PRIMARY', 'users_username_unique', 'users_email_unique', 'users_phone_unique', 'users_avatar_key_unique',
@@ -38,7 +38,10 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         $this->assertTrue(Schema::hasColumn('users', 'auth_version'));
         $this->assertFalse(Schema::hasTable('personal_access_tokens'));
         $this->assertFalse(Schema::hasTable('password_reset_tokens'));
-        $this->assertFalse(Schema::hasTable('jobs'));
+        $this->assertTrue(Schema::hasTable('jobs'));
+        $this->assertTrue(Schema::hasTable('employees'));
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, DB::table('employees')->count());
         $this->assertFalse(Schema::hasColumn('users', 'deleted_at'));
         $this->assertFalse(Schema::hasColumn('users', 'role_id'));
         $this->assertFileDoesNotExist(app_path('Models/User.php'));
@@ -51,9 +54,13 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/auth/logout' => ['POST'],
             'api/v1/auth/me' => ['GET', 'HEAD'],
             'api/v1/profile/password' => ['PUT'],
-            'api/v1/users' => ['GET', 'HEAD', 'POST'],
-            'api/v1/users/{user}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/users/{user}' => ['GET', 'HEAD', 'PUT'],
             'api/v1/users/{user}/avatar' => ['GET', 'HEAD'],
+            'api/v1/jobs' => ['GET', 'HEAD', 'POST'],
+            'api/v1/jobs/{job}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/employees' => ['GET', 'HEAD', 'POST'],
+            'api/v1/employees/{employee}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/employees/{employee}/account' => ['POST', 'PUT'],
             'api/v1/selects' => ['GET', 'HEAD'],
             'api/v1/roles' => ['GET', 'HEAD', 'POST'],
             'api/v1/roles/{role}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
@@ -79,9 +86,9 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
 
                 continue;
             }
-            $this->fail('Unexpected route in approved Identity, Activities and People checkpoint inventory: '.$route->uri());
+            $this->fail('Unexpected route in approved Identity, Activities, People and Employees checkpoint inventory: '.$route->uri());
         }
-        // Only the approved implemented Identity, Activities and People routes may be registered.
+        // Only the approved implemented Identity, Activities, People and Employees routes may be registered.
         $this->assertSame([], $approvedRoutes);
     }
 }

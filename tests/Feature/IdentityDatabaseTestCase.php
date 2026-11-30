@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Modules\Identity\Models\User;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -43,6 +44,21 @@ abstract class IdentityDatabaseTestCase extends TestCase
         }
         $this->assertSame(0, Artisan::call('migrate:fresh', $arguments), Artisan::output());
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    // Use only in explicit nine-essential test fixtures. Ordinary legacy
+    // Users-delete tests deliberately exercise the historical pre-cutover state.
+    protected function linkEmployeeForViability(User $user): int
+    {
+        $this->assertGreaterThan(1, (int) $user->id);
+        $job = DB::table('jobs')->insertGetId(['name' => 'Synthetic admin job '.$user->id]);
+
+        return DB::table('employees')->insertGetId([
+            'job_id' => $job,
+            'user_id' => $user->id,
+            'name' => $user->name,
+            'attendance_type' => 1,
+        ]);
     }
 
     protected function fixtureMigrationPaths(): array

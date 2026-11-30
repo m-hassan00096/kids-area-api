@@ -11,6 +11,9 @@ use RuntimeException;
 
 class UsersManagementBoundaryTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     public function test_independent_capability_before_target_lookup_and_fresh_manager_grants(): void
     {
         $target = $this->user('Fixture.Target');

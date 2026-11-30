@@ -178,7 +178,7 @@ jobs:
         run: php artisan test
       - name: Check Laravel Pint
         run: vendor/bin/pint --test -v
-      - name: Verify modular package CLI and approved Identity, Activities and People only
+      - name: Verify modular package CLI and approved Identity, Activities, People and Employees only
         run: |
           php artisan module:list --no-ansi
           php artisan route:list --no-ansi
@@ -189,7 +189,8 @@ jobs:
           test -d Modules/Identity
           test -d Modules/Activities
           test -d Modules/People
-          test -z "$(find Modules -mindepth 1 -maxdepth 1 ! -name '.gitkeep' ! -name 'Identity' ! -name 'Activities' ! -name 'People' -print -quit)"
+          test -d Modules/Employees
+          test -z "$(find Modules -mindepth 1 -maxdepth 1 ! -name '.gitkeep' ! -name 'Identity' ! -name 'Activities' ! -name 'People' ! -name 'Employees' -print -quit)"
       - name: Ensure out-of-scope artifacts were not generated
         run: |
           test -z "$(git ls-files .env)"
@@ -515,4 +516,171 @@ jobs:
           php artisan test --filter=IdentityScopeTest
           php artisan route:clear
       - name: Verify formatting before advancing schema checkpoint
+        run: vendor/bin/pint --test -v
+
+  employee-preflight:
+    name: Employees guarded MySQL preflight
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: kids_area_test
+          MYSQL_USER: kids_area_ci
+          MYSQL_PASSWORD: isolated_ci_only
+          MYSQL_ROOT_PASSWORD: isolated_root_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: kids_area_test
+      DB_USERNAME: kids_area_ci
+      DB_PASSWORD: isolated_ci_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      EMPLOYEE_PREFLIGHT_ISOLATED_JOB: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+      - name: Set up isolated application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+      - name: Inventory existing module, permissions, routes and test consumers
+        run: |
+          git ls-files 'Modules/*/module.json' 'Modules/*/composer.json' 'Modules/*/database/migrations/*' 'tests/Feature/*Test.php' 'tests/Support/*'
+          git grep -n -E 'PermissionCatalogue::|identity_feature_provisions|CustomerPermissions::|FamilyPermissions::|assert(Same|Count)\((13|27|37),|fixtureMigrationPaths|approvedRoutes|module:list|migrate:fresh' -- Modules app routes database tests .github/workflows/ci.yml
+          php artisan module:list --no-ansi
+          php artisan route:list --no-ansi
+          echo 'EMPLOYEE_PREFLIGHT_INVENTORY verified tracked source consumers'
+      - name: Verify candidate Employees DDL, collation and literal search in guarded MySQL
+        run: |
+          set -o pipefail
+          php -l tests/Support/employee-catalogue-preflight.php
+          php tests/Support/employee-catalogue-preflight.php | tee "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_ENV {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_BASELINE {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_DDL {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_COLLATION ' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_LITERAL_SEARCH ' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_CONSTRAINTS {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_RESULT {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_CATALOGUE {' "$RUNNER_TEMP/employee-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_ACTIVATION {' "$RUNNER_TEMP/employee-preflight.log"
+      - name: Verify exclusive public photo publication and isolated native static serving
+        run: |
+          set -o pipefail
+          php -l tests/Support/employee-static-preflight.php
+          php tests/Support/employee-static-preflight.php | tee "$RUNNER_TEMP/employee-static-preflight.log"
+          grep -q '^EMPLOYEE_PREFLIGHT_STATIC {' "$RUNNER_TEMP/employee-static-preflight.log"
+      - name: Verify existing baseline scope, grants and registered selects
+        run: |
+          php artisan test --filter='IdentityScopeTest|IdentityCatalogueTest|SelectRegistryProviderTest'
+          php tests/Support/employee-route-manifest.php before > "$RUNNER_TEMP/employees-routes-before.json"
+          php artisan route:cache
+          php tests/Support/employee-route-manifest.php after > "$RUNNER_TEMP/employees-routes-after.json"
+          php artisan test --filter=IdentityScopeTest
+          php artisan route:clear
+          diff -u "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
+          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==46) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 46\n";' "$RUNNER_TEMP/employees-routes-before.json"
+      - name: Verify actual Employees schema and populated historical forward migration
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmployeeSchemaTest|EmployeeForwardMigrationTest' > "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeSchemaTest::test_discovered_migrations_match_exact_verified_candidate_schema' "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeSchemaTest::test_actual_migrations_reject_invalid_writes_and_preserve_collation_and_literal_search' "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeSchemaTest::test_models_enum_labels_defaults_relationships_and_sensitive_keys' "$RUNNER_TEMP/employee-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeForwardMigrationTest::test_employee_forward_migration_preserves_the_populated_thirteen_migration_baseline' "$RUNNER_TEMP/employee-schema-tests.txt"
+          php artisan test --filter=EmployeeSchemaTest
+          php artisan test --filter=EmployeeForwardMigrationTest | tee "$RUNNER_TEMP/employee-forward.log"
+          grep -q '^EMPLOYEE_FORWARD_MIGRATION {' "$RUNNER_TEMP/employee-forward.log"
+      - name: Verify Employees provisioning, rollback, bootstrap and concurrent activation
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmployeeProvisioningTest|IdentityConcurrencyTest' > "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeProvisioningTest::test_fresh_seed_exact_catalogue_manager_defaults_and_founder_bootstrap' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeProvisioningTest::test_lost_acknowledgement_reports_unknown_and_replay_does_not_restore_revoked_grant' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_employees_provisions_serialize_once' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_employees_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/employee-provisioning-tests.txt"
+          php artisan test --filter='EmployeeProvisioningTest|test_overlapping_employees_provisions_serialize_once|test_employee_grant_revocation_after_activation_and_before_replay_wins|test_employees_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted'
+          php artisan test --filter='IdentityAccessTest|IdentityBootstrapTest|IdentityCatalogueTest|ActivityProvisioningTest|CustomerProvisioningTest|FamilyProvisioningTest'
+      - name: Verify native Employees transport and FormRequest inputs
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmployeeInputTest > "$RUNNER_TEMP/employee-input-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeInputTest::test_native_job_and_employee_inputs_types_uniqueness_and_optional_replacement' "$RUNNER_TEMP/employee-input-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeInputTest::test_native_transport_origin_csrf_override_and_filter_scope' "$RUNNER_TEMP/employee-input-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeInputTest::test_account_input_combined_capabilities_exact_credentials_and_self_reset' "$RUNNER_TEMP/employee-input-tests.txt"
+          php artisan test --filter='EmployeeInputTest|UsersMutationValidationTest|FamilyInputTest'
+      - name: Verify Employees mutation boundary and shared Identity account persistence
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmployeeMutationBoundaryTest > "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_native_lock_timeout_rollback_duplicate_and_lost_acknowledgement' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_current_capability_session_and_activation_checked_before_mutation' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_link_create_rename_and_disable_are_atomic_with_ordered_locks' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeMutationBoundaryTest::test_conditional_identity_capability_and_self_session_cleanup' "$RUNNER_TEMP/employee-mutation-tests.txt"
+          php artisan test --filter=EmployeeMutationBoundaryTest
+          php artisan test --filter='UsersMutationBoundaryTest|UsersHttpIntegrationTest|UsersMutationValidationTest|UsersAuthorityRaceTest'
+      - name: Verify actual Employees Jobs, employee actions and public photo lifecycle
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmployeePhotoInfrastructureTest|EmployeeActionsTest' > "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePhotoInfrastructureTest::test_actual_public_storage_normalizes_three_formats_and_serves_only_complete_public_bytes' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePhotoInfrastructureTest::test_partial_write_close_and_publication_faults_leave_no_partial_public_candidate' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeActionsTest::test_actual_job_and_employee_actions_enforce_reference_state_and_unique_inputs' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeActionsTest::test_actual_photo_actions_preserve_commit_rollback_unknown_and_cleanup_outcomes' "$RUNNER_TEMP/employee-actions-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeActionsTest::test_actual_linked_employee_update_cascades_atomically_and_delete_never_unlinks' "$RUNNER_TEMP/employee-actions-tests.txt"
+          php artisan test --filter='EmployeePhotoInfrastructureTest|EmployeeActionsTest'
+          php artisan test --filter='ChildPhotoInfrastructureTest|AvatarInfrastructureTest'
+      - name: Verify target Employees API accounts resources cutover and selects
+        run: |
+          vendor/bin/phpunit --list-tests --filter=EmployeeApiHttpTest > "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_cutover_retires_users_and_gates_founder_and_employee_routes' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_account_actions_and_exact_permission_conditional_resources' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_lists_literal_filters_pagination_and_projected_job_fields' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_selects_full_options_exact_order_and_all_or_nothing_authority' "$RUNNER_TEMP/employee-api-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeApiHttpTest::test_actual_multipart_photo_url_and_remove_without_photo_route' "$RUNNER_TEMP/employee-api-tests.txt"
+          php artisan test --filter=EmployeeApiHttpTest
+      - name: Verify target Employees independent authority real races and faults
+        run: |
+          vendor/bin/phpunit --list-tests --filter='EmployeeAuthorizationHttpTest|EmployeeRaceHttpTest|EmployeeFaultHttpTest' > "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeAuthorizationHttpTest::test_all_ten_capabilities_and_dual_account_capabilities_on_actual_routes' "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeRaceHttpTest::test_real_overlapping_job_name_employee_phone_and_assignment_state_races' "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeRaceHttpTest::test_real_account_creation_duplicate_and_delete_stop_interleavings' "$RUNNER_TEMP/employee-native-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeeFaultHttpTest::test_real_lock_timeout_and_lost_account_commit_ack_are_not_retried' "$RUNNER_TEMP/employee-native-tests.txt"
+          php artisan test --filter='EmployeeAuthorizationHttpTest|EmployeeRaceHttpTest|EmployeeFaultHttpTest'
+      - name: Verify Employees guarded synthetic four-scale performance
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmployeePerformanceTest > "$RUNNER_TEMP/employee-performance-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePerformanceTest::test_measure_native_employee_reads_writes_and_contention_at_four_scales' "$RUNNER_TEMP/employee-performance-tests.txt"
+          grep -Fq 'Tests\Feature\EmployeePerformanceTest::test_measure_normalization_publication_and_static_file_read' "$RUNNER_TEMP/employee-performance-tests.txt"
+          php artisan test --filter=EmployeePerformanceTest | tee "$RUNNER_TEMP/employee-performance.log"
+          for size in 200 500 2000 10000; do
+            grep -Fq "EMPLOYEE_PERF_SCALE {\"size\":$size," "$RUNNER_TEMP/employee-performance.log"
+          done
+          grep -Fq 'EMPLOYEE_CONTENTION_PERF ' "$RUNNER_TEMP/employee-performance.log"
+          grep -Fq 'EMPLOYEE_IMAGE_PERF ' "$RUNNER_TEMP/employee-performance.log"
+      - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v

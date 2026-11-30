@@ -20,6 +20,7 @@ class FamilySelectHttpTest extends AuthenticationHttpTestCase
         $this->assertEqualsCanonicalizing([
             'roles', 'userFilterRoles', 'permissions', 'activities', 'activeActivities', 'customers',
             'guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses',
+            'jobs', 'attendanceTypes', 'employeeStatuses', 'jobStatuses',
         ], array_keys($providers));
         $server = $this->server();
         $manager = $this->user('Family.Select.Manager');

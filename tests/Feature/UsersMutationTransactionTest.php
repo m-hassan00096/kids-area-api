@@ -11,6 +11,9 @@ use Tests\Support\AuthenticationHttpResponse;
 
 class UsersMutationTransactionTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     public function test_commit_rollback_last_admin_and_permanent_roles_with_real_mysql(): void
     {
         $actor = $this->user('Fixture.Admin');

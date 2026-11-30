@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
-use Modules\Identity\Support\IdentityPermissions;
+use Modules\Identity\Services\EmployeesActivation;
 use Tests\Support\AuthenticationRaceHarness;
 
 class RolesActualFaultTest extends AuthenticationHttpTestCase
@@ -168,7 +168,7 @@ class RolesActualFaultTest extends AuthenticationHttpTestCase
     {
         $manager = $this->user('Fixture.RoleNativeSaveAdmin');
         $role = Role::create(['name' => 'Fixture Self Fault', 'guard_name' => 'web']);
-        $role->syncPermissions(IdentityPermissions::ESSENTIAL);
+        $role->syncPermissions(EmployeesActivation::targetEssential());
         $actor = $this->user('Fixture.RoleNativeSaveActor', $role->name);
         $server = $this->server();
         $admin = $this->browser($server);
@@ -178,7 +178,7 @@ class RolesActualFaultTest extends AuthenticationHttpTestCase
         $this->assertSame(200, $a->login($actor->username)->status);
         $this->assertSame(200, $b->login($actor->username)->status);
         $response = $a->request('PUT', '/api/v1/roles/'.$role->id, [
-            'name' => $role->name, 'isActive' => false, 'permissions' => IdentityPermissions::ESSENTIAL,
+            'name' => $role->name, 'isActive' => false, 'permissions' => EmployeesActivation::targetEssential(),
         ], $this->inspect('roles-action-final-save'));
         $this->assertSame(500, $response->status);
         $this->assertSame('committed', $response->header('X-Test-Roles-Outcome'));

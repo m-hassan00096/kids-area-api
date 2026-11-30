@@ -13,6 +13,9 @@ use Tests\Support\AvatarFixtures;
 
 class AvatarHttpTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     private string $root;
 
     protected function setUp(): void

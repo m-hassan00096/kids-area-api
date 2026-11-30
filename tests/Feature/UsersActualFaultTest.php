@@ -9,6 +9,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class UsersActualFaultTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use UsersRaceFixtures;
 
     public function test_real_create_and_update_stage_write_close_and_hash_fail_before_mutation(): void

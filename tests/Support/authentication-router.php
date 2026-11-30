@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Modules\Activities\Models\Activity;
+use Modules\Employees\Http\Middleware\NormalizeEmployeesInput;
+use Modules\Employees\Http\Middleware\RequireEmployeesCapability;
+use Modules\Employees\Models\Employee;
 use Modules\Identity\Actions\DeleteUserAction;
 use Modules\Identity\Http\Controllers\UsersController;
 use Modules\Identity\Http\Middleware\FinalizeLoginSession;
@@ -30,8 +33,13 @@ use Modules\People\Models\Guardian;
 use Modules\People\Services\Photos\ChildPhotoStorage;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Support\AuthenticationCommitFault;
+use Tests\Support\EmployeeActionsProbe;
+use Tests\Support\EmployeeBoundaryProbe;
+use Tests\Support\EmployeeMutationProbe;
+use Tests\Support\EmployeePhotoFixture;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
+use Tests\Support\LegacyUsersFixture;
 use Tests\Support\RolesCacheBarrier;
 use Tests\Support\UsersBoundaryProbe;
 use Tests\Support\UsersMeasuredCommit;
@@ -86,6 +94,16 @@ if (is_string($barrierDir) && dirname($barrierDir) === sys_get_temp_dir()
 }
 $barrier = $request->headers->get('X-Identity-Test-Barrier');
 $mode = $request->headers->get('X-Identity-Test-Mode');
+if ($request->headers->get('X-Identity-Test-Legacy-Users') === '1' && $request->is('api/v1/users', 'api/v1/users/*')) {
+    LegacyUsersFixture::register();
+}
+// Target Employees tests use the actual registered controllers/routes.
+if (is_string($mode) && str_starts_with($mode, 'employees-real-')) {
+    EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
+    if ($mode === 'employees-real-account-rollback') {
+        Employee::saved(static fn () => throw new RuntimeException('Synthetic linked account reference fault.'));
+    }
+}
 // Activity-specific fault and barrier modes use the same guarded CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'activity-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1')) {
@@ -178,6 +196,88 @@ if (is_string($mode) && (str_starts_with($mode, 'family-action-') || in_array($m
             Route::match([$method], '/api/v1/'.$path, [$familyProbe, $action])
                 ->where(['child' => '[1-9][0-9]*', 'guardian' => '[1-9][0-9]*'])
                 ->middleware([RequireFamilyCapability::class.':'.$capability, NormalizeChildrenInput::class]);
+        }
+    });
+}
+
+// Native Employees input probes are test-only until the reviewed route phase.
+if ($mode === 'employees-input') {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['GET', 'jobs', 'jobs', 'employees.jobs.index'],
+            ['POST', 'jobs', 'storeJob', 'employees.jobs.store'],
+            ['GET', 'jobs/{job}', 'read', 'employees.jobs.show'],
+            ['PUT', 'jobs/{job}', 'updateJob', 'employees.jobs.update'],
+            ['DELETE', 'jobs/{job}', 'read', 'employees.jobs.delete'],
+            ['GET', 'employees', 'employees', 'employees.employees.index'],
+            ['POST', 'employees', 'storeEmployee', 'employees.employees.store'],
+            ['GET', 'employees/{employee}', 'read', 'employees.employees.show'],
+            ['PUT', 'employees/{employee}', 'updateEmployee', 'employees.employees.update'],
+            ['DELETE', 'employees/{employee}', 'read', 'employees.employees.delete'],
+            ['POST', 'employees/{employee}/account', 'createAccount', 'employees.employees.show,identity.users.create'],
+            ['PUT', 'employees/{employee}/account', 'updateAccount', 'employees.employees.show,identity.users.update'],
+        ] as [$method, $path, $action, $capabilities]) {
+            Route::match([$method], '/api/v1/'.$path, [EmployeeBoundaryProbe::class, $action])
+                ->where(['job' => '[1-9][0-9]*', 'employee' => '[1-9][0-9]*'])
+                ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
+        }
+    });
+}
+
+// Guarded native boundary probes: no production Employees routes or actions.
+if (is_string($mode) && in_array($mode, [
+    'employees-boundary-write', 'employees-boundary-rollback', 'employees-boundary-ack',
+    'employees-boundary-duplicate', 'employees-boundary-deadlock-code', 'employees-boundary-revoke',
+    'employees-boundary-revoke-account', 'employees-boundary-session',
+], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['POST', 'jobs', 'storeJob', 'employees.jobs.store'],
+            ['PUT', 'employees/{employee}', 'updateEmployee', 'employees.employees.update'],
+            ['POST', 'employees/{employee}/account', 'createAccount', 'employees.employees.show,identity.users.create'],
+            ['PUT', 'employees/{employee}/account', 'updateAccount', 'employees.employees.show,identity.users.update'],
+        ] as [$method, $path, $action, $capabilities]) {
+            Route::match([$method], '/api/v1/'.$path, [EmployeeMutationProbe::class, $action])
+                ->where('employee', '[1-9][0-9]*')
+                ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
+        }
+    });
+}
+
+// Actual Employees Actions exercised through guarded test-only routes until T29.
+if (is_string($mode) && in_array($mode, [
+    'employees-action-normal', 'employees-action-stage-failure', 'employees-action-rollback',
+    'employees-action-user-rollback', 'employees-action-ack', 'employees-action-cleanup-failure',
+    'employees-action-duplicate-job', 'employees-action-duplicate-phone', 'employees-action-inactive-job',
+], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['POST', 'jobs', 'storeJob', 'employees.jobs.store'],
+            ['PUT', 'jobs/{job}', 'updateJob', 'employees.jobs.update'],
+            ['DELETE', 'jobs/{job}', 'deleteJob', 'employees.jobs.delete'],
+            ['POST', 'employees', 'storeEmployee', 'employees.employees.store'],
+            ['PUT', 'employees/{employee}', 'updateEmployee', 'employees.employees.update'],
+            ['DELETE', 'employees/{employee}', 'deleteEmployee', 'employees.employees.delete'],
+        ] as [$method, $path, $action, $capabilities]) {
+            Route::match([$method], '/api/v1/'.$path, [EmployeeActionsProbe::class, $action])
+                ->where(['job' => '[1-9][0-9]*', 'employee' => '[1-9][0-9]*'])
+                ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
         }
     });
 }
@@ -414,6 +514,14 @@ if ($inspect) {
             }
         }
     }
+    if ($request->is('api/v1/employees', 'api/v1/employees/*', 'api/v1/jobs', 'api/v1/jobs/*')) {
+        foreach (['name', 'phone', 'address', 'notes', 'username', 'email', 'filter.search'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value) && strlen($value) >= 8) {
+                $familySecrets[] = $value;
+            }
+        }
+    }
     foreach ($fields as $field) {
         $value = $request->input($field);
         if (is_string($value) && strlen($value) >= 8) {
@@ -514,11 +622,14 @@ $customerReads = 0;
 $customerWrites = 0;
 $familyReads = 0;
 $familyWrites = 0;
+$employeeReads = 0;
+$employeeWrites = 0;
+$employeeAccountReads = 0;
 $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_start' => null];
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -542,7 +653,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     if ($sql === 'set transaction isolation level repeatable read, read only') {
         $usersSnapshot++;
     }
-    if ($request->is('api/v1/selects') && preg_match('/\Aselect id, name from roles\b/', $sql) === 1) {
+    if ($request->is('api/v1/selects') && preg_match('/\Aselect id, name from (?:roles|jobs)\b/', $sql) === 1) {
         $selectReads++;
         $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
     }
@@ -573,6 +684,16 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     }
     if (preg_match('/\A(?:insert into|update|delete from) (children|guardians)\b/', $sql) === 1) {
         $familyWrites++;
+    }
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom (employees|jobs)\b/', $sql) === 1) {
+        $employeeReads++;
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) (employees|jobs)\b/', $sql) === 1) {
+        $employeeWrites++;
+    }
+    if (str_starts_with($sql, 'select id, username, email, is_active from users')
+        || str_starts_with($sql, 'select r.id, r.name, r.guard_name from model_has_roles as mr')) {
+        $employeeAccountReads++;
     }
     $customerSelect = str_starts_with($sql, 'select') && preg_match('/\bfrom customers\b/', $sql) === 1;
     if ($customerSelect) {
@@ -631,7 +752,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
             app()->forgetInstance(PermissionRegistrar::class);
             app()->bind(PermissionRegistrar::class, static fn () => throw new RuntimeException('Synthetic postcommit cache failure.'));
         }
-        if ($restoreStatements === 2 && in_array($mode, ['fault-restore-after-commit', 'fault-restore-with-timeout', 'users-probe-mutation-restore', 'users-probe-mutation-rollback-restore', 'users-action-timeout-restore', 'roles-action-timeout-restore', 'activity-timeout-restore', 'customer-timeout-restore', 'family-real-timeout-restore'], true)) {
+        if ($restoreStatements === 2 && in_array($mode, ['fault-restore-after-commit', 'fault-restore-with-timeout', 'users-probe-mutation-restore', 'users-probe-mutation-rollback-restore', 'users-action-timeout-restore', 'roles-action-timeout-restore', 'activity-timeout-restore', 'customer-timeout-restore', 'family-real-timeout-restore', 'employees-real-timeout-restore'], true)) {
             throw new RuntimeException('Synthetic timeout restoration failure.');
         }
     }
@@ -710,6 +831,16 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         throw new RuntimeException('Synthetic Family reference lookup failure.');
     }
     $hit = match ($mode) {
+        'employees-real-hold-job-insert' => str_starts_with($sql, 'insert into jobs '),
+        'employees-real-hold-job-update' => str_starts_with($sql, 'update jobs set '),
+        'employees-real-hold-job-delete' => str_starts_with($sql, 'delete from jobs '),
+        'employees-real-hold-insert' => str_starts_with($sql, 'insert into employees '),
+        'employees-real-hold-update', 'employees-real-performance-hold-update' => str_starts_with($sql, 'update employees set '),
+        'employees-real-hold-delete' => str_starts_with($sql, 'delete from employees '),
+        'employees-real-hold-account-insert' => $userInsert,
+        'employees-real-hold-account-update' => $userWrite,
+        'employees-real-fault-revoke' => $revoke,
+        'employees-real-fault-link' => str_starts_with($sql, 'update employees set ') && str_contains($sql, 'user_id'),
         'family-real-hold-insert' => str_starts_with($sql, 'insert into children '),
         'family-real-hold-update', 'family-real-performance-hold-update' => str_starts_with($sql, 'update children set '),
         'family-real-hold-guardian' => str_starts_with($sql, 'update guardians set '),
@@ -752,7 +883,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         return;
     }
     $armed = false;
-    if (str_starts_with($mode, 'fault-')) {
+    if (str_starts_with($mode, 'fault-') || str_starts_with($mode, 'employees-real-fault-')) {
         throw new RuntimeException('Synthetic failure: '.implode(' ', $secrets));
     }
     if ($mode === 'hold-late-insert') {
@@ -777,7 +908,7 @@ if ($mode === 'cleanup') {
 
 // Simulate a lost acknowledgement only after a real MySQL COMMIT, without
 // changing production code, using a guarded disposable test connection.
-if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
+if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-timeout-restore', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
 }
 if ($mode === 'users-performance' && $request->isMethod('POST') && $request->is('api/v1/users')) {
@@ -800,28 +931,33 @@ if (in_array($mode, ['customer-performance', 'customer-performance-hold-update']
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
 $familyPerformance = in_array($mode, ['family-real-performance', 'family-real-performance-hold-update'], true);
+$employeePerformance = in_array($mode, ['employees-real-performance', 'employees-real-performance-hold-update'], true);
 $handlerCounters = static function (PDO $pdo): array {
     $values = $pdo->query("SHOW SESSION STATUS WHERE Variable_name IN ('Handler_read_key', 'Handler_read_next', 'Handler_read_prev', 'Handler_read_rnd', 'Handler_read_rnd_next', 'Handler_read_first', 'Handler_read_last')")->fetchAll(PDO::FETCH_KEY_PAIR);
 
     return array_map(static fn ($value): int => (int) $value, $values);
 };
-$performancePdo = $familyPerformance ? $connection->getPdo() : null;
+$performancePdo = ($familyPerformance || $employeePerformance) ? $connection->getPdo() : null;
 $handlerBefore = $performancePdo === null ? [] : $handlerCounters($performancePdo);
 if ($familyPerformance && $request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians/*')
     && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
+if ($employeePerformance && $request->is('api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*')
+    && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
+    $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
+}
 $commitFault = null;
-if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-action-commit-ack', 'roles-action-commit-ack', 'activity-commit-ack', 'customer-commit-ack', 'family-real-commit-ack'], true)) {
+if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-action-commit-ack', 'roles-action-commit-ack', 'activity-commit-ack', 'customer-commit-ack', 'family-real-commit-ack', 'employees-real-commit-ack'], true)) {
     $commitFault = new AuthenticationCommitFault($connection->getPdo(), $connection);
     $connection->setPdo($commitFault);
 }
 
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
+if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     memory_reset_peak_usage();
 }
 $response = $kernel->handle($request);
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update'], true)) {
+if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $response->headers->set('X-Test-Php-Peak-Bytes', (string) memory_get_peak_usage(true));
     $usage = getrusage();
     if (is_array($usage) && isset($usage['ru_maxrss'])) {
@@ -835,6 +971,7 @@ if (in_array($mode, ['users-performance', 'roles-performance', 'activity-perform
                 'activity-performance', 'activity-performance-hold-update' => 'X-Test-Activity-',
                 'customer-performance', 'customer-performance-hold-update' => 'X-Test-Customer-',
                 'family-real-performance', 'family-real-performance-hold-update' => 'X-Test-Family-',
+                'employees-real-performance', 'employees-real-performance-hold-update' => 'X-Test-Employees-',
                 default => 'X-Test-Users-',
             };
             $response->headers->set($prefix.$header, (string) round($value, 3));
@@ -850,10 +987,11 @@ if ($performancePdo !== null) {
     foreach ($handlerBefore as $key => $value) {
         $delta[$key] = max(0, $handlerAfter[$key] - $value);
     }
-    $response->headers->set('X-Test-Family-Handler-Reads', (string) array_sum($delta));
+    $performancePrefix = $employeePerformance ? 'X-Test-Employees-' : 'X-Test-Family-';
+    $response->headers->set($performancePrefix.'Handler-Reads', (string) array_sum($delta));
     $transactionMs = $request->attributes->get('_test_users_transaction_ms');
     if (is_float($transactionMs)) {
-        $response->headers->set('X-Test-Family-Transaction-Ms', (string) round($transactionMs, 3));
+        $response->headers->set($performancePrefix.'Transaction-Ms', (string) round($transactionMs, 3));
     }
 }
 if ($commitFault !== null) {
@@ -927,6 +1065,24 @@ foreach (['calls', 'wait', 'commits'] as $metric) {
         $response->headers->set('X-Test-Family-'.ucfirst($metric), (string) $request->attributes->get('_test_family_'.$metric));
     }
 }
+$response->headers->set('X-Test-Employees-Timeout-Statements', (string) $restoreStatements);
+$response->headers->set('X-Test-Employees-Reads', (string) $employeeReads);
+$response->headers->set('X-Test-Employees-Writes', (string) $employeeWrites);
+$response->headers->set('X-Test-Employees-Account-Reads', (string) $employeeAccountReads);
+foreach (['code', 'count'] as $metric) {
+    if ($request->attributes->has('_test_employees_mysql_'.$metric)) {
+        $response->headers->set('X-Test-Employees-MySQL-'.ucfirst($metric), (string) $request->attributes->get('_test_employees_mysql_'.$metric));
+    }
+}
+$employeesOutcome = $request->attributes->get('employees_outcome');
+if (is_string($employeesOutcome)) {
+    $response->headers->set('X-Test-Employees-Outcome', $employeesOutcome);
+}
+foreach (['calls', 'wait', 'commits', 'order', 'file_outcome'] as $metric) {
+    if ($request->attributes->has('_test_employees_'.$metric)) {
+        $response->headers->set('X-Test-Employees-'.str_replace('_', '-', $metric), (string) $request->attributes->get('_test_employees_'.$metric));
+    }
+}
 $customerOutcome = $request->attributes->get('customers_outcome');
 if (is_string($customerOutcome)) {
     $response->headers->set('X-Test-Customer-Outcome', $customerOutcome);
@@ -969,6 +1125,10 @@ if ($inspect) {
     $familyVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query[0]) === 1)
         || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query['query']) === 1);
     $response->headers->set('X-Test-Family-Sensitive-Query-Visible', $familyVisible ? '1' : '0');
+    $employeeVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query[0]) === 1)
+        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query['query']) === 1);
+    $response->headers->set('X-Test-Employees-Sensitive-Query-Visible', $employeeVisible ? '1' : '0');
+    $response->headers->set('X-Test-Employees-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Employees lock timeout restoration failed.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Family lock timeout restoration failed.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Cleanup-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Child photo lifecycle retained file.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Outcome-Reported', collect($logs)->contains(fn ($log) => $log[0] === 'API operation failed.'

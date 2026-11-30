@@ -17,7 +17,7 @@ class UsersObservedStatement extends PDOStatement
     public function execute(#[SensitiveParameter] ?array $params = null): bool
     {
         $sql = strtolower(str_replace(chr(96), '', $this->queryString));
-        $measure = in_array(request()->headers->get('X-Identity-Test-Mode'), ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update'], true)
+        $measure = in_array(request()->headers->get('X-Identity-Test-Mode'), ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)
             && ! request()->attributes->has('_test_users_lock_acquired_ns')
             && str_contains($sql, 'from roles') && str_contains($sql, 'for update');
         $started = $measure ? hrtime(true) : null;
@@ -51,6 +51,11 @@ class UsersObservedStatement extends PDOStatement
                 && in_array($code, [1062, 1205, 1213, 3819], true)) {
                 request()->attributes->set('_test_family_mysql_code', $code);
                 request()->attributes->set('_test_family_mysql_count', 1 + (int) request()->attributes->get('_test_family_mysql_count', 0));
+            }
+            if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['employees-real-observe', 'employees-real-timeout-restore'], true)
+                && in_array($code, [1062, 1205, 1213, 1451, 1452, 3819], true)) {
+                request()->attributes->set('_test_employees_mysql_code', $code);
+                request()->attributes->set('_test_employees_mysql_count', 1 + (int) request()->attributes->get('_test_employees_mysql_count', 0));
             }
             if ($code === 1213) {
                 request()->attributes->set('_test_users_deadlock_code', 1213);

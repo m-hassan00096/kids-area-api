@@ -112,6 +112,7 @@ class IdentityBootstrapTest extends IdentityDatabaseTestCase
                 'marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'activities.catalogue.v1')->delete(),
                 'customer-marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'people.customers.v1')->delete(),
                 'family-marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'people.children_guardians.v1')->delete(),
+                'employees-marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'employees.core.v1')->delete(),
                 'grant-missing' => $manager->revokePermissionTo($permission),
             };
         }
@@ -127,7 +128,7 @@ class IdentityBootstrapTest extends IdentityDatabaseTestCase
         return array_map(fn ($problem) => [$problem], [
             'unseeded', 'manager-missing', 'reception-missing', 'manager-inactive',
             'reception-inactive', 'role-wrong-guard', 'permission-missing',
-            'permission-wrong-guard', 'grant-missing', 'marker-missing', 'customer-marker-missing', 'family-marker-missing',
+            'permission-wrong-guard', 'grant-missing', 'marker-missing', 'customer-marker-missing', 'family-marker-missing', 'employees-marker-missing',
         ]);
     }
 
@@ -226,13 +227,14 @@ class IdentityBootstrapTest extends IdentityDatabaseTestCase
         $armed = true;
 
         DB::connection()->beforeExecuting(function (string $query) use (&$armed): void {
-            if ($armed && str_contains(strtolower($query), 'from information_schema.tables')) {
+            if ($armed && str_contains(strtolower($query), 'select auto_increment as next_id from information_schema.tables')) {
                 $armed = false;
                 throw new RuntimeException('Synthetic inaccessible sequence metadata');
             }
         });
 
         $this->assertRefusal('IDENTITY_FOUNDER_ID_UNAVAILABLE');
+        $this->assertFalse($armed, 'The founder sequence metadata fault must actually be exercised.');
         $this->assertSame($before, $this->state());
         $this->assertSame(1, $this->nextId());
         $this->assertSame($expiry, DB::selectOne('SELECT @@SESSION.information_schema_stats_expiry AS value')->value);

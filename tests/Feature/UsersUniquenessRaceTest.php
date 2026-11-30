@@ -11,6 +11,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class UsersUniquenessRaceTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use AuthenticationRaceHarness, UsersRaceFixtures;
 
     public function test_overlapping_create_and_update_collisions_use_real_mysql_constraints(): void

@@ -83,11 +83,33 @@ final class IdentityAccess
     }
 
     /**
+     * Employee writes may change a linked account or the nine-capability
+     * viability set. Lock existing authority before session and domain
+     * locks, including inactive targets and ungranted definitions.
+     */
+    public function lockEmployeeAuthority(): void
+    {
+        if (DB::transactionLevel() !== 1) {
+            throw new LogicException('Employee authority preparation requires the outer Identity transaction.');
+        }
+        $modelType = (new User)->getMorphClass();
+        DB::table('roles')->orderBy('id')->lockForUpdate()->get(['id']);
+        DB::table('users')->orderBy('id')->lockForUpdate()->get(['id']);
+        DB::table('model_has_roles')->where('model_type', $modelType)
+            ->orderBy('model_id')->orderBy('role_id')->lockForUpdate()->get(['model_id', 'role_id']);
+        DB::table('model_has_permissions')->where('model_type', $modelType)
+            ->orderBy('model_id')->orderBy('permission_id')->lockForUpdate()->get(['model_id', 'permission_id']);
+        DB::table('permissions')->orderBy('id')->lockForUpdate()->get(['id']);
+        DB::table('role_has_permissions')->orderBy('role_id')->orderBy('permission_id')
+            ->lockForUpdate()->get(['role_id', 'permission_id']);
+    }
+
+    /**
      * Current, locking reads for the small staff RBAC catalogue, only while the
      * permanent manager mutex is held by the outer transaction. Normal reads
      * never take this mutex. Lock roles, users, then pivots in stable key order.
      */
-    public function currentHasAll(array $required, ?int $userId = null): bool
+    public function currentHasAll(array $required, ?int $userId = null, bool $requireEmployeeLink = false): bool
     {
         if (DB::transactionLevel() < 1) {
             throw new LogicException('Current access checks require the Identity transaction.');
@@ -103,6 +125,14 @@ final class IdentityAccess
 
         $users = DB::table('users')->orderBy('id')->lockForUpdate()->get(['id', 'is_active'])
             ->filter(fn ($user) => (bool) $user->is_active && ($userId === null || (int) $user->id === $userId));
+
+        if ($requireEmployeeLink) {
+            $links = DB::table('employees')->whereNotNull('user_id')->orderBy('id')->lockForUpdate()
+                ->get(['user_id', 'is_active'])->keyBy('user_id');
+            $users = $users->filter(static fn ($user) => (int) $user->id === 1
+                ? ! $links->has(1)
+                : $links->has($user->id) && (bool) $links->get($user->id)->is_active);
+        }
 
         if ($users->isEmpty() || $roles->isEmpty()) {
             return false;

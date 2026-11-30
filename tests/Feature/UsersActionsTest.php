@@ -13,6 +13,9 @@ use Tests\Support\AvatarFixtures;
 
 class UsersActionsTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     public function test_actual_create_requires_founder_and_rolls_back_staged_duplicate(): void
     {
         $founder = $this->user('Fixture.Founder');
