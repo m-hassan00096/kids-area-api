@@ -11,6 +11,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class RolesConcurrencyTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use AuthenticationRaceHarness, UsersRaceFixtures;
 
     public function test_competing_create_and_rename_names_follow_actual_collation_in_both_orders(): void

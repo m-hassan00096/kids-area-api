@@ -10,6 +10,9 @@ use Tests\Support\AvatarFixtures;
 
 class UsersMutationValidationTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     public function test_actual_create_and_full_update_validate_and_save_explicit_fields(): void
     {
         $founder = $this->user('Fixture.Founder');

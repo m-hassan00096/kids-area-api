@@ -15,6 +15,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class UsersManagementPerformanceTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use UsersRaceFixtures;
 
     public function test_measure_real_users_queries_and_explain_at_three_synthetic_scales(): void

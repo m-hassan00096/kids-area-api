@@ -11,6 +11,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class UsersAuthorityRaceTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use AuthenticationRaceHarness, UsersRaceFixtures;
 
     public function test_two_admins_cannot_remove_last_viable_path_and_stale_actor_loses_authority(): void

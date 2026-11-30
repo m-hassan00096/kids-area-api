@@ -10,6 +10,9 @@ use Tests\Support\UsersRaceFixtures;
 
 class RolesSecurityTest extends AuthenticationHttpTestCase
 {
+    // Preserve the verified pre-cutover HTTP contract in isolated CI only.
+    protected bool $historicalUsersRoutes = true;
+
     use AuthenticationRaceHarness, UsersRaceFixtures;
 
     public function test_invalid_generation_and_anomalous_memberships_fail_closed_without_partial_mutation(): void
