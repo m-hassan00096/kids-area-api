@@ -1,6 +1,6 @@
 # F02 — Native verification evidence and final review working record
 
-> Evidence only, not final acceptance or merge authorization. Recorded from exact head `45a2e8aa3a36d843edeaf05ac62b705e6ded5df8`, [CI #263](https://github.com/m-hassan00096/kids-area-api/actions/runs/46530676966). Reconcile against the final exact-head run; no production SLA or release claim.
+> Historical evidence and final acceptance record. Latest exact-head CI #274 succeeded; PR #26 merged with verified identical tree. Earlier run evidence below remains historical; see final acceptance section. No production SLA or release claim.
 
 ## Executed checks
 
@@ -262,3 +262,11 @@ Median HTTP wall time (ms), three samples per case, five contracts per employee,
 | 10000 | 35.161–41.474 | 447.663–448.334 |
 
 T31 restored and AC24 Passed on exact #273 head; all prior functional evidence and current full required verification support 31/32 tasks and 24/24 backend ACs at that tested head. This reconciliation changes Markdown only and requires exact-head CI; do not start another documentation-only loop merely to record its own successful result. On green reconciliation head, record its exact run in PR review and present for explicit merge approval. T32 remains open until authorized merge to develop and merged-tree verification. No deployment, production access, live migrations/grants or operational backup/restore authorization.
+
+## Final acceptance and verified merge — 2026-12-02 (Africa/Cairo)
+
+[PR #26](https://github.com/m-hassan00096/kids-area-api/pull/26) was explicitly approved by the user and merged into develop at 2026-12-01T22:16:54Z. Exact tested head `11414c635ff8094e13488b8580bfb396716e6c07`, [CI #274](https://github.com/m-hassan00096/kids-area-api/actions/runs/46748290710) completed 6/6 successful. Foundation full PHPUnit 520 tests / 70,969 assertions, Pint461, Composer validation/platform/audit, route-cache and 52 routes passed. Dedicated Contracts schema 3/158, forward 1/80, provisioning 13/329, Actions 4/317, lifecycle 1/130, Integration 12/1782, Performance 4/8768, HTTP Transport 120/120; five native capture self-tests passed and all captured suites had test_exit=0 cores=0 frame_failures=0. 629 observed live HTTP profiles verified disabled cache/JIT. Four other required jobs passed. #273 and #274 both passed under the explicit guarded test-only runtime profile; original-runtime opt-in experiment skipped as designed, earlier native SIGSEGV offending component remains unresolved. No production optimizer compatibility, permanent native repair, or SLA claim.
+
+GitHub confirms PR #26 closed and merged; develop advanced to [`c3488000c9d90c27ef4783d46998a3958274eb8e`](https://github.com/m-hassan00096/kids-area-api/commit/c3488000c9d90c27ef4783d46998a3958274eb8e). Verified first parent previous develop `51b94e6add2f033f824521ffae799f320c0ed1d1`, second parent exact tested head `11414c635ff8094e13488b8580bfb396716e6c07`. Both tested and merged commits have tree `0649245760e61ff285a9845f45dd68b4ecb5f114`; comparison shows zero file differences. All 32 tasks (including T32 explicit approval and post-merge tree check) and all 24 backend ACs have verified evidence. This follow-up Markdown-only reconciliation records the completed feature through the normal PR review flow; it does not re-open the implementation gate or authorize deployment. No production migrations, grants, real data, backup/restore or main merge performed or authorized.
+
+Next roadmap feature: Activities — Groups, Schedules & Class Generation, per backend-architecture and Activities section 12. Review the approved module decisions and unresolved feature-specific details; prepare separate spec/plan/tasks and obtain approval before implementation. Preserve Employees F01/F02 release gates and the private CI diagnostics.
