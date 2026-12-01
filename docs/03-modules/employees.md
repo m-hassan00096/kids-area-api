@@ -1,6 +1,6 @@
 # Employees — Module Reference
 
-> Status: F01 merged in PR #23; F02 implementation in Draft PR #26, 31/32 tasks verified and 24/24 backend ACs passed at exact implementation head abb010f5b775b39f8cb8b4ed3aca25d8e9caabe5 (CI #267 6/6). Documentation-only head CI, explicit merge approval and merge-tree check pending. See F01 [spec](../../specs/employees/employees-core/spec.md), [plan](../../specs/employees/employees-core/plan.md), [tasks](../../specs/employees/employees-core/tasks.md) and F02 section 10.
+> Status: F01 merged in PR #23; F02 Draft PR #26, #267 implementation passed 24/24 backend ACs at its tested head, #268 Foundation 517/520 due native PHP SIGSEGV. Current 30/32 tasks, AC24/T31/T32 blocked. Native diagnosis and final exact-head green CI pending; explicit merge required. See F02 section 10.
 > Baseline: develop `41876814d26cf59f1e26698db98ed8fc0c96afc7`, F01 merged PR #23, final CI 46419777790 successful. PR #24 handoff merged into develop 04d5a35a36d6172091ac348953b8ae62c91d86dd (documentation only; runtime baseline unchanged). Delivery order: Employees Core then Employment Contracts review.
 > Sources: [Project Overview](../00-overview/project-overview.md), [Backend Architecture](../01-architecture/backend-architecture.md), [Identity](identity.md), [API](../02-standards/api-standards.md), [Database](../02-standards/database-standards.md), [Permissions](../02-standards/permissions-standards.md), [AI Workflow](../02-standards/ai-workflow-rules.md).
 

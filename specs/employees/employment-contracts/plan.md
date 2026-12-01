@@ -1,6 +1,6 @@
 # Employees F02 — Technical Plan
 
-> Approved technical plan; implemented and verified at abb010f5b775b39f8cb8b4ed3aca25d8e9caabe5 (CI #267 6/6). F01 baseline PR #23 at 41876814d26cf59f1e26698db98ed8fc0c96afc7; actual inventory 16 migrations, 52 routes, 43 permissions, 17 providers, nine essentials unchanged. Final documentation-only head CI and explicit merge approval pending.
+> Approved technical plan; implementation evidence #267 6/6, current #268 full regression failed due confirmed native SIGSEGV. Actual inventory 16 migrations, 52 routes, 43 permissions, 17 providers, nine essentials unchanged. Diagnose native crash, reverify exact-head CI and obtain explicit merge approval.
 > Sources: [spec](spec.md), [F01 plan](../employees-core/plan.md), [Employees](../../../docs/03-modules/employees.md), project standards.
 
 ## TP01–02 Schema and module

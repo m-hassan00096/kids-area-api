@@ -20,6 +20,8 @@ final class AuthenticationHttpServer
 
     private int $trace = 0;
 
+    private ?int $pid = null;
+
     public function __construct(string $barrierDir, bool $proxy = false, bool $secure = false, bool $fullCost = false, bool $splitOrigins = false, bool $bareTransport = false)
     {
         if (! app()->environment('testing') || DB::connection()->getDatabaseName() !== 'kids_area_test'
@@ -28,9 +30,14 @@ final class AuthenticationHttpServer
             throw new RuntimeException('Unsafe authentication HTTP test environment.');
         }
 
-        if ($bareTransport && (getenv('GITHUB_ACTIONS') !== 'true' || DB::connection()->getConfig('host') !== '127.0.0.1'
+        $runtimeMode = getenv('KIDS_TEST_HTTP_OPCACHE_MODE') ?: 'default';
+        if (! in_array($runtimeMode, ['default', 'disabled'], true)) {
+            throw new RuntimeException('Invalid synthetic PHP runtime profile.');
+        }
+
+        if (($bareTransport || $runtimeMode === 'disabled') && (getenv('GITHUB_ACTIONS') !== 'true' || DB::connection()->getConfig('host') !== '127.0.0.1'
             || (string) DB::connection()->getConfig('port') !== '3306' || DB::connection()->getConfig('unix_socket') || getenv('DB_URL') !== '')) {
-            throw new RuntimeException('Unsafe bare HTTP transport probe environment.');
+            throw new RuntimeException('Unsafe HTTP diagnostic environment.');
         }
 
         $socket = stream_socket_server('tcp://127.0.0.1:0');
@@ -46,8 +53,12 @@ final class AuthenticationHttpServer
         $this->origin = $splitOrigins ? 'https://staff.kids.example.test' : $apiOrigin;
         $this->hostOverride = $splitOrigins ? 'api.kids.example.test' : null;
         $connection = DB::connection();
+        // Controlled comparison only. Normal regression retains its profile.
+        $runtimeOptions = $runtimeMode === 'disabled'
+            ? ['-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=disable', '-d', 'opcache.jit_buffer_size=0']
+            : [];
         $this->process = new Process(
-            [PHP_BINARY, '-d', 'post_max_size=4M', '-d', 'upload_max_filesize=2M', '-S', $address, base_path($bareTransport ? 'tests/Support/http-transport-probe-router.php' : 'tests/Support/authentication-router.php')],
+            [PHP_BINARY, ...$runtimeOptions, '-d', 'post_max_size=4M', '-d', 'upload_max_filesize=2M', '-S', $address, base_path($bareTransport ? 'tests/Support/http-transport-probe-router.php' : 'tests/Support/authentication-router.php')],
             base_path(),
             [
                 'APP_ENV' => 'testing',
@@ -79,12 +90,14 @@ final class AuthenticationHttpServer
                 'LOG_LEVEL' => 'debug',
                 'IDENTITY_TEST_BARRIER_DIR' => $barrierDir,
                 'PHP_CLI_SERVER_WORKERS' => false,
+                'IDENTITY_TEST_HTTP_OPCACHE_MODE' => $runtimeMode,
                 'IDENTITY_TEST_BARE_TRANSPORT' => $bareTransport ? '1' : false,
             ],
             null,
             180,
         );
         $this->process->start();
+        $this->pid = $this->process->getPid();
         $deadline = microtime(true) + 5;
         do {
             $connection = @stream_socket_client('tcp://'.$address, $errno, $error, 0.1);
@@ -161,11 +174,23 @@ final class AuthenticationHttpServer
         $output = $this->process->getErrorOutput();
         preg_match_all('/(?:Uncaught\s+[A-Za-z0-9_\\\\]+|Call to undefined method [A-Za-z0-9_\\\\:]+|Target class \[[A-Za-z0-9_\\\\.-]+\] does not exist|Class "[A-Za-z0-9_\\\\]+" not found|Cannot redeclare [A-Za-z0-9_\\\\:]+|[A-Za-z0-9_.-]+\.php(?::| on line )\d+)/', $output, $matches);
 
-        return implode('; ', array_slice(array_unique($matches[0]), -12));
+        return implode('; ', array_slice(array_unique($matches[0]), -12)).'; server_pid='.($this->pid ?? 'unknown').'; '.$this->runtimeProfile();
+    }
+
+    private function runtimeProfile(): string
+    {
+        $output = $this->process->getErrorOutput();
+        preg_match('/KIDS_TEST_PHP_RUNTIME mode=(?:default|disabled) opcache_loaded=[01] enable=[01] enable_cli=[01] jit_buffer_bytes=[0-9]+ jit_mode=[a-z0-9]+/', $output, $match);
+
+        return $match[0] ?? 'KIDS_TEST_PHP_RUNTIME not_observed';
     }
 
     public function stop(): void
     {
+        if (getenv('KIDS_TEST_HTTP_OPCACHE_MODE') === 'disabled' || getenv('KIDS_TEST_HTTP_REPORT_PROFILE') === '1') {
+            // Emit only the verified child configuration, never request data.
+            fwrite(STDOUT, $this->runtimeProfile().' server_pid='.($this->pid ?? 'unknown').PHP_EOL);
+        }
         if ($this->process->isRunning()) {
             $this->process->stop(2);
         }

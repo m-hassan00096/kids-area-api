@@ -78,6 +78,32 @@ register_shutdown_function(static function () use ($tracePhase): void {
 });
 $tracePhase('entered');
 
+// The child itself must confirm the comparison profile, not its parent CLI.
+$runtimeMode = getenv('IDENTITY_TEST_HTTP_OPCACHE_MODE') === 'disabled' ? 'disabled' : 'default';
+$opcacheLoaded = extension_loaded('Zend OPcache');
+$opcacheEnabled = $opcacheLoaded && (bool) ini_get('opcache.enable');
+$opcacheCli = $opcacheLoaded && (bool) ini_get('opcache.enable_cli');
+$jitBytes = $opcacheLoaded ? ini_parse_quantity((string) ini_get('opcache.jit_buffer_size')) : 0;
+$jitMode = $opcacheLoaded ? (string) ini_get('opcache.jit') : 'absent';
+if (preg_match('/\A(?:disable|off|on|tracing|function|absent|[0-9]{1,4})\z/', $jitMode) !== 1) {
+    $jitMode = 'other';
+}
+if ($testTrace === '1') {
+    error_log(sprintf(
+        'KIDS_TEST_PHP_RUNTIME mode=%s opcache_loaded=%d enable=%d enable_cli=%d jit_buffer_bytes=%d jit_mode=%s',
+        $runtimeMode,
+        (int) $opcacheLoaded,
+        (int) $opcacheEnabled,
+        (int) $opcacheCli,
+        max(0, $jitBytes),
+        $jitMode,
+    ));
+}
+if ($runtimeMode === 'disabled' && ($opcacheEnabled || $opcacheCli || $jitBytes !== 0 || ! in_array($jitMode, ['disable', 'absent'], true))) {
+    http_response_code(503);
+    exit;
+}
+
 $request = Request::capture();
 $tracePhase('request_captured');
 $app = require __DIR__.'/../../bootstrap/app.php';

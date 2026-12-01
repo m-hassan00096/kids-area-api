@@ -175,7 +175,11 @@ jobs:
       - name: Run focused Roles tests
         run: php artisan test --filter=Roles
       - name: Run PHPUnit
-        run: php artisan test
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          bash -n tests/Support/native-crash-run.sh
+          bash tests/Support/native-crash-run.sh php artisan test
       - name: Check Laravel Pint
         run: vendor/bin/pint --test -v
       - name: Verify modular package CLI and approved Identity, Activities, People and Employees only
@@ -840,3 +844,18 @@ jobs:
             grep -Fq "\"mode\":\"$mode\"" "$RUNNER_TEMP/http-transport-preflight.log"
           done
           grep -q '^HTTP_TRANSPORT_RESULT {"passed":true,"modes":5}' "$RUNNER_TEMP/http-transport-preflight.log"
+      - name: Compare failing contract suites with CLI OPcache and JIT disabled
+        # Distinct fixtures; original gates still fail normally.
+        if: ${{ !cancelled() && steps.contract_fixture_ready.outcome == 'success' }}
+        env:
+          KIDS_TEST_HTTP_OPCACHE_MODE: disabled
+        run: |
+          set -o pipefail
+          bash -n tests/Support/native-crash-run.sh
+          php -l tests/Support/AuthenticationHttpServer.php
+          php -l tests/Support/authentication-router.php
+          bash tests/Support/native-crash-run.sh php artisan test --filter='EmploymentContractActionsTest|EmploymentContractPerformanceTest' | tee "$RUNNER_TEMP/contract-no-opcache.log"
+          grep -Eq 'KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent)' "$RUNNER_TEMP/contract-no-opcache.log"
+          for size in 200 500 2000 10000; do
+            grep -Fq "CONTRACT_PERF_SCALE {\"employees\":$size,\"initial_contracts\":$((size * 5))," "$RUNNER_TEMP/contract-no-opcache.log"
+          done
