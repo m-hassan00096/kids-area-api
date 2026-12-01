@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Specification
 
-> Status: Approved F02 backend; all 24 backend ACs passed at exact #271 head 4745f8858cec75d7d50206a0c503c2922ab203a8. Prior #268/#270 native crash cause unresolved; matched profiles and full regression passed #271. Final documentation reconciliation CI and explicit merge approval pending. No production authorization.
+> Status: Approved F02 backend; 24/24 ACs passed historically on #271. #272 required dedicated gate failed two native SIGSEGVs, disabled comparison 21/21 passed. AC24/T31/T32 blocked pending exact-head CI of guarded test-runtime mitigation. No causal repair, production or merge authorization.
 > Sources: [Employees](../../../docs/03-modules/employees.md), [F01](../employees-core/spec.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## 1. Scope and stories
@@ -77,7 +77,7 @@ Existing Arabic ApiResponse/global handler, no data in failure, optional errors.
 | AC21 | Actual concurrent independent MySQL connections | Passed (#267) |
 | AC22 | Named constraints and populated forward migration | Passed (#267) |
 | AC23 | Query plans, bounded reads, measured performance | Passed (#267) |
-| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Passed (#271; #270 failure retained) |
+| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Blocked (#272; #271 passed historically) |
 
 Final V1 scope review (2026-12-01): user agreed to continue with the approved current design after the independent termination-provenance limitation was disclosed. Retain termination reason, creator and last editor/timestamps only. Later notes changes may replace the last editor/time; do not claim separate termination actor/time or audit/change history. Preserve reason and effective end during notes edits. No additional fields or audit infrastructure.
 

@@ -5,9 +5,21 @@ on:
     branches:
       - develop
   workflow_dispatch:
+    inputs:
+      compare_original_http_runtime:
+        description: 'Investigate the original PHP HTTP server profile after required tests'
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
+
+# This applies only to guarded synthetic PHP HTTP child processes, not PHP-FPM,
+# application settings, Composer platform, database or production runtime.
+# PHP cli-server can enable OPcache even with opcache.enable_cli=0.
+env:
+  KIDS_TEST_HTTP_OPCACHE_MODE: disabled
 
 jobs:
   foundation:
@@ -852,12 +864,13 @@ jobs:
             grep -Fq "\"mode\":\"$mode\"" "$RUNNER_TEMP/http-transport-preflight.log"
           done
           grep -q '^HTTP_TRANSPORT_RESULT {"passed":true,"modes":5}' "$RUNNER_TEMP/http-transport-preflight.log"
-      - name: Compare identical contract suites with CLI OPcache and JIT disabled
-        # Run the same four filters in fresh processes and disposable fixtures.
-        # All original-profile gates remain mandatory; no failed request replay.
-        if: ${{ !cancelled() && steps.contract_fixture_ready.outcome == 'success' }}
+      - name: Investigate original HTTP server profile on explicit dispatch
+        # Optional native-runtime experiment, not a substitute for the required
+        # 21 F02 cases above. Any failure in a requested experiment fails CI.
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.compare_original_http_runtime && steps.contract_fixture_ready.outcome == 'success' }}
         env:
-          KIDS_TEST_HTTP_OPCACHE_MODE: disabled
+          KIDS_TEST_HTTP_OPCACHE_MODE: default
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
         run: |
           set -o pipefail
           bash -n tests/Support/native-crash-run.sh
@@ -865,12 +878,12 @@ jobs:
           php -l tests/Support/authentication-router.php
           result=0
           compare_group() {
-            local group="$1" filter="$2" log="$RUNNER_TEMP/contract-no-opcache-$1.log"
-            echo "NATIVE_PROFILE_COMPARISON group=$group profile=disabled"
+            local group="$1" filter="$2" log="$RUNNER_TEMP/contract-original-profile-$1.log"
+            echo "NATIVE_PROFILE_COMPARISON group=$group profile=default"
             if ! bash tests/Support/native-crash-run.sh php artisan test --filter="$filter" | tee "$log"; then
               result=1
             fi
-            if ! grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) server_pid=' "$log"; then
+            if ! grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=default opcache_loaded=[01] enable=[01] enable_cli=[01] jit_buffer_bytes=[0-9]+ jit_mode=[a-z0-9]+ cache_active=[01] jit_enabled=[01] jit_on=[01] server_pid=' "$log"; then
               echo "NATIVE_PROFILE_COMPARISON group=$group missing_verified_profile=1"
               result=1
             fi
@@ -883,8 +896,8 @@ jobs:
           compare_group integration 'EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest'
           compare_group performance 'EmploymentContractPerformanceTest'
           for size in 200 500 2000 10000; do
-            grep -Fq "CONTRACT_PERF_SCALE {\"employees\":$size,\"initial_contracts\":$((size * 5))," "$RUNNER_TEMP/contract-no-opcache-performance.log" || result=1
-            grep -Fq "CONTRACT_EXPLAIN {\"employees\":$size," "$RUNNER_TEMP/contract-no-opcache-performance.log" || result=1
-            grep -Fq "CONTRACT_CONTENTION_PERF {\"employees\":$size," "$RUNNER_TEMP/contract-no-opcache-performance.log" || result=1
+            grep -Fq "CONTRACT_PERF_SCALE {\"employees\":$size,\"initial_contracts\":$((size * 5))," "$RUNNER_TEMP/contract-original-profile-performance.log" || result=1
+            grep -Fq "CONTRACT_EXPLAIN {\"employees\":$size," "$RUNNER_TEMP/contract-original-profile-performance.log" || result=1
+            grep -Fq "CONTRACT_CONTENTION_PERF {\"employees\":$size," "$RUNNER_TEMP/contract-original-profile-performance.log" || result=1
           done
           exit "$result"

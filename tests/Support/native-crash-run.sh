@@ -43,9 +43,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Cap each dump at 256 MiB. Change and restore the pattern only on the
-# disposable GitHub-hosted runner, never a self-hosted machine.
-ulimit -c 262144
+# Bounded 768 MiB per core allows room for the original profile's 256 MiB
+# JIT mapping plus cache and process memory. This is not a claim that the
+# previous unknown frame was caused by truncation.
+# Change and restore the pattern only on the disposable hosted runner.
+ulimit -c 786432
 pattern_changed=1
 sudo -n sysctl -w "kernel.core_pattern=$dir/core.%e.%p.%s" >/dev/null
 test "$(sysctl -n kernel.core_pattern)" = "$dir/core.%e.%p.%s"
@@ -62,9 +64,19 @@ emit_frames() {
     else
         status=$?
     fi
-    printf 'NATIVE_CRASH_CAPTURE label=%s debugger_status=%d\n' "$label" "$status"
-    grep -E '^KIDS_NATIVE_FRAME index=[0-9]+ function=[A-Za-z0-9_.:@+~-]+ module=[A-Za-z0-9_.:@+~-]+ source=[A-Za-z0-9_.:@+~-]+ line=[0-9]+$' "$dir/gdb.private" || return 1
-    [[ "$status" == 0 ]]
+    local core_bytes suspected_truncation=0 symbolized=0
+    core_bytes="$(stat -c '%s' -- "$core")"
+    if [[ "$core_bytes" -ge 805306368 ]] || grep -Eqi 'core file may be truncated|segment extending past end of file|core file is truncated' "$dir/gdb.private"; then
+        suspected_truncation=1
+    fi
+    printf 'NATIVE_CRASH_CAPTURE label=%s debugger_status=%d core_bytes=%s possible_truncation=%d\n' "$label" "$status" "$core_bytes" "$suspected_truncation"
+    grep -E '^KIDS_NATIVE_FRAME index=[0-9]+ function=[A-Za-z0-9_.:@+~-]+ module=[A-Za-z0-9_.:@+~-]+ source=[A-Za-z0-9_.:@+~-]+ line=[0-9]+$' "$dir/gdb.private" > "$dir/frames.private" || return 1
+    cat "$dir/frames.private"
+    if grep -Evq 'function=unknown module=unknown_or_main source=unknown line=0$' "$dir/frames.private"; then
+        symbolized=1
+    fi
+    printf 'NATIVE_CRASH_CAPTURE label=%s recognizable_frames=%d\n' "$label" "$symbolized"
+    [[ "$status" == 0 && "$symbolized" == 1 && "$suspected_truncation" == 0 ]]
 }
 
 # Prove capture with a deliberate signal in a separate no-INI PHP process.
@@ -96,7 +108,7 @@ if [[ "${#probe[@]}" != 1 || ! -s "${probe[0]}" ]]; then
     exit 1
 fi
 emit_frames "${probe[0]}" self_test
-rm -f -- "${probe[0]}" "$dir/gdb.private"
+rm -f -- "${probe[0]}" "$dir/gdb.private" "$dir/frames.private"
 echo 'NATIVE_CRASH_CAPTURE self_test=passed'
 
 # Preserve the real PHPUnit command/result; never retry a failed request.
@@ -116,7 +128,7 @@ for core in "$dir"/core.*; do
         echo 'NATIVE_CRASH_CAPTURE non_php_or_unrecognized_core=present'
         frame_failures=$((frame_failures + 1))
     fi
-    rm -f -- "$core" "$dir/gdb.private"
+    rm -f -- "$core" "$dir/gdb.private" "$dir/frames.private"
 done
 printf 'NATIVE_CRASH_RESULT test_exit=%d cores=%d frame_failures=%d\n' "$test_status" "$core_count" "$frame_failures"
 if [[ "$test_status" != 0 ]]; then

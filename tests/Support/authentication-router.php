@@ -88,18 +88,28 @@ $jitMode = $opcacheLoaded ? (string) ini_get('opcache.jit') : 'absent';
 if (preg_match('/\A(?:disable|off|on|tracing|function|absent|[0-9]{1,4})\z/', $jitMode) !== 1) {
     $jitMode = 'other';
 }
+// The CLI-server SAPI is not the ordinary CLI SAPI. Inspect the live
+// accelerator status as well as configuration, without script/file listings.
+$opcacheStatus = $opcacheLoaded && function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+$cacheActive = is_array($opcacheStatus) && ($opcacheStatus['opcache_enabled'] ?? false);
+$jitEnabled = is_array($opcacheStatus) && ($opcacheStatus['jit']['enabled'] ?? false);
+$jitOn = is_array($opcacheStatus) && ($opcacheStatus['jit']['on'] ?? false);
 if ($testTrace === '1') {
     error_log(sprintf(
-        'KIDS_TEST_PHP_RUNTIME mode=%s opcache_loaded=%d enable=%d enable_cli=%d jit_buffer_bytes=%d jit_mode=%s',
+        'KIDS_TEST_PHP_RUNTIME mode=%s opcache_loaded=%d enable=%d enable_cli=%d jit_buffer_bytes=%d jit_mode=%s cache_active=%d jit_enabled=%d jit_on=%d',
         $runtimeMode,
         (int) $opcacheLoaded,
         (int) $opcacheEnabled,
         (int) $opcacheCli,
         max(0, $jitBytes),
         $jitMode,
+        (int) $cacheActive,
+        (int) $jitEnabled,
+        (int) $jitOn,
     ));
 }
-if ($runtimeMode === 'disabled' && ($opcacheEnabled || $opcacheCli || $jitBytes !== 0 || ! in_array($jitMode, ['disable', 'absent'], true))) {
+if ($runtimeMode === 'disabled' && ($opcacheEnabled || $opcacheCli || $jitBytes !== 0
+    || $cacheActive || $jitEnabled || $jitOn || ! in_array($jitMode, ['disable', 'absent'], true))) {
     http_response_code(503);
     exit;
 }

@@ -53,7 +53,8 @@ final class AuthenticationHttpServer
         $this->origin = $splitOrigins ? 'https://staff.kids.example.test' : $apiOrigin;
         $this->hostOverride = $splitOrigins ? 'api.kids.example.test' : null;
         $connection = DB::connection();
-        // Controlled comparison only. Normal regression retains its profile.
+        // CI explicitly selects the guarded, unoptimized HTTP server profile.
+        // Original runner defaults remain available for a separate experiment.
         $runtimeOptions = $runtimeMode === 'disabled'
             ? ['-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-d', 'opcache.jit=disable', '-d', 'opcache.jit_buffer_size=0']
             : [];
@@ -180,7 +181,7 @@ final class AuthenticationHttpServer
     private function runtimeProfile(): string
     {
         $output = $this->process->getErrorOutput();
-        preg_match('/KIDS_TEST_PHP_RUNTIME mode=(?:default|disabled) opcache_loaded=[01] enable=[01] enable_cli=[01] jit_buffer_bytes=[0-9]+ jit_mode=[a-z0-9]+/', $output, $match);
+        preg_match('/KIDS_TEST_PHP_RUNTIME mode=(?:default|disabled) opcache_loaded=[01] enable=[01] enable_cli=[01] jit_buffer_bytes=[0-9]+ jit_mode=[a-z0-9]+ cache_active=[01] jit_enabled=[01] jit_on=[01]/', $output, $match);
 
         return $match[0] ?? 'KIDS_TEST_PHP_RUNTIME not_observed';
     }
