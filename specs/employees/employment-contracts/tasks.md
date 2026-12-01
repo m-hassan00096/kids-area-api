@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Tasks
 
-> Status: 30/32 current checks; #267 24/24 ACs passed at exact head, #268 5/6 and Foundation 517/520 due three confirmed native PHP SIGSEGVs (139/11). T31 reopened, AC24 blocked, T32 open. Guarded core capture and CLI OPcache/JIT-disabled comparison pending exact-head CI; offending native component unknown. Draft PR #26; no merge/live operations.
+> Status: 31/32 tasks verified; all 24 backend ACs passed on exact tested #269 head 707fcd60143958a1c3cc8439c608abd6192be2ae (6/6, Foundation 520/69567). Both diagnostic profiles passed; native crash capture self-tested, zero actual cores. Earlier #268 SIGSEGV remains unexplained; not a causal fix. Documentation-only reconciliation CI pending; T32 requires explicit merge approval and merged-tree verification. Draft PR #26; no live operations.
 > Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## Execution rules
@@ -75,7 +75,7 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
+| [x] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
 | [ ] T32 | T31 | Review exact implementation head, all 24 ACs/evidence/inventory, update living handoff, explicit final merge authorization only to develop; verify resulting tree. |
 
 ## AC traceability
@@ -105,7 +105,7 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 | AC21 | T29 | Passed (#267) |
 | AC22 | T05,T08 | Passed (#267) |
 | AC23 | T31 | Passed (#267) |
-| AC24 | T31,T32 | Blocked (#268; #267 passed historically) |
+| AC24 | T31,T32 | Passed (#269; #268 failure retained) |
 
 ## Definition of done
 All 32 tasks verified at applicable gate, all 24 backend ACs passed, actual MySQL schema/forward/HTTP/authorization/race/fault/performance evidence, full regression and exact-head required CI, Pint/route cache/Composer checks, actual inventory and handoff. Expected 16 migrations, 52 routes, 43 definitions, 17 providers, nine essentials; verify not assume. Separate explicit final merge. Existing production release gates remain open; synthetic evidence does not verify actual hosting or deployment.
@@ -256,3 +256,7 @@ User-approved V1 termination reason/creator/last-editor scope is verified by act
 Exact documentation-only head `c2a82147cedbb06f0628cdf65c01b61d259502e1`, [CI #268](https://github.com/m-hassan00096/kids-area-api/actions/runs/46646704130) 5/6 successful. Contract job 142639777857 passed schema 3/158, forward 1/80, provisioning 13/329, Actions 4/317, isolated lifecycle 1/130, integration 12/1674, performance 4/8633, Pint461, all five transport modes 120/120. Other four legacy jobs passed. Foundation job [142639777806](https://github.com/m-hassan00096/kids-area-api/actions/runs/46646704130/job/142639777806): all focused steps passed (Authentication 41/1716, Identity 76/1791, Users/Avatar/Select 80/8147, Roles 35/7244); full PHPUnit 517/520 (66141 assertions), final Foundation Pint/route cache not run. Three transport errors: Actions scope/permissions/deletion trace5 DELETE 912.5ms last bootstrapping; performance at 500 employees trace9 GET 888.0ms last bootstrapping; at 10000 employees trace7 GET 910.3ms last handling. All connect_ms=0.1, starttransfer_ms=0, HTTP0/cURL52. Initial server_running=1; later_server_running=0, exit_code=139, term_signal=11 in all three. Native PHP server process SIGSEGV is established for #268, not the exact offending extension/function. No PHP shutdown/fatal logged; no proof of business failure, deadlock, or cause of earlier runs. PHP 8.2.36 with Zend OPcache 8.2.36 loaded; effective caching/JIT settings not measured in that run. Prior #267 acceptance evidence remains historical; current required full regression failed, reopen T31 and block AC24/T32. 30/32 current task checks; AC01–AC23 prior passed evidence retained, AC24 blocked current gate.
 
 User authorized native crash treatment. Candidate adds guarded runner-only core capture for original Foundation full PHPUnit and separate F02 Actions+Performance comparison (same eight test cases/four scales on distinct synthetic fixtures) with child PHP CLI OPcache and JIT disabled. Default profile and original required gates remain; comparison does not substitute for regression. Child verifies config and emits allowlisted settings. Capture only on GitHub-hosted Linux with exact disposable test DB environment; runner-only GDB installed if absent. Private temp directory, 256MiB per-core limit, temporary kernel.core_pattern restored on exit, deliberate standalone no-INI PHP signal self-test, GDB allowlisted native frame function/module/source basename/line, no args/locals/raw dump/artifact. Original test exit retained; unexpected native cores fail even if PHPUnit passed. No production config, schema, application dependencies, business change, test waiver, request replay or timeout increase. A/B is diagnostic, not definitive fix. If core capture fails or symbols are unavailable, record limitation. Review exact-head evidence and frames before targeted repair.
+
+## CI #269 gate restored (2026-12-01)
+
+Exact tested head `707fcd60143958a1c3cc8439c608abd6192be2ae`: 6/6, Foundation 520/69567, Contracts integration 12/1672, performance 4/8648, transport 120/120, disabled profile 8/9079. Both native capture self-tests passed; zero actual cores. T31 checked, AC24 passed at tested head, prior #268 native crash root cause unresolved. See [verification-evidence](verification-evidence.md) for effective settings and limits. New documentation-only head CI and T32 explicit merge/tree verification pending.

@@ -2,12 +2,17 @@
 
 > Snapshot: 2026-12-01 (Africa/Cairo)
 > Purpose: Resume Employees F02 — Employment Contracts implementation on feature/employment-contracts.
-> Status: F01 merged; F02 Draft PR #26. #267 green historically; #268 5/6, Foundation 517/520, three confirmed PHP child SIGSEGV (139/11). T31 reopened, 30/32 current tasks, AC24 blocked; T32/merge blocked. User authorized guarded native core capture and CLI OPcache/JIT comparison. Offending native component unknown, new CI pending. Section 0 is current; no production authorization.
+> Status: F01 merged; F02 Draft PR #26. #269 exact tested head 707fcd60143958a1c3cc8439c608abd6192be2ae 6/6, Foundation 520/69567, native self-tests passed, actual cores zero in both profiles. #268 native SIGSEGV component unresolved, no causal fix claimed. 31/32 tasks, 24/24 ACs at tested #269. Documentation-only reconciliation head CI pending, T32 explicit merge approval/tree check required. Section 0 current; no production authorization.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active feature branch (use develop after feature merge).
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Employees F02 Employment Contracts (2026-12-01)
+
+### CI #269 current gate restored (2026-12-01)
+
+Exact head `707fcd60143958a1c3cc8439c608abd6192be2ae`, [CI #269](https://github.com/m-hassan00096/kids-area-api/actions/runs/46653016023) 6/6. Foundation 520/69567, Pint461, route cache and Composer passed. Contracts 3/158 schema, 1/80 forward, 13/329 provision, 4/317 actions, 1/130 isolated lifecycle, 12/1672 integration, 4/8648 performance, 120/120 transport. Disabled OPcache/JIT 8/9079. Both GDB capture self-tests passed, actual test_exit=0 cores=0 frame_failures=0. Original 367 recorded profiles already had opcache.enable_cli=0 with extension loaded; disabled comparison 12 records had enable=0/enable_cli=0/JIT buffer=0, extension still loaded. No basis to attribute #268 SIGSEGV to OPcache or JIT; no actual crash stack, component unresolved. Keep diagnostics and fail native crashes. No speculative application/production edits. T31 restored (31/32), AC24 passed (24/24 at tested head); complete evidence in feature verification-evidence.md. Current commit reconciles documentation only. Verify new exact-head CI and diff from #269, then present PR #26 for explicit merge approval. T32 still requires merge and develop tree verification. Do not generate another docs-only commit merely to record its own successful CI; record final CI in PR review comment, update living handoff for actual next milestone through normal PR process. If CI fails, stop and diagnose actual failure before acceptance/merge. No deployment or real data operation authorized.
+
 
 ## CI #268 — native PHP SIGSEGV established; controlled runtime diagnosis (2026-12-01)
 
