@@ -20,12 +20,17 @@ final class AuthenticationHttpServer
 
     private int $trace = 0;
 
-    public function __construct(string $barrierDir, bool $proxy = false, bool $secure = false, bool $fullCost = false, bool $splitOrigins = false)
+    public function __construct(string $barrierDir, bool $proxy = false, bool $secure = false, bool $fullCost = false, bool $splitOrigins = false, bool $bareTransport = false)
     {
         if (! app()->environment('testing') || DB::connection()->getDatabaseName() !== 'kids_area_test'
             || DB::connection()->getConfig('username') !== 'kids_area_ci'
             || ! in_array(DB::connection()->getConfig('host'), ['127.0.0.1', 'localhost'], true)) {
             throw new RuntimeException('Unsafe authentication HTTP test environment.');
+        }
+
+        if ($bareTransport && (getenv('GITHUB_ACTIONS') !== 'true' || DB::connection()->getConfig('host') !== '127.0.0.1'
+            || (string) DB::connection()->getConfig('port') !== '3306' || DB::connection()->getConfig('unix_socket') || getenv('DB_URL') !== '')) {
+            throw new RuntimeException('Unsafe bare HTTP transport probe environment.');
         }
 
         $socket = stream_socket_server('tcp://127.0.0.1:0');
@@ -42,7 +47,7 @@ final class AuthenticationHttpServer
         $this->hostOverride = $splitOrigins ? 'api.kids.example.test' : null;
         $connection = DB::connection();
         $this->process = new Process(
-            [PHP_BINARY, '-d', 'post_max_size=4M', '-d', 'upload_max_filesize=2M', '-S', $address, base_path('tests/Support/authentication-router.php')],
+            [PHP_BINARY, '-d', 'post_max_size=4M', '-d', 'upload_max_filesize=2M', '-S', $address, base_path($bareTransport ? 'tests/Support/http-transport-probe-router.php' : 'tests/Support/authentication-router.php')],
             base_path(),
             [
                 'APP_ENV' => 'testing',
@@ -74,6 +79,7 @@ final class AuthenticationHttpServer
                 'LOG_LEVEL' => 'debug',
                 'IDENTITY_TEST_BARRIER_DIR' => $barrierDir,
                 'PHP_CLI_SERVER_WORKERS' => false,
+                'IDENTITY_TEST_BARE_TRANSPORT' => $bareTransport ? '1' : false,
             ],
             null,
             180,
@@ -115,6 +121,24 @@ final class AuthenticationHttpServer
         preg_match_all('/KIDS_TEST_HTTP_STAGE '.(string) $trace.' (entered|request_captured|application_loaded|bootstrapping|bootstrapped|checking_db|db_config_verified|db_verified|fixture_verified|handling|handled|sending|sent|terminated|fatal_[0-9]+|shutdown)\\b/', $output, $matches);
 
         return $matches[1] === [] ? 'none' : implode(',', $matches[1]);
+    }
+
+    public function observeAfterEmptyReply(int $trace): string
+    {
+        // Observe only the already-failed transfer; never send another request
+        // or change its result. A late phase/exit can distinguish an early
+        // disconnect from missing process output at the instant of failure.
+        $deadline = hrtime(true) + 500000000;
+        do {
+            $running = $this->pump();
+            $phases = $this->tracePhases($trace);
+            if (! $running || str_contains($phases, 'shutdown') || hrtime(true) >= $deadline) {
+                break;
+            }
+            usleep(20000);
+        } while (true);
+
+        return sprintf('later_server_running=%d later_phases=%s %s', (int) $running, $phases, $this->processOutcome());
     }
 
     public function processOutcome(): string

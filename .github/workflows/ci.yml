@@ -749,6 +749,7 @@ jobs:
           grep -q '^CONTRACT_PREFLIGHT_DDL {' "$RUNNER_TEMP/contract-preflight.log"
           grep -q '^CONTRACT_PREFLIGHT_RESULT {' "$RUNNER_TEMP/contract-preflight.log"
       - name: Verify registered F02 schema, model and populated forward migration
+        id: contract_fixture_ready
         run: |
           set -o pipefail
           vendor/bin/phpunit --list-tests --filter='EmploymentContractSchemaTest|EmploymentContractForwardMigrationTest' > "$RUNNER_TEMP/contract-schema-tests.txt"
@@ -826,3 +827,16 @@ jobs:
       - name: Verify formatting
         if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
         run: vendor/bin/pint --test -v
+      - name: Isolate native socket curl and Laravel HTTP transport
+        # Read-only diagnostic comparison, independent of domain test outcome.
+        # Keep the existing six jobs and all failing steps mandatory.
+        if: ${{ !cancelled() && steps.contract_fixture_ready.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          php -l tests/Support/http-transport-probe-router.php
+          php -l tests/Support/http-transport-preflight.php
+          php tests/Support/http-transport-preflight.php | tee "$RUNNER_TEMP/http-transport-preflight.log"
+          for mode in bare_socket bare_easy bare_multi laravel_easy laravel_multi; do
+            grep -Fq "\"mode\":\"$mode\"" "$RUNNER_TEMP/http-transport-preflight.log"
+          done
+          grep -q '^HTTP_TRANSPORT_RESULT {"passed":true,"modes":5}' "$RUNNER_TEMP/http-transport-preflight.log"

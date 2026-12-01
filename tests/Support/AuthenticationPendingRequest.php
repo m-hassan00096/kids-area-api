@@ -25,17 +25,24 @@ final class AuthenticationPendingRequest
     public function diagnostic(?int $result = null): string
     {
         $running = $this->pump();
+        $errno = $result ?? curl_errno($this->handle);
+        $phases = $this->server->tracePhases($this->trace);
+        $outcome = $this->server->processOutcome();
+        $later = $errno === CURLE_GOT_NOTHING ? $this->server->observeAfterEmptyReply($this->trace) : 'not_observed';
 
         return sprintf(
-            'trace=%d method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f server_running=%d phases=%s; %s; %s',
+            'trace=%d method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f connect_ms=%.1f starttransfer_ms=%.1f server_running=%d phases=%s; %s; %s; %s',
             $this->trace,
             $this->method,
-            $result ?? curl_errno($this->handle),
+            $errno,
             (int) curl_getinfo($this->handle, CURLINFO_RESPONSE_CODE),
             (float) curl_getinfo($this->handle, CURLINFO_TOTAL_TIME) * 1000,
+            (float) curl_getinfo($this->handle, CURLINFO_CONNECT_TIME) * 1000,
+            (float) curl_getinfo($this->handle, CURLINFO_STARTTRANSFER_TIME) * 1000,
             (int) $running,
-            $this->server->tracePhases($this->trace),
-            $this->server->processOutcome(),
+            $phases,
+            $outcome,
+            $later,
             $this->server->diagnostic(),
         );
     }
