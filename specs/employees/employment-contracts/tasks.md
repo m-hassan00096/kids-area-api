@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Tasks
 
-> Status: 30/32 current tasks; #269 exact-head 24/24 ACs passed historically. #270 dedicated contracts Integration 9/12 and Performance 3/4 failed with four native SIGSEGVs; disabled subset 8/8 passed, Foundation pending at observation. T31 reopened, AC24 blocked, T32 open. Native component unresolved; extended original-profile capture and matched four-group comparison pending CI. Draft PR #26; no merge/live operations.
+> Status: 31/32 tasks verified, 24/24 backend ACs passed at exact #271 head 4745f8858cec75d7d50206a0c503c2922ab203a8 (6/6, Foundation 520/69646). Both matched profiles passed all 21 cases, native capture self-tests passed, zero actual crashes. Prior #268/#270 SIGSEGV cause unresolved. Final documentation reconciliation CI and T32 explicit merge/tree verification pending. Draft PR #26; no production operations.
 > Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## Execution rules
@@ -75,7 +75,7 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
+| [x] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
 | [ ] T32 | T31 | Review exact implementation head, all 24 ACs/evidence/inventory, update living handoff, explicit final merge authorization only to develop; verify resulting tree. |
 
 ## AC traceability
@@ -105,7 +105,7 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 | AC21 | T29 | Passed (#267) |
 | AC22 | T05,T08 | Passed (#267) |
 | AC23 | T31 | Passed (#267) |
-| AC24 | T31,T32 | Blocked (#270; #269 passed historically) |
+| AC24 | T31,T32 | Passed (#271; #270 failure retained) |
 
 ## Definition of done
 All 32 tasks verified at applicable gate, all 24 backend ACs passed, actual MySQL schema/forward/HTTP/authorization/race/fault/performance evidence, full regression and exact-head required CI, Pint/route cache/Composer checks, actual inventory and handoff. Expected 16 migrations, 52 routes, 43 definitions, 17 providers, nine essentials; verify not assume. Separate explicit final merge. Existing production release gates remain open; synthetic evidence does not verify actual hosting or deployment.
@@ -264,3 +264,7 @@ Exact tested head `707fcd60143958a1c3cc8439c608abd6192be2ae`: 6/6, Foundation 52
 ## CI #270 gate blocked again (2026-12-01)
 
 Exact tested head `fdaf863852f9ef198d503b7dbfbf85c02722ace0`: dedicated job failed Integration 9/12 and Performance 3/4 with four confirmed child SIGSEGVs; disabled Actions+Performance 8/9080 passed but did not cover Integration. Foundation still running at observation. T31 reopened, AC24 blocked, T32 remains open. See [verification-evidence](verification-evidence.md) for PID/phase diagnostics and the coverage repair. Prior #269 passed evidence preserved. No causal fix or merge claim.
+
+## CI #271 gate restored (2026-12-01)
+
+Exact tested head `4745f8858cec75d7d50206a0c503c2922ab203a8`: 6/6, Foundation 520/69646, original and disabled matched contract profiles 21/21 each, all native capture self-tests passed, zero actual cores, transport 120/120. #270 Foundation passed 520/70080 but its dedicated failures remain. Restore T31/AC24 at #271; T32 remains open. See [verification-evidence](verification-evidence.md). No causal repair proven; final documentation reconciliation CI required, then record its result in PR review without another docs-only rerun.
