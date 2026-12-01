@@ -78,7 +78,7 @@ class EmployeeApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(['id'], array_keys($created));
         $path = '/employees/'.$id;
         $base = ['id' => $id, 'name' => $fields['name'], 'phone' => $fields['phone'], 'job' => ['id' => $job, 'name' => 'Fixture coach'], 'attendanceType' => 1, 'photo' => null, 'isActive' => 1];
-        $detail = $base + ['address' => $fields['address'], 'notes' => $fields['notes']];
+        $detail = $base + ['address' => $fields['address'], 'notes' => $fields['notes'], 'hireDate' => null];
         $this->assertSame($detail + ['account' => null], $this->data($this->send($browser, 'GET', $path)));
         $account = ['username' => 'Employees.Linked.Account', 'email' => 'fixture-employee@example.test', 'roleId' => $role->id, 'password' => self::PASSWORD, 'passwordConfirmation' => self::PASSWORD];
         $failed = $this->send($browser, 'POST', $path.'/account', $account, 'employees-real-account-rollback');
@@ -359,7 +359,7 @@ class EmployeeApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(1, User::count());
         $path = '/employees/'.$id;
         $item = ['id' => $id, 'name' => $fields['name'], 'phone' => $fields['phone'], 'job' => ['id' => $job, 'name' => $jobName], 'attendanceType' => 1, 'photo' => null, 'isActive' => 1];
-        $success($this->send($browser, 'GET', $path), 200, '', $item + ['address' => null, 'notes' => null, 'account' => null]);
+        $success($this->send($browser, 'GET', $path), 200, '', $item + ['address' => null, 'notes' => null, 'hireDate' => null, 'account' => null]);
         $success($this->send($browser, 'GET', '/employees'), 200, '', [
             'items' => [$item],
             'pagination' => ['total' => 1, 'currentPage' => 1, 'perPage' => 15, 'lastPage' => 1],

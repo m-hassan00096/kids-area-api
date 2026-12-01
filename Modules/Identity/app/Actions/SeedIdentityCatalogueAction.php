@@ -9,6 +9,7 @@ use Modules\Identity\Models\Role;
 use Modules\Identity\Services\ActivityCatalogueGrants;
 use Modules\Identity\Services\CustomerCatalogueGrants;
 use Modules\Identity\Services\EmployeesCatalogueGrants;
+use Modules\Identity\Services\EmploymentContractsCatalogueGrants;
 use Modules\Identity\Services\FamilyCatalogueGrants;
 use Modules\Identity\Services\IdentityMutex;
 use Modules\Identity\Support\PermissionCatalogue;
@@ -22,6 +23,7 @@ final class SeedIdentityCatalogueAction
         private readonly CustomerCatalogueGrants $customerGrants,
         private readonly FamilyCatalogueGrants $familyGrants,
         private readonly EmployeesCatalogueGrants $employeesGrants,
+        private readonly EmploymentContractsCatalogueGrants $contractsGrants,
     ) {}
 
     public function execute(): void
@@ -66,6 +68,7 @@ final class SeedIdentityCatalogueAction
                     $this->customerGrants->complete($manager, $reception, $permissions, fresh: true);
                     $this->familyGrants->complete($manager, $reception, $permissions, fresh: true);
                     $this->employeesGrants->complete($manager, $reception, $permissions, fresh: true);
+                    $this->contractsGrants->complete($manager, $reception, $permissions, fresh: true);
                 }
             }, 3); // Only this entirely replay-safe additive transaction may retry a deadlock.
         } finally {

@@ -22,8 +22,14 @@ final class AuthenticationBrowser
     public function prepare(string $method, string $path, ?array $data = null, array $options = []): AuthenticationPendingRequest
     {
         $server = $options['server'] ?? $this->server;
+        if (! $server->pump()) {
+            throw new RuntimeException('Isolated HTTP server stopped before request; '.$server->diagnostic());
+        }
+        $trace = $server->nextTrace();
         $headers = [
             'Accept' => 'application/json',
+            'Connection' => 'close',
+            'X-Identity-Test-Trace' => (string) $trace,
             'Origin' => $server->origin,
             'X-Identity-Test-Time' => (string) $this->timeMs,
         ];
@@ -59,8 +65,18 @@ final class AuthenticationBrowser
         if ($handle === false) {
             throw new RuntimeException('Unable to initialize synthetic HTTP request.');
         }
-        $pending = new AuthenticationPendingRequest($handle, $this);
+        $pending = new AuthenticationPendingRequest($handle, $this, $server, $method, $trace);
+        // The callback owns only the header array, not the pending object or
+        // its CurlHandle. Avoid retaining completed handles in a reference cycle.
+        $received = [];
+        $pending->headers = &$received;
         curl_setopt_array($handle, [
+            // Each synthetic request owns a direct loopback HTTP/1.1
+            // connection. Do not reuse a socket or inherit runner proxies.
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+            CURLOPT_PROXY => '',
+            CURLOPT_FRESH_CONNECT => true,
+            CURLOPT_FORBID_REUSE => true,
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_NOBODY => $method === 'HEAD',
             CURLOPT_HTTPHEADER => array_map(fn ($name, $value) => $name.': '.$value, array_keys($headers), $headers),
@@ -68,10 +84,10 @@ final class AuthenticationBrowser
             CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT => 25,
             CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use ($pending): int {
+            CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$received): int {
                 if (str_contains($line, ':')) {
                     [$name, $value] = explode(':', $line, 2);
-                    $pending->headers[strtolower(trim($name))][] = trim($value);
+                    $received[strtolower(trim($name))][] = trim($value);
                 }
 
                 return strlen($line);
@@ -88,7 +104,37 @@ final class AuthenticationBrowser
     {
         $pending = $this->prepare($method, $path, $data, $options);
 
-        return $pending->finish(curl_exec($pending->handle));
+        // Keep draining the isolated server's process pipes while HTTP is
+        // in flight, rather than blocking in curl_exec with undrained output.
+        // One handle, one request; never retry an uncertain outcome.
+        $multi = curl_multi_init();
+        try {
+            if (curl_multi_add_handle($multi, $pending->handle) !== CURLM_OK) {
+                throw new RuntimeException('Unable to add synthetic HTTP request.');
+            }
+            do {
+                do {
+                    $status = curl_multi_exec($multi, $running);
+                } while ($status === CURLM_CALL_MULTI_PERFORM);
+                $pending->pump();
+                if ($status !== CURLM_OK) {
+                    throw new RuntimeException('Synthetic HTTP multi failure: '.$status.'; '.$pending->diagnostic());
+                }
+                while ($message = curl_multi_info_read($multi)) {
+                    if ($message['msg'] === CURLMSG_DONE && $message['handle'] === $pending->handle) {
+                        return $pending->finish(curl_multi_getcontent($pending->handle), $message['result']);
+                    }
+                }
+                if ($running > 0 && curl_multi_select($multi, 0.02) === -1) {
+                    usleep(1000);
+                }
+            } while ($running > 0);
+
+            throw new RuntimeException('Synthetic HTTP finished without completion: '.$pending->diagnostic());
+        } finally {
+            curl_multi_remove_handle($multi, $pending->handle);
+            curl_multi_close($multi);
+        }
     }
 
     public function handshake(array $options = []): AuthenticationHttpResponse

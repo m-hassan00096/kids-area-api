@@ -50,7 +50,7 @@ class ActivityProvisioningTest extends IdentityDatabaseTestCase
         $seed->execute();
         $this->assertCount(10, IdentityPermissions::keys());
         $this->assertCount(6, IdentityPermissions::ESSENTIAL);
-        $this->assertCount(37, PermissionCatalogue::keys());
+        $this->assertCount(43, PermissionCatalogue::keys());
         $this->assertEquals(PermissionCatalogue::definitions()['activities.index'], Permission::findByName('activities.index', 'web')->alias_name);
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
         $this->assertSame($oldManager, $this->grantKeys($manager));

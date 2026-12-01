@@ -63,6 +63,8 @@ final class ActivityCatalogueGrants
             return false;
         }
 
+        // Only the atomic fresh seed may grant the full current catalogue.
+        // Historical explicit upgrades retain the original Activity grant set.
         $defaults = [
             [$manager, $fresh ? $keys : ActivityPermissions::keys()],
             [$reception, ActivityPermissions::RECEPTION],

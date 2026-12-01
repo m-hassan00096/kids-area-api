@@ -22,6 +22,14 @@ final class NormalizeEmployeesInput
         $path = $request->getPathInfo();
         $employee = preg_match('#\A/api/v1/employees/([1-9][0-9]*)\z#D', $path, $match) === 1
             && EmployeeInput::positiveToken($match[1]) !== null;
+        $contracts = preg_match('#\A/api/v1/employees/([1-9][0-9]*)/contracts(?:/([1-9][0-9]*)(/terminate)?)?\z#D', $path, $contractMatch) === 1
+            && EmployeeInput::positiveToken($contractMatch[1]) !== null
+            && (! isset($contractMatch[2]) || EmployeeInput::positiveToken($contractMatch[2]) !== null);
+        $contractCollection = $contracts && ! isset($contractMatch[2]);
+        $contractDelete = $contracts && isset($contractMatch[2]) && ! isset($contractMatch[3]) && $method === 'DELETE';
+        if ($contracts && ($real !== $method || $request->headers->has('X-HTTP-Method-Override'))) {
+            EmployeeInput::invalid('request');
+        }
         $create = $method === 'POST' && $path === '/api/v1/employees';
         $update = $method === 'PUT' && $employee;
         $mediaType = strtolower(trim(explode(';', (string) $request->headers->get('Content-Type'), 2)[0]));
@@ -33,12 +41,15 @@ final class NormalizeEmployeesInput
 
         $files = $request->files->all();
         if (in_array($method, ['GET', 'HEAD', 'DELETE'], true)) {
-            $index = in_array($method, ['GET', 'HEAD'], true) && in_array($path, ['/api/v1/jobs', '/api/v1/employees'], true);
-            if ((! $index && $request->query->count() !== 0) || $request->getContent() !== ''
+            $index = in_array($method, ['GET', 'HEAD'], true) && ($contractCollection || in_array($path, ['/api/v1/jobs', '/api/v1/employees'], true));
+            if ((! $index && ! $contractDelete && $request->query->count() !== 0) || $request->getContent() !== ''
                 || $request->request->count() !== 0 || $files !== []) {
                 EmployeeInput::invalid('request');
             }
-            if ($index) {
+            if ($contractDelete) {
+                $request->attributes->set('employees_input', $request->query->all());
+            }
+            if ($index && ! $contracts) {
                 $filter = $request->query->all()['filter'] ?? null;
                 if (is_array($filter) && is_string($filter['search'] ?? null) && mb_check_encoding($filter['search'], 'UTF-8')) {
                     $filter['search'] = Str::trim($filter['search']);
@@ -50,6 +61,9 @@ final class NormalizeEmployeesInput
         }
 
         if ($request->query->count() !== 0) {
+            EmployeeInput::invalid('request');
+        }
+        if ($contracts && ! $request->isJson()) {
             EmployeeInput::invalid('request');
         }
         if ($request->isJson()) {

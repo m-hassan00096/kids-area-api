@@ -19,8 +19,7 @@ final readonly class DeleteUserAction
         private UserRoleAssignment $roles,
         private CredentialRevocation $revocation,
         private AvatarLifecycle $avatars,
-        // No business references exist in the current schema. Future owning
-        // modules must register reviewed, named restrictive FK contracts.
+        // Additional owning modules may register reviewed restrictive FK names.
         private array $protectedUserForeignKeys = [],
     ) {}
 
@@ -43,7 +42,7 @@ final readonly class DeleteUserAction
                 if ($target->delete() !== true) {
                     throw new RuntimeException('Unable to delete User.');
                 }
-            }, $outcome, $this->protectedUserForeignKeys);
+            }, $outcome, array_values(array_unique([...$this->protectedUserForeignKeys, 'fk_contracts_created_by', 'fk_contracts_updated_by'])));
         } finally {
             $this->avatars->finish(null, $old, $outcome->fileOutcome());
         }

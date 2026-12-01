@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Specification
 
-> Status: conversation decisions reviewed 2026-11-30; written documentation draft for review. No implementation, AC01–AC24 Not Run. Baseline develop 41876814d26cf59f1e26698db98ed8fc0c96afc7, merged F01 PR #23. PR #24 handoff merged into develop 04d5a35a36d6172091ac348953b8ae62c91d86dd (documentation only; runtime baseline unchanged).
+> Status: Approved F02 backend; 24/24 ACs passed at exact #273 head ebfe08257c3898ef4a42c4c67612897c330c208d (6/6). Guarded HTTP test-runtime mitigation verified; earlier native offending component unresolved. Final Markdown reconciliation CI and explicit merge gate pending. No production authorization.
 > Sources: [Employees](../../../docs/03-modules/employees.md), [F01](../employees-core/spec.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## 1. Scope and stories
@@ -54,29 +54,31 @@ Existing Arabic ApiResponse/global handler, no data in failure, optional errors.
 ## 5. Acceptance criteria (backend)
 | ID | Acceptance evidence required | State |
 |---|---|---|
-| AC01 | Three compensation types created correctly | Not Run |
-| AC02 | Invalid types/amounts/null combinations rejected | Not Run |
-| AC03 | Inclusive dates, one day, invalid ranges | Not Run |
-| AC04 | Historical gaps/future creation, no retroactive replacement | Not Run |
-| AC05 | Open/finite boundary overlap rejected | Not Run |
-| AC06 | Explicit ID/version/reason confirmation, eligible atomic replacement | Not Run |
-| AC07 | Replacement failure rolls back predecessor | Not Run |
-| AC08 | Upcoming edits, inactive employee notes-only rule and overlap/date safeguards | Not Run |
-| AC09 | Started financial fields immutable, notes only | Not Run |
-| AC10 | Active termination, reason, no backdate/extension | Not Run |
-| AC11 | Upcoming hard delete only, no reopening | Not Run |
-| AC12 | Employee referenced deletion blocked, FK and race | Not Run |
-| AC13 | Employee/account/contract independence; inactive creation and financial/date edits denied | Not Run |
-| AC14 | Earliest hireDate including future, null and rehire | Not Run |
-| AC15 | Derived status/timezone boundaries | Not Run |
-| AC16 | Version conflict, actual/no-op increment behavior | Not Run |
-| AC17 | All permissions including compound, fresh revocation | Not Run |
-| AC18 | Scoped IDs, exact resources, no salary leakage | Not Run |
-| AC19 | All filters/sorts/pagination, stable ties | Not Run |
-| AC20 | Registry keys/values/auth/mixed denial | Not Run |
-| AC21 | Actual concurrent independent MySQL connections | Not Run |
-| AC22 | Named constraints and populated forward migration | Not Run |
-| AC23 | Query plans, bounded reads, measured performance | Not Run |
-| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Not Run |
+| AC01 | Three compensation types created correctly | Passed (#267) |
+| AC02 | Invalid types/amounts/null combinations rejected | Passed (#267) |
+| AC03 | Inclusive dates, one day, invalid ranges | Passed (#267) |
+| AC04 | Historical gaps/future creation, no retroactive replacement | Passed (#267) |
+| AC05 | Open/finite boundary overlap rejected | Passed (#267) |
+| AC06 | Explicit ID/version/reason confirmation, eligible atomic replacement | Passed (#267) |
+| AC07 | Replacement failure rolls back predecessor | Passed (#267) |
+| AC08 | Upcoming edits, inactive employee notes-only rule and overlap/date safeguards | Passed (#267) |
+| AC09 | Started financial fields immutable, notes only | Passed (#267) |
+| AC10 | Active termination, reason, no backdate/extension | Passed (#267) |
+| AC11 | Upcoming hard delete only, no reopening | Passed (#267) |
+| AC12 | Employee referenced deletion blocked, FK and race | Passed (#267) |
+| AC13 | Employee/account/contract independence; inactive creation and financial/date edits denied | Passed (#267) |
+| AC14 | Earliest hireDate including future, null and rehire | Passed (#267) |
+| AC15 | Derived status/timezone boundaries | Passed (#267) |
+| AC16 | Version conflict, actual/no-op increment behavior | Passed (#267) |
+| AC17 | All permissions including compound, fresh revocation | Passed (#267) |
+| AC18 | Scoped IDs, exact resources, no salary leakage | Passed (#267) |
+| AC19 | All filters/sorts/pagination, stable ties | Passed (#267) |
+| AC20 | Registry keys/values/auth/mixed denial | Passed (#267) |
+| AC21 | Actual concurrent independent MySQL connections | Passed (#267) |
+| AC22 | Named constraints and populated forward migration | Passed (#267) |
+| AC23 | Query plans, bounded reads, measured performance | Passed (#267) |
+| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Passed (#273; #272 failure retained) |
 
-No audit/control-compliance claim: actor/last editor and timestamps are not before/after history. Deployment, real migrations/grants/backups/restore not authorized. Review the written plan and tasks, exact-head CI and obtain separate documentation merge and implementation approvals.
+Final V1 scope review (2026-12-01): user agreed to continue with the approved current design after the independent termination-provenance limitation was disclosed. Retain termination reason, creator and last editor/timestamps only. Later notes changes may replace the last editor/time; do not claim separate termination actor/time or audit/change history. Preserve reason and effective end during notes edits. No additional fields or audit infrastructure.
+
+No audit/control-compliance claim: actor/last editor and timestamps are not before/after history. Deployment, real migrations/grants/backups/restore not authorized. Documentation approval/merge and separate implementation authorization were completed before PR #26. See final exact implementation evidence; verify the documentation-only reconciliation head and obtain explicit final implementation merge approval.

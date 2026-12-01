@@ -15,13 +15,36 @@ final readonly class EmployeeConstraintErrors
 
     public function translate(#[SensitiveParameter] QueryException $exception): QueryException|ValidationException|BusinessException
     {
-        if ($exception->getConnectionName() !== config('database.default')
-            || ($exception->errorInfo[0] ?? null) !== '23000') {
+        if ($exception->getConnectionName() !== config('database.default')) {
             return $exception;
         }
         $sql = strtolower(ltrim($exception->getSql()));
         $message = (string) ($exception->errorInfo[2] ?? '');
         $code = (int) ($exception->errorInfo[1] ?? 0);
+        $contractWrite = preg_match('/\A(?:insert\s+into|update)\s+\x60?employment_contracts\x60?\s/i', $sql) === 1;
+        if ($contractWrite && $code === 3819
+            && preg_match("/Check constraint '([^']+)' is violated\\.\\z/i", $message, $check) === 1) {
+            $field = match ($check[1]) {
+                'chk_contracts_type' => 'compensationType',
+                'chk_contracts_compensation' => 'request',
+                'chk_contracts_dates' => 'endDate',
+                'chk_contracts_version' => 'version',
+                'chk_contracts_notes_length' => 'notes',
+                'chk_contracts_reason' => 'reason',
+                default => null,
+            };
+            if ($field !== null) {
+                return ValidationException::withMessages([$field => ApiResponse::text('api.errors.validation')]);
+            }
+        }
+        if (($exception->errorInfo[0] ?? null) !== '23000') {
+            return $exception;
+        }
+        if ($contractWrite && $code === 1062
+            && preg_match("/ for key '([^']+)'\\z/", $message, $contractKey) === 1
+            && in_array($contractKey[1], ['uq_contracts_employee_start', 'employment_contracts.uq_contracts_employee_start'], true)) {
+            return new BusinessException(__('employees.contract_overlap'), 409, 'CONTRACT_OVERLAP');
+        }
         if ($code === 1062
             && preg_match('/\A(?:insert\s+into|update)\s+\x60?(jobs|employees)\x60?\s/i', $sql, $table) === 1
             && preg_match("/ for key '([^']+)'\\z/", $message, $key) === 1) {
@@ -41,6 +64,10 @@ final readonly class EmployeeConstraintErrors
             }
         }
         if (preg_match('/CONSTRAINT \x60([A-Za-z0-9_]+)\x60 FOREIGN KEY/', $message, $constraint) === 1) {
+            if ($code === 1451 && $constraint[1] === 'fk_contracts_employee'
+                && preg_match('/\Adelete\s+from\s+\x60?employees\x60?\s/i', $sql) === 1) {
+                return new BusinessException(__('employees.contract_employee_referenced'), 409, 'EMPLOYEE_REFERENCED');
+            }
             if ($code === 1451 && $constraint[1] === 'fk_employees_job'
                 && preg_match('/\Adelete\s+from\s+\x60?jobs\x60?\s/i', $sql) === 1) {
                 return new BusinessException(__('employees.job_referenced'), 409, 'JOB_REFERENCED');

@@ -14,7 +14,7 @@ trait AuthenticationRaceHarness
      * native SQL boundary; second is observed waiting on SQL, or completes
      * before release for deliberately noncontended stale-read/save races.
      */
-    private function race(AuthenticationPendingRequest $a, AuthenticationPendingRequest $b, ?string $contested): array
+    private function race(AuthenticationPendingRequest $a, AuthenticationPendingRequest $b, ?string $contested, string $case = 'native race'): array
     {
         $multi = curl_multi_init();
         $done = [];
@@ -25,12 +25,14 @@ trait AuthenticationRaceHarness
                 unlink($prefix.$name);
             }
         }
-        curl_multi_add_handle($multi, $a->handle);
+        $secondAdded = false;
 
         try {
-            $this->await($multi, $done, fn () => is_file($prefix.'first.held'), 'First request did not reach barrier.');
-            curl_multi_add_handle($multi, $b->handle);
-            $this->await($multi, $done, fn () => is_file($prefix.'second.ready'), 'Second independent server did not start.');
+            $this->assertSame(CURLM_OK, curl_multi_add_handle($multi, $a->handle));
+            $this->await($multi, $done, fn () => is_file($prefix.'first.held'), $case.': first request did not reach barrier.', pending: [$a], mustStayPending: [$a]);
+            $this->assertSame(CURLM_OK, curl_multi_add_handle($multi, $b->handle));
+            $secondAdded = true;
+            $this->await($multi, $done, fn () => is_file($prefix.'second.ready'), $case.': second independent server did not start.', pending: [$a, $b], mustStayPending: [$a]);
             $firstId = json_decode(file_get_contents($prefix.'first.ready'), true)['connection_id'];
             $secondId = json_decode(file_get_contents($prefix.'second.ready'), true)['connection_id'];
             $this->assertNotSame($firstId, $secondId);
@@ -59,41 +61,65 @@ trait AuthenticationRaceHarness
                     }
 
                     return false;
-                }, 'Second MySQL connection was not observed on the contested query.', 4);
+                }, $case.': second MySQL connection was not observed on the contested query.', 4, [$a, $b], [$a, $b]);
                 $this->assertArrayNotHasKey(spl_object_id($b->handle), $done);
             } else {
                 $this->await($multi, $done, function () use (&$done, $b): bool {
                     return isset($done[spl_object_id($b->handle)]);
-                }, 'Second request did not commit while first was held.');
+                }, $case.': second request did not commit while first was held.', pending: [$a, $b], mustStayPending: [$a]);
             }
             $this->assertArrayNotHasKey(spl_object_id($a->handle), $done);
             file_put_contents($prefix.'first.release', 'release');
             $this->await($multi, $done, function () use (&$done, $a, $b): bool {
                 return isset($done[spl_object_id($a->handle)], $done[spl_object_id($b->handle)]);
-            }, 'Requests did not finish after release.');
+            }, $case.': requests did not finish after release.', pending: [$a, $b]);
             $this->assertSame(CURLE_OK, $done[spl_object_id($a->handle)]);
             $this->assertSame(CURLE_OK, $done[spl_object_id($b->handle)]);
 
-            return [$a->finish(curl_multi_getcontent($a->handle)), $b->finish(curl_multi_getcontent($b->handle))];
+            return [$a->finish(curl_multi_getcontent($a->handle), $done[spl_object_id($a->handle)]), $b->finish(curl_multi_getcontent($b->handle), $done[spl_object_id($b->handle)])];
         } finally {
             file_put_contents($prefix.'first.release', 'release');
             curl_multi_remove_handle($multi, $a->handle);
-            curl_multi_remove_handle($multi, $b->handle);
+            if ($secondAdded) {
+                curl_multi_remove_handle($multi, $b->handle);
+            }
             curl_multi_close($multi);
         }
     }
 
-    private function await(CurlMultiHandle $multi, array &$done, callable $condition, string $failure, int $timeout = 7): void
+    /**
+     * @param  list<AuthenticationPendingRequest>  $pending
+     * @param  list<AuthenticationPendingRequest>  $mustStayPending
+     */
+    private function await(CurlMultiHandle $multi, array &$done, callable $condition, string $failure, int $timeout = 7, array $pending = [], array $mustStayPending = []): void
     {
         $deadline = microtime(true) + $timeout;
         do {
             do {
                 $status = curl_multi_exec($multi, $running);
             } while ($status === CURLM_CALL_MULTI_PERFORM);
-            $this->assertSame(CURLM_OK, $status);
+            foreach ($pending as $request) {
+                $request->pump();
+            }
+            $this->assertSame(CURLM_OK, $status, $failure);
             while ($message = curl_multi_info_read($multi)) {
                 if ($message['msg'] === CURLMSG_DONE) {
                     $done[spl_object_id($message['handle'])] = $message['result'];
+                }
+            }
+            // A completed transfer cannot subsequently reach a native
+            // barrier. Fail with its actual outcome instead of timing out
+            // generically. No retry, and the lock proof remains mandatory.
+            foreach ($pending as $request) {
+                $id = spl_object_id($request->handle);
+                if (isset($done[$id]) && $done[$id] !== CURLE_OK) {
+                    $this->fail($failure.' Transport error: '.$request->diagnostic($done[$id]));
+                }
+            }
+            foreach ($mustStayPending as $request) {
+                $id = spl_object_id($request->handle);
+                if (isset($done[$id])) {
+                    $this->fail($failure.' Completed prematurely: '.$request->diagnostic($done[$id]));
                 }
             }
             clearstatcache();
@@ -103,6 +129,7 @@ trait AuthenticationRaceHarness
             usleep(20000);
         } while (microtime(true) < $deadline);
 
-        $this->fail($failure);
+        $diagnostics = array_map(static fn (AuthenticationPendingRequest $request): string => $request->diagnostic($done[spl_object_id($request->handle)] ?? null), $pending);
+        $this->fail($failure.' '.implode(' | ', $diagnostics));
     }
 }

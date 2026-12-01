@@ -4,6 +4,7 @@ namespace Modules\Employees\Actions;
 
 use App\Exceptions\BusinessException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Modules\Employees\Models\Employee;
 use Modules\Employees\Services\EmployeeMutation;
 use Modules\Employees\Services\EmployeeMutationContext;
@@ -27,7 +28,11 @@ final readonly class DeleteEmployeeAction
                 if ($employee->user_id !== null) {
                     throw new BusinessException(__('employees.employee_referenced'), 409, 'EMPLOYEE_REFERENCED');
                 }
-                // No other owning Employee dependencies exist in V1.
+                if ($context->contractSchema && DB::table('employment_contracts')->useWritePdo()
+                    ->where('employee_id', $employee->id)->orderBy('id')->lockForUpdate()->first(['id']) !== null) {
+                    throw new BusinessException(__('employees.contract_employee_referenced'), 409, 'EMPLOYEE_REFERENCED');
+                }
+                // Future owning modules must register their actual dependencies.
                 $old = $employee->photo_path;
                 if ($employee->delete() !== true) {
                     throw new RuntimeException('Unable to delete Employee.');

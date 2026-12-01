@@ -5,9 +5,21 @@ on:
     branches:
       - develop
   workflow_dispatch:
+    inputs:
+      compare_original_http_runtime:
+        description: 'Investigate the original PHP HTTP server profile after required tests'
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
+
+# This applies only to guarded synthetic PHP HTTP child processes, not PHP-FPM,
+# application settings, Composer platform, database or production runtime.
+# PHP cli-server can enable OPcache even with opcache.enable_cli=0.
+env:
+  KIDS_TEST_HTTP_OPCACHE_MODE: disabled
 
 jobs:
   foundation:
@@ -175,7 +187,11 @@ jobs:
       - name: Run focused Roles tests
         run: php artisan test --filter=Roles
       - name: Run PHPUnit
-        run: php artisan test
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          bash -n tests/Support/native-crash-run.sh
+          bash tests/Support/native-crash-run.sh php artisan test
       - name: Check Laravel Pint
         run: vendor/bin/pint --test -v
       - name: Verify modular package CLI and approved Identity, Activities, People and Employees only
@@ -602,7 +618,7 @@ jobs:
           php artisan test --filter=IdentityScopeTest
           php artisan route:clear
           diff -u "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
-          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==46) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 46\n";' "$RUNNER_TEMP/employees-routes-before.json"
+          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==52) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 52\n";' "$RUNNER_TEMP/employees-routes-before.json"
       - name: Verify actual Employees schema and populated historical forward migration
         run: |
           set -o pipefail
@@ -684,3 +700,204 @@ jobs:
           grep -Fq 'EMPLOYEE_IMAGE_PERF ' "$RUNNER_TEMP/employee-performance.log"
       - name: Verify formatting before advancing Employees schema checkpoint
         run: vendor/bin/pint --test -v
+
+  contract-preflight:
+    name: Employment Contracts guarded MySQL preflight
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: kids_area_test
+          MYSQL_USER: kids_area_ci
+          MYSQL_PASSWORD: isolated_ci_only
+          MYSQL_ROOT_PASSWORD: isolated_root_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: kids_area_test
+      DB_USERNAME: kids_area_ci
+      DB_PASSWORD: isolated_ci_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      CONTRACT_PREFLIGHT_ISOLATED_JOB: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+      - name: Set up isolated application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+      - name: Inventory actual F01 baseline and affected consumers
+        run: |
+          git ls-files 'Modules/*/module.json' 'Modules/*/composer.json' 'Modules/*/database/migrations/*' 'tests/Feature/*Test.php' 'tests/Support/*'
+          git grep -n -E 'EmployeesPermissions::|EmployeesActivation::|PermissionCatalogue::|employees.core.v1|fixtureMigrationPaths|NormalizeEmployeesInput|RequireEmployeesCapability' -- Modules app routes database tests
+          php artisan module:list --no-ansi
+          php artisan route:list --no-ansi
+      - name: Verify candidate F02 DDL against exact isolated F01 baseline
+        run: |
+          set -o pipefail
+          php -l tests/Support/employment-contract-preflight.php
+          php tests/Support/employment-contract-preflight.php | tee "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_ENV {' "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_BASELINE {' "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_DDL {' "$RUNNER_TEMP/contract-preflight.log"
+          grep -q '^CONTRACT_PREFLIGHT_RESULT {' "$RUNNER_TEMP/contract-preflight.log"
+      - name: Verify registered F02 schema, model and populated forward migration
+        id: contract_fixture_ready
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmploymentContractSchemaTest|EmploymentContractForwardMigrationTest' > "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractSchemaTest::test_actual_migration_matches_verified_contract_schema' "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractSchemaTest::test_actual_contract_table_rejects_invalid_writes' "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractSchemaTest::test_models_casts_relations_hidden_fields_and_inclusive_status' "$RUNNER_TEMP/contract-schema-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractForwardMigrationTest::test_contract_forward_migration_preserves_populated_f01_baseline' "$RUNNER_TEMP/contract-schema-tests.txt"
+          php artisan test --filter=EmploymentContractSchemaTest
+          php artisan test --filter=EmploymentContractForwardMigrationTest | tee "$RUNNER_TEMP/contract-forward.log"
+          grep -q '^CONTRACT_FORWARD_MIGRATION {' "$RUNNER_TEMP/contract-forward.log"
+      - name: Verify contract catalogue activation, rollback, bootstrap and native concurrency
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmploymentContractProvisioningTest|test_overlapping_contract_provisions_serialize_once' > "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_upgrade_adds_six_only_and_never_restores_revoked_grants' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_activation_transition_matrix_preserves_f01_and_fails_closed' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_native_marker_rejection_rolls_back_six_grants_and_cache' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_contract_provisions_serialize_once' "$RUNNER_TEMP/contract-provisioning-tests.txt"
+          php artisan test --filter='EmploymentContractProvisioningTest|test_overlapping_contract_provisions_serialize_once'
+      - name: Verify contract input, locked business actions and Employee reference protection
+        id: contract_domain_gate
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmploymentContractActionsTest > "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_contract_input_transport_and_exact_compensation' "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_confirmed_replacement_and_insert_failure_rollback' "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_updates_versions_termination_and_future_delete' "$RUNNER_TEMP/contract-action-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_scope_permissions_and_employee_deletion_transition' "$RUNNER_TEMP/contract-action-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=EmploymentContractActionsTest
+      - name: Isolate linked employee account and contract lifecycle transport
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          php -l tests/Support/authentication-router.php
+          php -l tests/Support/AuthenticationHttpServer.php
+          php -l tests/Support/AuthenticationPendingRequest.php
+          vendor/bin/phpunit --list-tests --filter='test_registered_linked_account_lifecycle_rehire_and_reason_retention$' > "$RUNNER_TEMP/contract-lifecycle-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_linked_account_lifecycle_rehire_and_reason_retention' "$RUNNER_TEMP/contract-lifecycle-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter='test_registered_linked_account_lifecycle_rehire_and_reason_retention$'
+      - name: Verify actual F02 routes, privacy, independent MySQL races and commit outcomes
+        # Preserve the full integration gate even if the separate diagnostic
+        # lifecycle run fails; neither failure is waived.
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest' > "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_queries_exact_projection_filters_pagination_and_hire_date' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_mutations_replacement_inactive_notes_and_no_reopen' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_linked_account_lifecycle_rehire_and_reason_retention' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_activation_transition_and_cairo_calendar_boundary' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractAuthorizationHttpTest::test_all_six_routes_require_parent_and_specific_permission_before_lookup' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractAuthorizationHttpTest::test_real_nested_scope_transport_select_batches_and_private_data' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_overlapping_creation_and_confirmed_renewal_serialize_on_current_rows' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_stale_edit_delete_and_terminate_interleavings' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_employee_delete_and_stop_versus_contract_creation_both_orders' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractRaceHttpTest::test_native_waiting_contract_write_rechecks_permission_and_session_revocation' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractFaultHttpTest::test_actual_route_predecessor_update_insert_fault_and_lost_commit_acknowledgement' "$RUNNER_TEMP/contract-integration-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractFaultHttpTest::test_native_lock_timeout_and_post_commit_restore_failure_are_not_replayed' "$RUNNER_TEMP/contract-integration-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest'
+      - name: Measure contract reads writes and lock contention at four native MySQL scales
+        # Independent disposable fixtures; an integration failure still fails
+        # this job, but must not hide unrelated benchmark evidence.
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=EmploymentContractPerformanceTest > "$RUNNER_TEMP/contract-performance-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractPerformanceTest::test_measure_contract_queries_writes_and_contention_at_four_scales' "$RUNNER_TEMP/contract-performance-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=EmploymentContractPerformanceTest | tee "$RUNNER_TEMP/contract-performance.log"
+          for size in 200 500 2000 10000; do
+            grep -Fq "CONTRACT_PERF_SCALE {\"employees\":$size,\"initial_contracts\":$((size * 5))," "$RUNNER_TEMP/contract-performance.log"
+            grep -Fq "CONTRACT_EXPLAIN {\"employees\":$size," "$RUNNER_TEMP/contract-performance.log"
+            grep -Fq "CONTRACT_CONTENTION_PERF {\"employees\":$size," "$RUNNER_TEMP/contract-performance.log"
+          done
+      - name: Verify formatting
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
+        run: vendor/bin/pint --test -v
+      - name: Isolate native socket curl and Laravel HTTP transport
+        # Read-only diagnostic comparison, independent of domain test outcome.
+        # Keep the existing six jobs and all failing steps mandatory.
+        if: ${{ !cancelled() && steps.contract_fixture_ready.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          php -l tests/Support/http-transport-probe-router.php
+          php -l tests/Support/http-transport-preflight.php
+          php tests/Support/http-transport-preflight.php | tee "$RUNNER_TEMP/http-transport-preflight.log"
+          for mode in bare_socket bare_easy bare_multi laravel_easy laravel_multi; do
+            grep -Fq "\"mode\":\"$mode\"" "$RUNNER_TEMP/http-transport-preflight.log"
+          done
+          grep -q '^HTTP_TRANSPORT_RESULT {"passed":true,"modes":5}' "$RUNNER_TEMP/http-transport-preflight.log"
+      - name: Investigate original HTTP server profile on explicit dispatch
+        # Optional native-runtime experiment, not a substitute for the required
+        # 21 F02 cases above. Any failure in a requested experiment fails CI.
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.compare_original_http_runtime && steps.contract_fixture_ready.outcome == 'success' }}
+        env:
+          KIDS_TEST_HTTP_OPCACHE_MODE: default
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          bash -n tests/Support/native-crash-run.sh
+          php -l tests/Support/AuthenticationHttpServer.php
+          php -l tests/Support/authentication-router.php
+          result=0
+          compare_group() {
+            local group="$1" filter="$2" log="$RUNNER_TEMP/contract-original-profile-$1.log"
+            echo "NATIVE_PROFILE_COMPARISON group=$group profile=default"
+            if ! bash tests/Support/native-crash-run.sh php artisan test --filter="$filter" | tee "$log"; then
+              result=1
+            fi
+            if ! grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=default opcache_loaded=[01] enable=[01] enable_cli=[01] jit_buffer_bytes=[0-9]+ jit_mode=[a-z0-9]+ cache_active=[01] jit_enabled=[01] jit_on=[01] server_pid=' "$log"; then
+              echo "NATIVE_PROFILE_COMPARISON group=$group missing_verified_profile=1"
+              result=1
+            fi
+            if ! grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$log"; then
+              result=1
+            fi
+          }
+          compare_group actions 'EmploymentContractActionsTest'
+          compare_group isolated_lifecycle 'test_registered_linked_account_lifecycle_rehire_and_reason_retention$'
+          compare_group integration 'EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest'
+          compare_group performance 'EmploymentContractPerformanceTest'
+          for size in 200 500 2000 10000; do
+            grep -Fq "CONTRACT_PERF_SCALE {\"employees\":$size,\"initial_contracts\":$((size * 5))," "$RUNNER_TEMP/contract-original-profile-performance.log" || result=1
+            grep -Fq "CONTRACT_EXPLAIN {\"employees\":$size," "$RUNNER_TEMP/contract-original-profile-performance.log" || result=1
+            grep -Fq "CONTRACT_CONTENTION_PERF {\"employees\":$size," "$RUNNER_TEMP/contract-original-profile-performance.log" || result=1
+          done
+          exit "$result"

@@ -10,6 +10,7 @@ use Modules\Employees\Http\Resources\EmployeeListResource;
 use Modules\Employees\Http\Resources\EmployeeResource;
 use Modules\Employees\Models\Employee;
 use Modules\Identity\Services\EmployeeAccountProjection;
+use Modules\Identity\Services\EmploymentContractsActivation;
 use SensitiveParameter;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -18,7 +19,7 @@ final readonly class EmployeesQuery
 {
     private const COLUMNS = ['id', 'name', 'phone', 'job_id', 'attendance_type', 'photo_path', 'is_active'];
 
-    public function __construct(private EmployeeAccountProjection $accounts) {}
+    public function __construct(private EmployeeAccountProjection $accounts, private EmploymentContractsActivation $contracts) {}
 
     public function index(#[SensitiveParameter] array $criteria, #[SensitiveParameter] Request $request): array
     {
@@ -56,6 +57,7 @@ final readonly class EmployeesQuery
         $connection->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
 
         return $connection->transaction(function () use ($id, $request, $canViewAccount): array {
+            $contractsActive = $this->contracts->readyForRead();
             $columns = [...self::COLUMNS, 'address', 'notes'];
             if ($canViewAccount) {
                 $columns[] = 'user_id';
@@ -65,7 +67,11 @@ final readonly class EmployeesQuery
             abort_unless($employee instanceof Employee, 404);
             $account = $canViewAccount && $employee->user_id !== null ? $this->accounts->read((int) $employee->user_id) : null;
 
-            return (new EmployeeResource($employee, $canViewAccount, $account))->resolve($request);
+            $hireDate = $contractsActive
+                ? DB::table('employment_contracts')->useWritePdo()->where('employee_id', $id)->min('start_date')
+                : null;
+
+            return (new EmployeeResource($employee, $canViewAccount, $account, $contractsActive, $hireDate))->resolve($request);
         }, 1);
     }
 

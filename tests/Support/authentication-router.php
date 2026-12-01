@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\Route;
 use Modules\Activities\Models\Activity;
 use Modules\Employees\Http\Middleware\NormalizeEmployeesInput;
 use Modules\Employees\Http\Middleware\RequireEmployeesCapability;
+use Modules\Employees\Http\Middleware\RequireEmploymentContractsActivated;
 use Modules\Employees\Models\Employee;
+use Modules\Employees\Models\EmploymentContract;
 use Modules\Identity\Actions\DeleteUserAction;
 use Modules\Identity\Http\Controllers\UsersController;
 use Modules\Identity\Http\Middleware\FinalizeLoginSession;
@@ -37,6 +39,7 @@ use Tests\Support\EmployeeActionsProbe;
 use Tests\Support\EmployeeBoundaryProbe;
 use Tests\Support\EmployeeMutationProbe;
 use Tests\Support\EmployeePhotoFixture;
+use Tests\Support\EmploymentContractActionsProbe;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
 use Tests\Support\LegacyUsersFixture;
@@ -56,15 +59,75 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing'
     exit;
 }
 
+// Trace only numeric request ordinals and fixed phase names in the guarded
+// synthetic HTTP router. Never log URLs, bodies, headers or credentials.
+$testTrace = $_SERVER['HTTP_X_IDENTITY_TEST_TRACE'] ?? '';
+$tracePhase = static function (string $phase) use ($testTrace): void {
+    if (is_string($testTrace) && preg_match('/\\A[1-9][0-9]{0,8}\\z/', $testTrace) === 1) {
+        error_log('KIDS_TEST_HTTP_STAGE '.$testTrace.' '.$phase);
+    }
+};
+register_shutdown_function(static function () use ($tracePhase): void {
+    // Distinguish a PHP fatal shutdown from an early exit without logging
+    // exception messages, request data, paths or credentials.
+    $lastError = error_get_last();
+    if ($lastError !== null && in_array($lastError['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR], true)) {
+        $tracePhase('fatal_'.$lastError['type']);
+    }
+    $tracePhase('shutdown');
+});
+$tracePhase('entered');
+
+// The child itself must confirm the comparison profile, not its parent CLI.
+$runtimeMode = getenv('IDENTITY_TEST_HTTP_OPCACHE_MODE') === 'disabled' ? 'disabled' : 'default';
+$opcacheLoaded = extension_loaded('Zend OPcache');
+$opcacheEnabled = $opcacheLoaded && (bool) ini_get('opcache.enable');
+$opcacheCli = $opcacheLoaded && (bool) ini_get('opcache.enable_cli');
+$jitBytes = $opcacheLoaded ? ini_parse_quantity((string) ini_get('opcache.jit_buffer_size')) : 0;
+$jitMode = $opcacheLoaded ? (string) ini_get('opcache.jit') : 'absent';
+if (preg_match('/\A(?:disable|off|on|tracing|function|absent|[0-9]{1,4})\z/', $jitMode) !== 1) {
+    $jitMode = 'other';
+}
+// The CLI-server SAPI is not the ordinary CLI SAPI. Inspect the live
+// accelerator status as well as configuration, without script/file listings.
+$opcacheStatus = $opcacheLoaded && function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+$cacheActive = is_array($opcacheStatus) && ($opcacheStatus['opcache_enabled'] ?? false);
+$jitEnabled = is_array($opcacheStatus) && ($opcacheStatus['jit']['enabled'] ?? false);
+$jitOn = is_array($opcacheStatus) && ($opcacheStatus['jit']['on'] ?? false);
+if ($testTrace === '1') {
+    error_log(sprintf(
+        'KIDS_TEST_PHP_RUNTIME mode=%s opcache_loaded=%d enable=%d enable_cli=%d jit_buffer_bytes=%d jit_mode=%s cache_active=%d jit_enabled=%d jit_on=%d',
+        $runtimeMode,
+        (int) $opcacheLoaded,
+        (int) $opcacheEnabled,
+        (int) $opcacheCli,
+        max(0, $jitBytes),
+        $jitMode,
+        (int) $cacheActive,
+        (int) $jitEnabled,
+        (int) $jitOn,
+    ));
+}
+if ($runtimeMode === 'disabled' && ($opcacheEnabled || $opcacheCli || $jitBytes !== 0
+    || $cacheActive || $jitEnabled || $jitOn || ! in_array($jitMode, ['disable', 'absent'], true))) {
+    http_response_code(503);
+    exit;
+}
+
 $request = Request::capture();
+$tracePhase('request_captured');
 $app = require __DIR__.'/../../bootstrap/app.php';
+$tracePhase('application_loaded');
 $app->instance('request', $request);
 $kernel = $app->make(Kernel::class);
+$tracePhase('bootstrapping');
 $kernel->bootstrap();
+$tracePhase('bootstrapped');
 config()->set('identity-browser.throttle_cleanup_lottery', [0, 100]);
 // Random GC may take unrelated session locks before a targeted SQL barrier.
 // Make the synthetic harness deterministic; probe-events explicitly forces GC.
 config()->set('session.lottery', [0, 100]);
+$tracePhase('checking_db');
 $connection = DB::connection();
 if (! $app->environment('testing') || $connection->getDatabaseName() !== 'kids_area_test'
     || $connection->getDriverName() !== 'mysql' || $connection->getConfig('username') !== 'kids_area_ci'
@@ -72,12 +135,14 @@ if (! $app->environment('testing') || $connection->getDatabaseName() !== 'kids_a
     http_response_code(503);
     exit;
 }
+$tracePhase('db_config_verified');
 $server = $connection->selectOne('SELECT DATABASE() AS db, CURRENT_USER() AS principal, VERSION() AS version, @@default_storage_engine AS engine, CONNECTION_ID() AS connection_id');
 if ($server->db !== 'kids_area_test' || ! str_starts_with($server->principal, 'kids_area_ci@') || ! str_starts_with($server->version, '8.') || $server->engine !== 'InnoDB' || $app->runningInConsole()) {
     http_response_code(503);
     exit;
 }
 
+$tracePhase('db_verified');
 $time = $request->headers->get('X-Identity-Test-Time');
 if (is_string($time) && ctype_digit($time)) {
     Carbon::setTestNow(Carbon::createFromTimestampMs((int) $time, 'UTC'));
@@ -92,6 +157,7 @@ if (is_string($barrierDir) && dirname($barrierDir) === sys_get_temp_dir()
     http_response_code(503);
     exit;
 }
+$tracePhase('fixture_verified');
 $barrier = $request->headers->get('X-Identity-Test-Barrier');
 $mode = $request->headers->get('X-Identity-Test-Mode');
 if ($request->headers->get('X-Identity-Test-Legacy-Users') === '1' && $request->is('api/v1/users', 'api/v1/users/*')) {
@@ -103,6 +169,13 @@ if (is_string($mode) && str_starts_with($mode, 'employees-real-')) {
     if ($mode === 'employees-real-account-rollback') {
         Employee::saved(static fn () => throw new RuntimeException('Synthetic linked account reference fault.'));
     }
+}
+// Additional F02 native fault modes are isolated and use the real registered routes.
+if (is_string($mode) && str_starts_with($mode, 'employees-real-contract-')
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket'))) {
+    http_response_code(503);
+    exit;
 }
 // Activity-specific fault and barrier modes use the same guarded CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'activity-')
@@ -278,6 +351,52 @@ if (is_string($mode) && in_array($mode, [
             Route::match([$method], '/api/v1/'.$path, [EmployeeActionsProbe::class, $action])
                 ->where(['job' => '[1-9][0-9]*', 'employee' => '[1-9][0-9]*'])
                 ->middleware([RequireEmployeesCapability::class.':'.$capabilities, NormalizeEmployeesInput::class]);
+        }
+    });
+}
+
+if (in_array($mode, ['contracts-create-rollback', 'employees-real-contract-insert-rollback'], true)) {
+    EmploymentContract::creating(static function (EmploymentContract $candidate): never {
+        $confirmation = request()->input('closePreviousContract');
+        $previous = is_array($confirmation)
+            ? DB::table('employment_contracts')->where('employee_id', $candidate->employee_id)
+                ->where('id', $confirmation['id'])->first(['end_date', 'version', 'termination_reason'])
+            : null;
+        // Prove the intended fault really ran after the predecessor DML
+        // in the same native transaction, not at an earlier failing step.
+        $closed = DB::transactionLevel() === 1 && $previous !== null
+            && $previous->end_date !== null
+            && (int) $previous->version === $confirmation['version'] + 1
+            && $previous->termination_reason === $confirmation['reason'];
+        request()->attributes->set('_test_contract_predecessor_closed', $closed);
+        throw new RuntimeException('Synthetic contract insert fault: synthetic-redaction-sentinel');
+    });
+}
+
+// F02 input and domain probes exist only in this guarded CI router.
+if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    EmployeePhotoFixture::configure($barrierDir.'/employee-storage');
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])->group(function (): void {
+        foreach ([
+            ['GET', 'employees/{employee}/contracts', 'index', 'index'],
+            ['GET', 'employees/{employee}/contracts/{contract}', 'show', 'show'],
+            ['POST', 'employees/{employee}/contracts', 'store', 'store'],
+            ['PUT', 'employees/{employee}/contracts/{contract}', 'update', 'update'],
+            ['DELETE', 'employees/{employee}/contracts/{contract}', 'destroy', 'delete'],
+            ['POST', 'employees/{employee}/contracts/{contract}/terminate', 'terminate', 'terminate'],
+        ] as [$method, $path, $action, $permission]) {
+            Route::match([$method], '/api/v1/'.$path, [EmploymentContractActionsProbe::class, $action])
+                ->where(['employee' => '[1-9][0-9]*', 'contract' => '[1-9][0-9]*'])
+                ->middleware([
+                    RequireEmployeesCapability::class.':employees.employees.show,employees.contracts.'.$permission,
+                    RequireEmploymentContractsActivated::class,
+                    NormalizeEmployeesInput::class,
+                ]);
         }
     });
 }
@@ -515,7 +634,7 @@ if ($inspect) {
         }
     }
     if ($request->is('api/v1/employees', 'api/v1/employees/*', 'api/v1/jobs', 'api/v1/jobs/*')) {
-        foreach (['name', 'phone', 'address', 'notes', 'username', 'email', 'filter.search'] as $field) {
+        foreach (['name', 'phone', 'address', 'notes', 'username', 'email', 'filter.search', 'monthlySalary', 'classRate', 'reason', 'closePreviousContract.reason'] as $field) {
             $value = $request->input($field);
             if (is_string($value) && strlen($value) >= 8) {
                 $familySecrets[] = $value;
@@ -625,11 +744,13 @@ $familyWrites = 0;
 $employeeReads = 0;
 $employeeWrites = 0;
 $employeeAccountReads = 0;
+$contractReads = 0;
+$contractWrites = 0;
 $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_start' => null];
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -694,6 +815,15 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     if (str_starts_with($sql, 'select id, username, email, is_active from users')
         || str_starts_with($sql, 'select r.id, r.name, r.guard_name from model_has_roles as mr')) {
         $employeeAccountReads++;
+    }
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom employment_contracts\b/', $sql) === 1) {
+        $contractReads++;
+        if ($request->is('api/v1/selects')) {
+            $selectReads++;
+        }
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) employment_contracts\b/', $sql) === 1) {
+        $contractWrites++;
     }
     $customerSelect = str_starts_with($sql, 'select') && preg_match('/\bfrom customers\b/', $sql) === 1;
     if ($customerSelect) {
@@ -831,11 +961,16 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         throw new RuntimeException('Synthetic Family reference lookup failure.');
     }
     $hit = match ($mode) {
+        'employees-real-contract-hold-role-revoke' => str_starts_with($sql, 'delete from role_has_permissions '),
+        'employees-real-contract-hold-insert' => str_starts_with($sql, 'insert into employment_contracts '),
+        'employees-real-contract-hold-update' => str_starts_with($sql, 'update employment_contracts set '),
+        'employees-real-contract-hold-delete' => str_starts_with($sql, 'delete from employment_contracts '),
         'employees-real-hold-job-insert' => str_starts_with($sql, 'insert into jobs '),
         'employees-real-hold-job-update' => str_starts_with($sql, 'update jobs set '),
         'employees-real-hold-job-delete' => str_starts_with($sql, 'delete from jobs '),
         'employees-real-hold-insert' => str_starts_with($sql, 'insert into employees '),
-        'employees-real-hold-update', 'employees-real-performance-hold-update' => str_starts_with($sql, 'update employees set '),
+        'employees-real-hold-update' => str_starts_with($sql, 'update employees set '),
+        'employees-real-performance-hold-update' => str_starts_with($sql, 'update employees set ') || str_starts_with($sql, 'update employment_contracts set '),
         'employees-real-hold-delete' => str_starts_with($sql, 'delete from employees '),
         'employees-real-hold-account-insert' => $userInsert,
         'employees-real-hold-account-update' => $userWrite,
@@ -956,7 +1091,9 @@ if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-acti
 if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     memory_reset_peak_usage();
 }
+$tracePhase('handling');
 $response = $kernel->handle($request);
+$tracePhase('handled');
 if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $response->headers->set('X-Test-Php-Peak-Bytes', (string) memory_get_peak_usage(true));
     $usage = getrusage();
@@ -1019,6 +1156,13 @@ if (is_string($rolesOutcome)) {
 if ($diagnostic !== null) {
     $response->headers->set('X-Test-Exception-Class', $diagnostic);
 }
+if (in_array($mode, ['contracts-actions', 'contracts-create-rollback', 'employees-real-contract-insert-rollback'], true)) {
+    $site = $request->attributes->get('_test_contract_failure_site');
+    if (is_string($site)) {
+        $response->headers->set('X-Test-Contract-Failure-Site', $site);
+    }
+    $response->headers->set('X-Test-Contract-Predecessor-Closed', $request->attributes->get('_test_contract_predecessor_closed') === true ? '1' : '0');
+}
 $response->headers->set('X-Test-Credential-Reads', (string) $credentialReads);
 $response->headers->set('X-Test-Users-Target-Reads', (string) $usersTargetReads);
 $response->headers->set('X-Test-Users-Sensitive-Reads', (string) $usersSensitiveReads);
@@ -1068,6 +1212,8 @@ foreach (['calls', 'wait', 'commits'] as $metric) {
 $response->headers->set('X-Test-Employees-Timeout-Statements', (string) $restoreStatements);
 $response->headers->set('X-Test-Employees-Reads', (string) $employeeReads);
 $response->headers->set('X-Test-Employees-Writes', (string) $employeeWrites);
+$response->headers->set('X-Test-Contracts-Reads', (string) $contractReads);
+$response->headers->set('X-Test-Contracts-Writes', (string) $contractWrites);
 $response->headers->set('X-Test-Employees-Account-Reads', (string) $employeeAccountReads);
 foreach (['code', 'count'] as $metric) {
     if ($request->attributes->has('_test_employees_mysql_'.$metric)) {
@@ -1125,8 +1271,8 @@ if ($inspect) {
     $familyVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query[0]) === 1)
         || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(children|guardians)\b/i', $query['query']) === 1);
     $response->headers->set('X-Test-Family-Sensitive-Query-Visible', $familyVisible ? '1' : '0');
-    $employeeVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query[0]) === 1)
-        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs)\b/i', $query['query']) === 1);
+    $employeeVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs|employment_contracts)\b/i', $query[0]) === 1)
+        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs|employment_contracts)\b/i', $query['query']) === 1);
     $response->headers->set('X-Test-Employees-Sensitive-Query-Visible', $employeeVisible ? '1' : '0');
     $response->headers->set('X-Test-Employees-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Employees lock timeout restoration failed.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Family lock timeout restoration failed.') ? '1' : '0');
@@ -1202,5 +1348,8 @@ if ($inspect) {
     $response->headers->set('X-Test-Redacted', $safe && $restored ? '1' : '0');
     $response->headers->set('X-Test-Safe-Report', str_contains($log, 'API operation failed.') ? '1' : '0');
 }
+$tracePhase('sending');
 $response->send();
+$tracePhase('sent');
 $kernel->terminate($request, $response);
+$tracePhase('terminated');

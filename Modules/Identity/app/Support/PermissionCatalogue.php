@@ -14,7 +14,7 @@ final class PermissionCatalogue
     public static function definitions(): array
     {
         $definitions = [];
-        foreach ([IdentityPermissions::CATALOGUE, ActivityPermissions::CATALOGUE, CustomerPermissions::CATALOGUE, FamilyPermissions::CATALOGUE, EmployeesPermissions::CATALOGUE] as $catalogue) {
+        foreach ([IdentityPermissions::CATALOGUE, ActivityPermissions::CATALOGUE, CustomerPermissions::CATALOGUE, FamilyPermissions::CATALOGUE, EmployeesPermissions::CATALOGUE, EmployeesPermissions::CONTRACT_CATALOGUE] as $catalogue) {
             if (array_intersect_key($definitions, $catalogue) !== []) {
                 throw new LogicException('Duplicate permission catalogue key.');
             }
