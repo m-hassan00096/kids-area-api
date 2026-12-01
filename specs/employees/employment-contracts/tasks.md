@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Tasks
 
-> Status: 20/32 checked. CI #266 final 4/6, Foundation 518/520, isolated lifecycle 0/1, integration 10/12, performance 2/4 (all cURL52 transport failures), dedicated Pint459 passed. Controlled bare/native socket/easy/multi vs Laravel health diagnostic candidate pending CI; no root cause proven. V1 provenance scope resolved. No AC accepted; Draft PR #26, no merge/live operations.
+> Status: 31/32 verified; AC01–AC24 passed at exact implementation head abb010f5b775b39f8cb8b4ed3aca25d8e9caabe5, CI #267 6/6. Documentation-only reconciliation head CI pending. Intermittent cURL52 not reproduced, root cause not proven; retain diagnostics. T32 awaits final exact-head check, explicit merge approval and post-merge tree verification. Draft PR #26; no live operations.
 > Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## Execution rules
@@ -47,9 +47,9 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
 | [x] T17 | T16 | Create contract for active employee; exact terms, historical gaps/future, no overlap, version1; actual action tests. |
-| [ ] T18 | T17 | Atomic confirmed replacement of eligible active open predecessor only, ID/version/reason and dual permissions, no historical shortening except same-day replacement; rollback if new insert fails. |
+| [x] T18 | T17 | Atomic confirmed replacement of eligible active open predecessor only, ID/version/reason and dual permissions, no historical shortening except same-day replacement; rollback if new insert fails. |
 | [x] T19 | T16 | Update upcoming terms for active employees with valid new start >= today; inactive employee or started contract notes-only; no-op and version behavior, locked current state recheck. |
-| [ ] T20 | T16 | Terminate active contract only, reason and end >= today, shorten not extend, no reopen/backdate; version check. |
+| [x] T20 | T16 | Terminate active contract only, reason and end >= today, shorten not extend, no reopen/backdate; version check. |
 | [x] T21 | T16 | Delete upcoming unprotected contract only, version check; no automatic reopening. |
 | [x] T22 | T17–T21 | Protect employee deletion under current lock with indexed contract check and real RESTRICT FK; handle preactivation table absence, migrated schema without marker and inconsistent marker safely; preserve photo/account behavior. |
 
@@ -57,55 +57,55 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T23 | T08,T13 | Contract queries with strict Spatie filters, stable sort, 15/100 pagination and derived status; bounded reads. |
-| [ ] T24 | T23 | Explicit list/detail resources, canonical money strings, employee detail hireDate MIN only after F02 activation (exact F01 shape before activation); unchanged employee list/account projection. |
-| [ ] T25 | T17–T24 | Thin controller and six nested routes; extend RequireEmployeesCapability for distinct positive contract ID without overwriting employee target, permissions before scoped lookup, JSON-only transport, activation and response envelopes; verify route cache. |
-| [ ] T26 | T12,T25 | Two enum Select providers, reviewed authorization, all-or-nothing registry, existing providers intact; no contract reads. |
+| [x] T23 | T08,T13 | Contract queries with strict Spatie filters, stable sort, 15/100 pagination and derived status; bounded reads. |
+| [x] T24 | T23 | Explicit list/detail resources, canonical money strings, employee detail hireDate MIN only after F02 activation (exact F01 shape before activation); unchanged employee list/account projection. |
+| [x] T25 | T17–T24 | Thin controller and six nested routes; extend RequireEmployeesCapability for distinct positive contract ID without overwriting employee target, permissions before scoped lookup, JSON-only transport, activation and response envelopes; verify route cache. |
+| [x] T26 | T12,T25 | Two enum Select providers, reviewed authorization, all-or-nothing registry, existing providers intact; no contract reads. |
 
 ## Phase G — Integration, security and reliability
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T27 | T26 | Actual HTTP business scenarios, inactive edit matrix, all input/response contracts including query-only DELETE/index filters, 2000-character text limits and date/timezone boundaries; preserve F01 transport. |
-| [ ] T28 | T27 | Authorization/IDOR/compound permissions, session/CSRF, no salary leakage, Select mixed denial and no-store tests. |
-| [ ] T29 | T28 | Independent MySQL connections: overlapping create/renewal, stale updates, delete/stop races, fresh permission/session revocation, timeout; verify final state. |
-| [ ] T30 | T29 | Actual fault injection between closure and insert and at commit/cleanup boundaries; prove atomic rollback/known commit/unknown safe outcome, no replay. |
+| [x] T27 | T26 | Actual HTTP business scenarios, inactive edit matrix, all input/response contracts including query-only DELETE/index filters, 2000-character text limits and date/timezone boundaries; preserve F01 transport. |
+| [x] T28 | T27 | Authorization/IDOR/compound permissions, session/CSRF, no salary leakage, Select mixed denial and no-store tests. |
+| [x] T29 | T28 | Independent MySQL connections: overlapping create/renewal, stale updates, delete/stop races, fresh permission/session revocation, timeout; verify final state. |
+| [x] T30 | T29 | Actual fault injection between closure and insert and at commit/cleanup boundaries; prove atomic rollback/known commit/unknown safe outcome, no replay. |
 
 ## Phase H — Performance and final delivery
 
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
-| [ ] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
+| [x] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
 | [ ] T32 | T31 | Review exact implementation head, all 24 ACs/evidence/inventory, update living handoff, explicit final merge authorization only to develop; verify resulting tree. |
 
 ## AC traceability
 
 | AC | Tasks | State |
 |---|---|---|
-| AC01 | T06,T17,T27 | Not Run |
-| AC02 | T05,T13,T27 | Not Run |
-| AC03 | T05,T13,T27 | Not Run |
-| AC04 | T17,T18,T27 | Not Run |
-| AC05 | T15,T17,T29 | Not Run |
-| AC06 | T18,T27 | Not Run |
-| AC07 | T18,T30 | Not Run |
-| AC08 | T19,T27 | Not Run |
-| AC09 | T19,T27 | Not Run |
-| AC10 | T20,T27 | Not Run |
-| AC11 | T21,T27 | Not Run |
-| AC12 | T22,T29 | Not Run |
-| AC13 | T17,T27 | Not Run |
-| AC14 | T24,T27 | Not Run |
-| AC15 | T06,T23,T24,T27 | Not Run |
-| AC16 | T15,T19,T29 | Not Run |
-| AC17 | T09–T14,T28 | Not Run |
-| AC18 | T24,T28 | Not Run |
-| AC19 | T23,T27 | Not Run |
-| AC20 | T26,T28 | Not Run |
-| AC21 | T29 | Not Run |
-| AC22 | T05,T08 | Not Run |
-| AC23 | T31 | Not Run |
-| AC24 | T31,T32 | Not Run |
+| AC01 | T06,T17,T27 | Passed (#267) |
+| AC02 | T05,T13,T27 | Passed (#267) |
+| AC03 | T05,T13,T27 | Passed (#267) |
+| AC04 | T17,T18,T27 | Passed (#267) |
+| AC05 | T15,T17,T29 | Passed (#267) |
+| AC06 | T18,T27 | Passed (#267) |
+| AC07 | T18,T30 | Passed (#267) |
+| AC08 | T19,T27 | Passed (#267) |
+| AC09 | T19,T27 | Passed (#267) |
+| AC10 | T20,T27 | Passed (#267) |
+| AC11 | T21,T27 | Passed (#267) |
+| AC12 | T22,T29 | Passed (#267) |
+| AC13 | T17,T27 | Passed (#267) |
+| AC14 | T24,T27 | Passed (#267) |
+| AC15 | T06,T23,T24,T27 | Passed (#267) |
+| AC16 | T15,T19,T29 | Passed (#267) |
+| AC17 | T09–T14,T28 | Passed (#267) |
+| AC18 | T24,T28 | Passed (#267) |
+| AC19 | T23,T27 | Passed (#267) |
+| AC20 | T26,T28 | Passed (#267) |
+| AC21 | T29 | Passed (#267) |
+| AC22 | T05,T08 | Passed (#267) |
+| AC23 | T31 | Passed (#267) |
+| AC24 | T31,T32 | Passed (#267) |
 
 ## Definition of done
 All 32 tasks verified at applicable gate, all 24 backend ACs passed, actual MySQL schema/forward/HTTP/authorization/race/fault/performance evidence, full regression and exact-head required CI, Pint/route cache/Composer checks, actual inventory and handoff. Expected 16 migrations, 52 routes, 43 definitions, 17 providers, nine essentials; verify not assume. Separate explicit final merge. Existing production release gates remain open; synthetic evidence does not verify actual hosting or deployment.
@@ -161,3 +161,92 @@ User authorized test-only diagnostic follow-up on PR #26. Candidate adds correla
 Exact head `70bab67deef1df7f0cbf899f5b0422c366400ca3`, [CI #266](https://github.com/m-hassan00096/kids-area-api/actions/runs/46627143358): **4/6 jobs succeeded** (Activity Catalogue, Customer, Family, Employees). Contract job 142571764709: DDL/schema/model 3/158, forward 1/80, provisioning 13/329, Actions 4/317, Pint459 passed; isolated lifecycle 0/1 (26 assertions, trace4 account POST, 1231.4ms, last handling); actual integration 10/12 (1694 assertions: predecessor fault POST 1175.3ms last bootstrapping, stale edit race PUT 1214.7ms last handling); performance 2/4 (6089 assertions: 200 employees GET 1210.5ms last bootstrapping, 2000 employees POST 1183.3ms last handling). Foundation job 142571764544 518/520, 69452 assertions: confirmed replacement POST 774.1ms last handling and activation/calendar GET 690.1ms last bootstrapping. Focused auth 41/1679, Identity 76/1791, users/avatars/selects 80/8080, Roles 35/7159 passed. Foundation Pint/route-cache final steps not run after PHPUnit failed. All seven transport failures cURL52/status0; no fatal/shutdown/exit/signal observed at initial snapshot. Lifecycle passed in the full integration and Foundation runs; performance 4/4 passed in Foundation. No proven business logic defect or proven infrastructure-only cause. Keep failed steps visible.
 
 User authorized continuing diagnosis. Candidate introduces one guarded diagnostic preflight, independent of contract domain results after the native schema gate. A separate bare PHP CLI router serves fixed synthetic GET/POST replies without Composer, Laravel, sessions or DB access. Compare 24 distinct requests in each of five modes: native socket (no cURL), same prepared libcurl easy handle, existing browser multi loop against bare router, and easy/multi against existing Laravel /up health route. Bare delays fixed at 0/20/100/900/1300ms; each mode uses a fresh server, stops on first failure, and all modes are attempted independently. These are finite diagnostic samples, not a load test or proof of absence of a defect. Parent verifies actual CI-only MySQL 8 principal and fixture; no migration or business writes in the probe. Actual test harness adds connect/start-transfer timings and at most 500ms of post-error observation for cURL52 only, without replay, timeout change or changing the failed outcome. Existing routes, tests, race barriers, performance and formatting gates preserved. The comparison must be run and its results read before changing runtime or claiming a cause. No additional package, production operation or merge. T01–T17,T19,T21–T22 checked (20/32), 0/24 ACs accepted, T32 blocked.
+
+## CI #267 — exact implementation verification and final acceptance review (2026-12-01)
+
+Exact implementation head `abb010f5b775b39f8cb8b4ed3aca25d8e9caabe5`, [CI #267](https://github.com/m-hassan00096/kids-area-api/actions/runs/46640954981) completed **6/6 successful**. Contract job [142619659596](https://github.com/m-hassan00096/kids-area-api/actions/runs/46640954981/job/142619659596), Foundation job [142619659526](https://github.com/m-hassan00096/kids-area-api/actions/runs/46640954981/job/142619659526), Family 142619659083, Activity 142619659788, Customer 142619659848, Employees 142619659849. PHP 8.2.36, MySQL 8.0.46, Linux, libcurl 8.18.0. Candidate DDL 28/28; actual schema/model 3/158, populated forward 1/80, provisioning/concurrency 13/329, Actions 4/317, isolated registered lifecycle 1/130, actual integration 12/1677 (4 API, 2 authorization/privacy, 4 independent race, 2 fault methods), performance 4/8650, Pint461. Foundation focused Activity 19/535 and API 16/1568, Activity performance 2/1226, Authentication 41/1694, Identity 76/1791, Users/Avatar/Select 80/8128, Roles 35/7202, full PHPUnit **520/69894**, Pint461; Composer validate/platform/audit successful (no reported security advisory); cached and uncached 52 routes, module/scope checks passed. All required checks green. The approved inventory is verified against actual tests and logs: 16 migrations (one new 000016, old 15 preserved), 52 routes, 43 permission definitions, 17 booted providers, nine essentials unchanged; 14 contract columns, four indexes, three restrictive FKs, six CHECKs. Exact comparison to approved develop shows one new migration and no dependency/module-manifest changes.
+
+### Transport isolation and residual risk
+All 120/120 distinct requests succeeded: bare_socket 24/24, bare_easy 24/24, bare_multi 24/24 (maximum observed 1301ms each; fixed synthetic delays up to 1300ms); laravel_easy 24/24 (max 293.8ms), laravel_multi 24/24 (max 292.2ms). Isolated lifecycle and full integration/Regression all passed, including previously failing tests. **The root cause of the earlier intermittent cURL52 is not established and no causal fix is claimed.** Earlier #265/#266 failure evidence remains above; finite isolated samples cannot establish permanent reliability or a production SLA. No retry, test waiver, timeout change, runtime change, or new dependencies. Retain diagnostics and treat any new transport failure as a real gate failure, not an acceptable flaky retry. Documentation-only reconciliation below triggers a fresh exact-head CI as a further verification checkpoint, not an attempt to overwrite failed history.
+
+### T31 measured performance at exact successful head
+HTTP wall medians (ms); three samples per case; five contracts per employee, 10% linked staff, 13 read cases and five writes at each scale. No production load/SLA inference.
+
+| Employees | Contracts | Contract list | Contract detail | Employee list 100/page | Employee detail hireDate | Static selects |
+|---:|---:|---:|---:|---:|---:|---:|
+| 200 | 1000 | 49.818 | 35.735 | 31.767 | 33.537 | 26.551 |
+| 500 | 2500 | 45.708 | 32.594 | 30.596 | 31.268 | 24.860 |
+| 2000 | 10000 | 48.950 | 35.299 | 35.546 | 34.082 | 26.178 |
+| 10000 | 50000 | 48.786 | 33.430 | 31.444 | 31.209 | 25.576 |
+
+| Write | 200 | 500 | 2000 | 10000 | 10000 Manager lock median | 10000 transaction median | Total SQL |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| create | 69.466 | 68.231 | 79.869 | 130.135 | 102.180 | 102.937 | 78 |
+| edit | 71.518 | 67.899 | 81.681 | 144.865 | 112.482 | 113.297 | 78 |
+| delete | 67.313 | 65.360 | 72.230 | 101.044 | 71.687 | 72.527 | 78 |
+| terminate | 69.417 | 65.874 | 73.301 | 102.147 | 71.799 | 72.613 | 78 |
+| replacement | 69.974 | 70.801 | 79.509 | 134.002 | 105.491 | 106.285 | 79 |
+
+| Employees | Second client lock wait range (ms) | Two-client pair wall range (ms) |
+|---:|---:|---:|
+| 200 | 28.793–35.595 | 226.010–287.637 |
+| 500 | 26.154–35.953 | 225.143–265.531 |
+| 2000 | 30.712–42.039 | 245.636–286.215 |
+| 10000 | 38.573–52.855 | 306.312–346.531 |
+
+Largest fixture (50,000 contracts) equivalent EXPLAIN/ANALYZE evidence:
+
+| Shape | Index / access | Actual plan observation |
+|---|---|---|
+| count | uq_contracts_employee_start / ref | -> Aggregate: count(0)  (cost=1.25 rows=1) (actual time=0.00942..0.00947 rows=1 loops=1)
+    -> Covering index lookup on employment_contracts using uq_contracts_employee_start (employee_id=1)  (cost=0.752 rows=5) (actual time=0.00622..0.00794 rows=5 loops=1)
+ |
+| page | uq_contracts_employee_start / ref | -> Limit: 15 row(s)  (cost=1.25 rows=5) (actual time=0.0202..0.0221 rows=5 loops=1)
+    -> Index lookup on employment_contracts using uq_contracts_employee_start (employee_id=1) (reverse)  (cost=1.25 rows=5) (actual time=0.0198..0.0214 rows=5 loops=1)
+ |
+| detail | PRIMARY / const | -> Limit: 1 row(s)  (cost=0..0 rows=1) (actual time=571e-6..631e-6 rows=1 loops=1)
+    -> Rows fetched before execution  (cost=0..0 rows=1) (actual time=61e-6..61e-6 rows=1 loops=1)
+ |
+| active | uq_contracts_employee_start / range | -> Limit: 15 row(s)  (cost=1.61 rows=1.2) (actual time=0.0177..0.0198 rows=1 loops=1)
+    -> Filter: ((employment_contracts.end_date is null) or (employment_contracts.end_date >= DATE'2026-12-01'))  (cost=1.61 rows=1.2) (actual time=0.0174..0.0194 rows=1 loops=1)
+        -> Index range scan on employment_contracts using uq_contracts_employee_start over (employee_id = 1 AND start_date <= '2026-12-01') (reverse), with index condition: ((employment_contracts.employee_id = 1) and (employment_contracts.start_date <= DATE'2026-12-01'))  (cost=1.61 rows=3) (actual time=0.0166..0.0181 rows=3 loops=1)
+ |
+| hire_date | optimized away / optimized away | -> Rows fetched before execution  (cost=0..0 rows=1) (actual time=80e-6..120e-6 rows=1 loops=1)
+ |
+| overlap | uq_contracts_employee_start / range | -> Sort: employment_contracts.id  (cost=2.06 rows=4) (actual time=0.0278..0.0279 rows=1 loops=1)
+    -> Filter: ((employment_contracts.end_date is null) or (employment_contracts.end_date >= DATE'2026-12-21'))  (cost=2.06 rows=4) (actual time=0.0207..0.0215 rows=1 loops=1)
+        -> Index range scan on employment_contracts using uq_contracts_employee_start over (employee_id = 1 AND start_date <= '2026-12-26'), with index condition: ((employment_contracts.employee_id = 1) and (employment_contracts.start_date <= DATE'2026-12-26'))  (cost=2.06 rows=4) (actual time=0.0123..0.0202 rows=4 loops=1)
+ |
+
+Contract default list has two contract-domain reads / 27 total statements, detail one / 26, employee list zero contract-domain reads / 15 total, employee detail indexed MIN one / 25, static Selects zero contract-domain reads / 15 total. Largest default list median PHP peak 4 MiB, detail 2 MiB, writes 6 MiB. Global Manager lock create median grows from 38.509ms at 200 employees to 102.180ms at 10,000; shared authority/viability work remains a measured scaling watchpoint. Maintain existing serialization; no new index, cache, or lock change justified on these fixtures. Extremely long individual histories/high write concurrency and operational host/backup/restore remain outside these measurements.
+
+### Acceptance traceability — final tested implementation evidence
+
+| AC | Actual source evidence in #267 (suite names abbreviated) | State at tested implementation head |
+|---|---|---|
+| AC01 | Actions::native_contract_input_transport_and_exact_compensation; API queries/projections; Schema three types | Passed |
+| AC02 | 28 candidate DDL cases; actual Schema negative writes; Actions strict JSON/type/decimal/unused field rejection | Passed |
+| AC03 | Schema inclusive dates; Actions one-day and invalid range/input cases; API Cairo midnight | Passed |
+| AC04 | Actions historical gaps/future creation and rejected backdated replacement; API out-of-order retained starts | Passed |
+| AC05 | Actions open overlap and finite inclusive end-boundary update rejection; Race overlapping create and confirmed renewal | Passed |
+| AC06 | Actions stale/mismatched confirmation and actual replacement, Authorization dual permission, API mutation, Race renewal | Passed |
+| AC07 | Actions verified predecessor update before injected insert fault and exact snapshot rollback; Fault actual route rollback and lost commit acknowledgement | Passed |
+| AC08 | Actions future terms/no-op/overlap/inactive matrix; API registered future edit, inactive full-form denial and notes-only | Passed |
+| AC09 | Actions started terms denial/notes-only; API lifecycle expired notes edited by different staff without rewriting financial terms | Passed |
+| AC10 | Actions active shortening, blank reason/backdate/extension rejection and retained reason; API termination/lifecycle; V1 creator/last-editor semantics only | Passed |
+| AC11 | Actions and API upcoming hard delete/version checks, predecessor not reopened; Race stale delete | Passed |
+| AC12 | Schema named RESTRICT FK; Actions preactivation/migrated guard; API employee reference rejection; Race both employee-delete interleavings | Passed |
+| AC13 | Actions inactive creation/terms restrictions; registered lifecycle account link, termination while active, stop/login revocation, explicit re-enable and independent contracts; Race stop vs create | Passed |
+| AC14 | API null/future/earliest retained hireDate, registered lifecycle rehire; unchanged employee list; performance indexed MIN | Passed |
+| AC15 | Schema derived inclusive enum; API statuses/filter agreement at Cairo midnight; no persisted status | Passed |
+| AC16 | Actions no-op, stale/max version and exact version increments; Race edit/delete/terminate and lifecycle | Passed |
+| AC17 | Provisioning 13/329 and exact grant/nine essentials; Authorization six route matrix + dual permission; Race fresh revoke/disable/session authority | Passed |
+| AC18 | Authorization nested scope/IDOR/CSRF and safe failures; exact API projections and no salary in employee/Me; protected query and fault redaction | Passed |
+| AC19 | API four sorts and four filters, inclusive range, pages/clamp/empty, code explicit ID tie-break (unique employee/start disallows tied dates within parent), bounded reads; query input rejection | Passed |
+| AC20 | Authorization exact Arabic Select values, order, compound/mixed denial and zero contract reads; Family/Employees booted provider inventory regression | Passed |
+| AC21 | Race four methods use independent real MySQL connections and required barriers; Fault native lock timeout and no replay | Passed |
+| AC22 | 28/28 candidate DDL; Schema 3/158; Forward 1/80 and all 15 old migration records/schema/rows/photo bytes preserved; repeat no-op | Passed |
+| AC23 | Performance 4/8650; six EXPLAIN + ANALYZE shapes x four scales; bounded reads, memory and actual native contention; measurements below, not production SLA | Passed |
+| AC24 | Exact implementation head abb010f5b775b39f8cb8b4ed3aca25d8e9caabe5 CI #267 6/6; Foundation 520/69894, Pint461, route cache 52, locked Composer validate/platform/audit; isolated lifecycle 1/130 and 120/120 transport comparison. Documentation-only head CI pending. | Passed |
+
+User-approved V1 termination reason/creator/last-editor scope is verified by actual isolated lifecycle and registered integration: later notes editor/time can replace last editor/time, reason and end date retained; no independent closure actor/time or audit history. All backend functional criteria and the implementation gate at #267 are satisfied; T18/T20 and T23–T31 checked (31/32). AC01–AC24 Passed at the verified implementation head; new reconciliation commit contains documentation only, final delivery requires its own green CI. T32 remains unchecked because it includes explicit user merge approval and post-merge tree verification. PR #26 remains Draft until reconciliation head CI is verified; then present for review and request explicit merge to develop. No production migration/grant/deployment, real data, host SLA, or operational backup/restore authorization. No further runtime edits without evidence.

@@ -1,6 +1,6 @@
 # Employees — Module Reference
 
-> Status: F01 merged in PR #23; F02 written documentation draft for review, 0/32 tasks verified, 24 ACs Not Run. Explicit documentation merge and separate implementation authorization required. See F01 [spec](../../specs/employees/employees-core/spec.md), [plan](../../specs/employees/employees-core/plan.md), [tasks](../../specs/employees/employees-core/tasks.md) and F02 section 10.
+> Status: F01 merged in PR #23; F02 implementation in Draft PR #26, 31/32 tasks verified and 24/24 backend ACs passed at exact implementation head abb010f5b775b39f8cb8b4ed3aca25d8e9caabe5 (CI #267 6/6). Documentation-only head CI, explicit merge approval and merge-tree check pending. See F01 [spec](../../specs/employees/employees-core/spec.md), [plan](../../specs/employees/employees-core/plan.md), [tasks](../../specs/employees/employees-core/tasks.md) and F02 section 10.
 > Baseline: develop `41876814d26cf59f1e26698db98ed8fc0c96afc7`, F01 merged PR #23, final CI 46419777790 successful. PR #24 handoff merged into develop 04d5a35a36d6172091ac348953b8ae62c91d86dd (documentation only; runtime baseline unchanged). Delivery order: Employees Core then Employment Contracts review.
 > Sources: [Project Overview](../00-overview/project-overview.md), [Backend Architecture](../01-architecture/backend-architecture.md), [Identity](identity.md), [API](../02-standards/api-standards.md), [Database](../02-standards/database-standards.md), [Permissions](../02-standards/permissions-standards.md), [AI Workflow](../02-standards/ai-workflow-rules.md).
 
@@ -11,7 +11,7 @@ Employees owns job titles, employee records and employment contract history. Kee
 | Feature | Scope |
 |---|---|
 | F01 — Employees Core | Jobs, employee general information, optional login account creation/editing from the employee, status lifecycle and read/select contracts |
-| F02 — Employment Contracts | Effective-dated compensation terms and contract history, reviewed documentation draft |
+| F02 — Employment Contracts | Effective-dated compensation terms and contract history, backend implementation verified; merge pending |
 
 F01 does not implement shifts, attendance, schedules, class delivery, leave, deductions, payroll calculation/payout, Finance posting, trainer assignment, frontend implementation, public file access other than the explicitly approved Employee photo exception, generic HR/audit infrastructure, queues, scheduler, Redis, or new dependencies. Workforce owns shifts/attendance and operational schedule changes. Activities owns group/class scheduling and trainer assignments; Payroll owns compensation calculations and approved snapshots; Finance owns actual payments.
 
@@ -104,7 +104,7 @@ All routes /api/v1, stateful Sanctum, active staff/role/session and CSRF, existi
 | POST | /employees/{id}/account | identity.users.create AND employees.employees.show |
 | PUT | /employees/{id}/account | identity.users.update AND employees.employees.show |
 
-F01 has 12 business route definitions; no /jobs/{id}/status, /employees/{id}/status, independent GET account or dedicated GET /employees/{id}/photo. Account mutations additionally require employees.employees.show, checked before target lookup and under the mutation lock. No standalone account delete, arbitrary userId or independent photo write. Legacy Identity route changes are approved target behavior in section 5; image delivery is direct public URL only. F01 verified net +9 route definitions (46 total); F02 targets six further routes pending actual verification.
+F01 has 12 business route definitions; no /jobs/{id}/status, /employees/{id}/status, independent GET account or dedicated GET /employees/{id}/photo. Account mutations additionally require employees.employees.show, checked before target lookup and under the mutation lock. No standalone account delete, arbitrary userId or independent photo write. Legacy Identity route changes are approved target behavior in section 5; image delivery is direct public URL only. F01 verified net +9 route definitions (46 total); F02 adds six verified nested routes (52 total, cached and uncached).
 
 ## 8. Images and privacy
 
@@ -118,7 +118,7 @@ Implementation plan must select a narrowly scoped public photo directory, opaque
 
 Use /api/v1/selects?selects=jobs,attendanceTypes,employeeStatuses,jobStatuses,roles. All authorized before reads, one to five keys, complete eligible options, value/label only, no option cap or pagination, stable order. Four new providers; reuse existing roles (active web roles, existing Identity authorization). jobs active only, numeric id and name, deterministic name/id; attendanceTypes SHIFT/CLASS Arabic labels; employeeStatuses/jobStatuses 0/1 Arabic labels. Exact provider allowlists by purpose in spec: jobs for employee create/update/index filter; static attendance/status providers for relevant views/writes, no grant to unrelated actors. Existing roles provider unchanged unless separately reviewed. No users Select, no speculative trainers/employees Select before owning Groups/Workforce requirements. Inactive details remain visible when authorized; eligibility rechecked at save.
 
-## 10. Employment Contracts — F02 (reviewed scope, implementation pending)
+## 10. Employment Contracts — F02 (reviewed scope, implementation verified; merge pending)
 
 The third tab of Employee detail manages current, past and future contracts; no standalone screen or paper attachments. Employee can exist without login or contract. One employee has multiple nonoverlapping effective-dated contracts. Monthly fixed (1), per actually delivered class (2), combined (3); relevant positive DECIMAL(12,2) amounts, unused amounts null, exact decimal strings in API. Start required, end optional, inclusive calendar dates in configured business timezone; gaps and one-day terms allowed. Derived status upcoming (1), active (2), expired (3); no stored status. hireDate derived from earliest retained start including a future-only contract, null without contract, detail only after F02 activation; preserve F01 detail shape before activation. No pay fields on employee.
 
@@ -130,7 +130,7 @@ Workforce owns shifts, attendance and leave; Activities owns class occurrence, t
 
 ## 11. Acceptance review and delivery gates
 
-F01 implementation merged in PR #23; final verified 40/40 tasks and 20/20 backend ACs recorded in PR #23 and merged handoff PR #24. F01 spec/plan/tasks closure status reconciled in this documentation PR; prior measurements remain historical. F02 criteria Not Run; see F02 artifacts. F01 acceptance coverage remains:
+F01 implementation merged in PR #23; final verified 40/40 tasks and 20/20 backend ACs recorded in PR #23 and merged handoff PR #24. F01 spec/plan/tasks closure status reconciled in this documentation PR; prior measurements remain historical. F02 backend criteria 24/24 passed on exact implementation head CI #267, 31/32 tasks verified; final documentation-head gate and explicit merge remain. See [verification evidence](../../specs/employees/employment-contracts/verification-evidence.md), including unresolved prior intermittent cURL52. F01 acceptance coverage remains:
 - Unique job name, default active, rename/state full PUT, referenced job deactivation/delete conflicts including inactive employees.
 - General employee create/edit without account, nullable unique phone, job eligibility, photo input/replace/removal, authenticated write permissions, direct public photo URL or null, no exposure of other private files, valid enum and exact output.
 - Optional account create/edit via employee, duplicate concurrent creation, atomic rollback/no orphan, name projection, no credential leak, protected founder and last viable administration, disabled employee cannot acquire active account.
@@ -138,4 +138,4 @@ F01 implementation merged in PR #23; final verified 40/40 tasks and 20/20 backen
 - List/detail/filter/pagination/Select contracts, no N+1, independent permissions and all-or-nothing lookups, safe Arabic errors and privacy. Native MySQL constraints/concurrency/fault tests, real HTTP session/CSRF, performance measurement, locked Composer/Pint/route cache and previous feature regression.
 - Existing historical migrations and dependencies unchanged; real guarded MySQL 8 and synthetic fixtures only. No production data, migration, grants, hosting operation or deployment approval implied.
 
-Next: verify exact-head F02 documentation PR CI, obtain explicit documentation merge approval, then separate implementation authorization. Identity/permissions target supersession is documented in their owning references. The technical cutover and public photo serving/backup are planning and release gates. Merge documentation only with explicit approval; implementation on separate feature branch after separate authorization. F02 documentation review is now in progress; implementation remains deferred until separate authorization.
+Next: verify the F02 documentation-only reconciliation head CI, present PR #26 for explicit merge approval, and verify the merged develop tree only after approval. Identity/permissions target supersession is documented in their owning references. Technical cutover, host public photo security and coherent backup/restore remain separate release gates. Prior intermittent HTTP transport failure was not reproduced in #267 but its cause is unproven; retain diagnostic tests and require green CI. No deployment or real data operation authorized.
