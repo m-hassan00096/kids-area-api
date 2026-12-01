@@ -2,12 +2,17 @@
 
 > Snapshot: 2026-12-01 (Africa/Cairo)
 > Purpose: Resume Employees F02 — Employment Contracts implementation on feature/employment-contracts.
-> Status: F01 merged; F02 Draft PR #26. #269 exact tested head 707fcd60143958a1c3cc8439c608abd6192be2ae 6/6, Foundation 520/69567, native self-tests passed, actual cores zero in both profiles. #268 native SIGSEGV component unresolved, no causal fix claimed. 31/32 tasks, 24/24 ACs at tested #269. Documentation-only reconciliation head CI pending, T32 explicit merge approval/tree check required. Section 0 current; no production authorization.
+> Status: F01 merged; F02 Draft PR #26. #270 original-profile contracts Integration 9/12 and Performance 3/4 failed four confirmed child SIGSEGVs (139/11), disabled subset 8/8 passed. Foundation still running at observation. #269 green historical evidence retained. 30/32 current tasks, AC24 blocked, T32 open. Extended capture on original groups + matched disabled-profile comparison pending; native component unknown. No merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active feature branch (use develop after feature merge).
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Employees F02 Employment Contracts (2026-12-01)
+
+### CI #270 — native crash recurred (2026-12-01)
+
+Exact head `fdaf863852f9ef198d503b7dbfbf85c02722ace0`, [CI #270](https://github.com/m-hassan00096/kids-area-api/actions/runs/46660800933). Dedicated [job 142689480563](https://github.com/m-hassan00096/kids-area-api/actions/runs/46660800933/job/142689480563) failed Integration 9/1509 (9 of 12) and Performance 3/6559 (3 of 4; 10000 scale), four SIGSEGV with exit139/signal11; PID5135/5398/5528/6019. Two last bootstrapping, two handling. All cURL52/HTTP0. Original profile enable_cli=0, OPcache extension loaded and JIT buffer configured. No native wrapper around those original failing steps. Disabled Actions+Performance 8/9080 and native self-test passed, zero cores, but not identical workload (no Integration). Capture gap now targeted: reuse private core wrapper for all four original groups; disabled comparison same four groups with separate capture, effective profiles and mandatory results, no waived failures or replay. Full evidence in feature verification-evidence.md. Four other jobs passed, Foundation still running at observation. Preserve and inspect #270 Foundation final native evidence when available (do not cancel it); recheck exact new head CI. T31 reopened/AC24 blocked, T32 open, 30/32 checked. Do not infer component from green disabled subset. No production/runtime/business change or merge. After actual crash evidence, target proven cause; if none, state limitation, do not claim permanent fix.
+
 
 ### CI #269 current gate restored (2026-12-01)
 

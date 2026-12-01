@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Specification
 
-> Status: Approved F02 backend; 24/24 backend ACs passed at exact tested #269 head 707fcd60143958a1c3cc8439c608abd6192be2ae. #268 native crash history retained, cause unresolved; #269 all checks green, no actual native crash. Final documentation-only CI and explicit merge gate pending. No deployment/production authorization.
+> Status: Approved F02 backend; 24/24 ACs passed historically at tested #269 head. #270 dedicated contract gate failed four native PHP SIGSEGVs; AC24/T31/T32 blocked pending diagnostic coverage repair and fresh exact-head CI. No deployment/production or merge authorization.
 > Sources: [Employees](../../../docs/03-modules/employees.md), [F01](../employees-core/spec.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## 1. Scope and stories
@@ -77,7 +77,7 @@ Existing Arabic ApiResponse/global handler, no data in failure, optional errors.
 | AC21 | Actual concurrent independent MySQL connections | Passed (#267) |
 | AC22 | Named constraints and populated forward migration | Passed (#267) |
 | AC23 | Query plans, bounded reads, measured performance | Passed (#267) |
-| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Passed (#269; #268 failure retained) |
+| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Blocked (#270; #269 passed historically) |
 
 Final V1 scope review (2026-12-01): user agreed to continue with the approved current design after the independent termination-provenance limitation was disclosed. Retain termination reason, creator and last editor/timestamps only. Later notes changes may replace the last editor/time; do not claim separate termination actor/time or audit/change history. Preserve reason and effective end during notes edits. No additional fields or audit infrastructure.
 
