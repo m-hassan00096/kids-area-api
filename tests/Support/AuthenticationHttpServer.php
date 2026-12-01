@@ -112,9 +112,22 @@ final class AuthenticationHttpServer
     public function tracePhases(int $trace): string
     {
         $output = $this->process->getErrorOutput();
-        preg_match_all('/KIDS_TEST_HTTP_STAGE '.(string) $trace.' (entered|handled|sending|sent|terminated)\\b/', $output, $matches);
+        preg_match_all('/KIDS_TEST_HTTP_STAGE '.(string) $trace.' (entered|request_captured|application_loaded|bootstrapping|bootstrapped|checking_db|db_config_verified|db_verified|fixture_verified|handling|handled|sending|sent|terminated|fatal_[0-9]+|shutdown)\\b/', $output, $matches);
 
         return $matches[1] === [] ? 'none' : implode(',', $matches[1]);
+    }
+
+    public function processOutcome(): string
+    {
+        if ($this->process->isRunning()) {
+            return 'exit_code=none term_signal=none';
+        }
+
+        return sprintf(
+            'exit_code=%s term_signal=%s',
+            $this->process->getExitCode() ?? 'none',
+            $this->process->hasBeenSignaled() ? $this->process->getTermSignal() : 'none',
+        );
     }
 
     public function diagnostic(): string

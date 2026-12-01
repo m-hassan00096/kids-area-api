@@ -2,12 +2,18 @@
 
 > Snapshot: 2026-12-01 (Africa/Cairo)
 > Purpose: Resume Employees F02 — Employment Contracts implementation on feature/employment-contracts.
-> Status: F01 merged; F02 Draft PR #26, 20/32 checked. #264 targeted performance/Pint passed again; F/G 10/11 native race barrier failure. User agreed to retain current written V1 termination metadata scope; no independent closure actor/time fields. Test-only transport/barrier and lifecycle candidate pending CI. All 24 ACs still pending final evidence, no merge or production authorization. Section 0 is current.
+> Status: F01 merged; F02 Draft PR #26, 20/32 checked. CI #265 both attempts 5/6, Foundation 520/69,975 passed; dedicated HTTP 8/12 then 11/12, recurring cURL52 in linked account lifecycle. User authorized diagnostic-only follow-up, isolated lifecycle check plus unchanged integration gate pending fresh CI. All 24 ACs pending, no merge or production authorization. Section 0 is current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active feature branch (use develop after feature merge).
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Employees F02 Employment Contracts (2026-11-30)
+## 0. CURRENT NEXT STEP — Employees F02 Employment Contracts (2026-12-01)
+
+## CI #265 failed-job rerun and authorized diagnostic candidate (2026-12-01)
+
+Exact tested head `067ed983380dc4bea0b7e82b4b830a4570c5b21f`, [CI #265 attempt 1](https://github.com/m-hassan00096/kids-area-api/actions/runs/46535021857/attempts/1): Foundation 520/69,975, Pint459 and Composer/route cache passed; dedicated integration 8/12, 1,503 assertions, four cURL52 errors. [Attempt 2](https://github.com/m-hassan00096/kids-area-api/actions/runs/46535021857/attempts/2), dedicated job 142272090231: 11/12, 1,560 assertions; all 4 native race, 2 fault, 2 authorization/privacy and 3 API methods passed; performance 4/8,646, candidate DDL and schema/model 3/158, forward 1/80, provisioning 13/329, actions 4/317, formatting passed. Both attempts overall 5/6. Remaining failure is registered linked account lifecycle/rehire/reason retention: trace 4 POST (by source inspection, linked employee account creation), cURL52, HTTP status 0, elapsed 931.8ms, server running, phase entered only. The same method passed in attempt 1 Foundation; do not infer a business failure, successful commit, or proven harness-only defect. Keep both attempts visible.
+
+User authorized test-only diagnostic follow-up on PR #26. Candidate adds correlated request capture, app load, kernel bootstrap, guarded DB config/native verification, fixture and kernel entry checkpoints, numeric fatal category and shutdown marker, and child exit-code/signal diagnostics if the process stopped. No new request data logging, no runtime change, no retry/timeout change. A separate exact lifecycle filter runs once on the guarded disposable CI fixture before the unchanged 12-method integration suite; each step must pass, and integration/performance/Pint still run after successful domain gate even if the isolated test fails. No test or guard is waived. New exact-head CI evidence pending; inspect the last observed phase/fatal/exit data if failure recurs. 20/32 tasks checked and 0/24 formal ACs accepted; T32/merge blocked. Approved V1 creator/last editor plus termination reason remains unchanged. No develop/production/deployment change.
 
 ### Employees F01 — formally closed and verified
 

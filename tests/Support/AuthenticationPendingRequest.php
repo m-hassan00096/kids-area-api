@@ -27,7 +27,7 @@ final class AuthenticationPendingRequest
         $running = $this->pump();
 
         return sprintf(
-            'trace=%d method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f server_running=%d phases=%s; %s',
+            'trace=%d method=%s curl_errno=%d http_status=%d elapsed_ms=%.1f server_running=%d phases=%s; %s; %s',
             $this->trace,
             $this->method,
             $result ?? curl_errno($this->handle),
@@ -35,6 +35,7 @@ final class AuthenticationPendingRequest
             (float) curl_getinfo($this->handle, CURLINFO_TOTAL_TIME) * 1000,
             (int) $running,
             $this->server->tracePhases($this->trace),
+            $this->server->processOutcome(),
             $this->server->diagnostic(),
         );
     }

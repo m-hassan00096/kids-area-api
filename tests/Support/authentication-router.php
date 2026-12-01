@@ -67,17 +67,31 @@ $tracePhase = static function (string $phase) use ($testTrace): void {
         error_log('KIDS_TEST_HTTP_STAGE '.$testTrace.' '.$phase);
     }
 };
+register_shutdown_function(static function () use ($tracePhase): void {
+    // Distinguish a PHP fatal shutdown from an early exit without logging
+    // exception messages, request data, paths or credentials.
+    $lastError = error_get_last();
+    if ($lastError !== null && in_array($lastError['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR], true)) {
+        $tracePhase('fatal_'.$lastError['type']);
+    }
+    $tracePhase('shutdown');
+});
 $tracePhase('entered');
 
 $request = Request::capture();
+$tracePhase('request_captured');
 $app = require __DIR__.'/../../bootstrap/app.php';
+$tracePhase('application_loaded');
 $app->instance('request', $request);
 $kernel = $app->make(Kernel::class);
+$tracePhase('bootstrapping');
 $kernel->bootstrap();
+$tracePhase('bootstrapped');
 config()->set('identity-browser.throttle_cleanup_lottery', [0, 100]);
 // Random GC may take unrelated session locks before a targeted SQL barrier.
 // Make the synthetic harness deterministic; probe-events explicitly forces GC.
 config()->set('session.lottery', [0, 100]);
+$tracePhase('checking_db');
 $connection = DB::connection();
 if (! $app->environment('testing') || $connection->getDatabaseName() !== 'kids_area_test'
     || $connection->getDriverName() !== 'mysql' || $connection->getConfig('username') !== 'kids_area_ci'
@@ -85,12 +99,14 @@ if (! $app->environment('testing') || $connection->getDatabaseName() !== 'kids_a
     http_response_code(503);
     exit;
 }
+$tracePhase('db_config_verified');
 $server = $connection->selectOne('SELECT DATABASE() AS db, CURRENT_USER() AS principal, VERSION() AS version, @@default_storage_engine AS engine, CONNECTION_ID() AS connection_id');
 if ($server->db !== 'kids_area_test' || ! str_starts_with($server->principal, 'kids_area_ci@') || ! str_starts_with($server->version, '8.') || $server->engine !== 'InnoDB' || $app->runningInConsole()) {
     http_response_code(503);
     exit;
 }
 
+$tracePhase('db_verified');
 $time = $request->headers->get('X-Identity-Test-Time');
 if (is_string($time) && ctype_digit($time)) {
     Carbon::setTestNow(Carbon::createFromTimestampMs((int) $time, 'UTC'));
@@ -105,6 +121,7 @@ if (is_string($barrierDir) && dirname($barrierDir) === sys_get_temp_dir()
     http_response_code(503);
     exit;
 }
+$tracePhase('fixture_verified');
 $barrier = $request->headers->get('X-Identity-Test-Barrier');
 $mode = $request->headers->get('X-Identity-Test-Mode');
 if ($request->headers->get('X-Identity-Test-Legacy-Users') === '1' && $request->is('api/v1/users', 'api/v1/users/*')) {
@@ -1038,6 +1055,7 @@ if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-acti
 if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     memory_reset_peak_usage();
 }
+$tracePhase('handling');
 $response = $kernel->handle($request);
 $tracePhase('handled');
 if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {

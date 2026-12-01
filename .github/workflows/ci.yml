@@ -779,7 +779,20 @@ jobs:
           grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_updates_versions_termination_and_future_delete' "$RUNNER_TEMP/contract-action-tests.txt"
           grep -Fq 'Tests\Feature\EmploymentContractActionsTest::test_native_scope_permissions_and_employee_deletion_transition' "$RUNNER_TEMP/contract-action-tests.txt"
           php artisan test --filter=EmploymentContractActionsTest
+      - name: Isolate linked employee account and contract lifecycle transport
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          php -l tests/Support/authentication-router.php
+          php -l tests/Support/AuthenticationHttpServer.php
+          php -l tests/Support/AuthenticationPendingRequest.php
+          vendor/bin/phpunit --list-tests --filter='test_registered_linked_account_lifecycle_rehire_and_reason_retention$' > "$RUNNER_TEMP/contract-lifecycle-tests.txt"
+          grep -Fq 'Tests\Feature\EmploymentContractApiHttpTest::test_registered_linked_account_lifecycle_rehire_and_reason_retention' "$RUNNER_TEMP/contract-lifecycle-tests.txt"
+          php artisan test --filter='test_registered_linked_account_lifecycle_rehire_and_reason_retention$'
       - name: Verify actual F02 routes, privacy, independent MySQL races and commit outcomes
+        # Preserve the full integration gate even if the separate diagnostic
+        # lifecycle run fails; neither failure is waived.
+        if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
         run: |
           set -o pipefail
           vendor/bin/phpunit --list-tests --filter='EmploymentContractApiHttpTest|EmploymentContractAuthorizationHttpTest|EmploymentContractRaceHttpTest|EmploymentContractFaultHttpTest' > "$RUNNER_TEMP/contract-integration-tests.txt"
