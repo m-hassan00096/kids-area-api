@@ -1,6 +1,6 @@
 # Activities F02 — Groups & Weekly Schedules | Technical Plan
 
-> **Status:** Proposed for user review, 2026-12-02. User confirmed proceeding from spec to plan. BR01–BR12 and latest job-independent trainer eligibility are approved; exact technical choices/edge policies in this plan await approval. Not implementation, migration, production, or merge authority.
+> **Status:** User requested continuing to the task-planning stage on 2026-12-02 following review of this technical plan. BR01–BR12 and latest job-independent trainer eligibility are approved. TP-R01–R09 are the reviewed design basis for [tasks.md](tasks.md); retain the explicit review/verification gates, especially candidate DDL and technical bounds. No separate implementation, migration, production, or merge authority inferred.
 > **Baseline:** develop `c3488000c9d90c27ef4783d46998a3958274eb8e`, Employees Contracts implementation merged PR #26. Closure [PR #27](https://github.com/m-hassan00096/kids-area-api/pull/27) open, `9925992bb637f374f9048c177daec86edf74d69c`, CI 46758320896 successful. Documentation [PR #28](https://github.com/m-hassan00096/kids-area-api/pull/28), reviewed head `e79dc67152a8b56d3cc2ca51af3202fbcbcd8fa9`; prior docs CI 46875596536 in progress at inspection. No merge inferred. Expected baseline 16 migrations, 52 routes, 43 permission definitions, 17 selectors, nine essential last-manager capabilities.
 > **Sources:** [spec](spec.md), [Activities](../../../docs/03-modules/activities.md), [Employees](../../../docs/03-modules/employees.md), [architecture](../../../docs/01-architecture/backend-architecture.md), [API](../../../docs/02-standards/api-standards.md), [DB](../../../docs/02-standards/database-standards.md), [Code](../../../docs/02-standards/code-standards.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Errors](../../../docs/02-standards/error-handling-standards.md), [Localization](../../../docs/02-standards/localization-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
 > **Scope:** Laravel 12, installed PHP/MySQL8/InnoDB, one location, shared hosting. No additional packages, job-title change, old-table structural change, queue/cron/Redis/worker, generic repository/event engine, subscriptions, child attendance, actual trainer delivery, payroll or financial feature. F03/F04 remain separate.
@@ -308,14 +308,14 @@ Performance matrix: progressive 20/100, 100/250, 200/500 activities/groups (D98)
 
 ## 11. Delivery order and gates (TP12)
 
-1. User reviews this plan, including §12 explicit recommendations; revise if needed.
-2. Author tasks.md with ordered small tasks, AC mappings and unchecked status; review before implementation. Recheck branch source and resolve PR #27 documentation closure in order, reconcile shared handoff/Employees reference on #28, then explicit docs merge approval; one implementation branch from verified develop. Do not conflate green docs CI with new feature verification.
+1. Plan discussion continued to the task-planning stage; preserve §12 choices and resolve any material ambiguity before implementation.
+2. [tasks.md](tasks.md) authored with ordered small tasks, AC mappings and unchecked status; user review still required before implementation. Recheck branch source and resolve PR #27 documentation closure in order, reconcile shared handoff/Employees reference on #28, then explicit docs merge approval; one implementation branch from verified develop. Do not conflate green docs CI with new feature verification.
 3. On approved implementation: guarded candidate DDL verification, exact schema/model/forward tests; readiness/provision/identity deltas; input/domain clock/effective/eligibility/conflict helpers; atomic generation and group Actions; actual cross-owner guards; routes/queries/resources/providers and Arabic localization; focused constraints/races/fault/security/HTTP regressions; measured performance and full CI; record tasks/AC evidence only when real checks passed. No task checked now.
 4. Review exact verified head and diff, Ready for Review only after mandatory checks, explicit merge to develop; verify resulting tree. Production host compatibility, backups/restore and activation release separate. F03/F04 remain gated separate features.
 
 ## 12. Explicit plan-review decisions / limitations
 
-The following are concrete recommendations, **not additional user-approved business changes by default**. General approval to write this plan was not explicit merge or implementation approval.
+The following are the concrete recommendations presented during plan review. The user requested continuation to tasks; carry them unchanged as the technical task basis. Do not infer approval of materially new business changes, an unverified DDL correction, changed limits, merge or implementation from that continuation. Any ambiguity/material contradiction discovered during verification must be resolved at the appropriate review gate.
 
 | ID | Proposed choice to review |
 |---|---|
@@ -329,4 +329,4 @@ The following are concrete recommendations, **not additional user-approved busin
 | TP-R08 | Three selector permission mappings, marker/provisioning proposal, safe partial schema behavior, standard read and error mapping. Preserve existing capabilities/session/permission cache/grants and nine essentials; no F03/F04 permission registration. |
 | TP-R09 | Test strategy and query-count guards, real native concurrency/fault/DST/scale evidence; no host SLA, no native PHP root-cause claim. |
 
-No code/migrations/tasks, no tests for F02, no production operations, no new dependencies and no PR merge. Actual existing docs PR #27 must be explicitly resolved and reconciled before this doc PR merges.
+No code/migrations, no tests for F02, no production operations, no new dependencies and no PR merge. Tasks are documented, not executed. Actual existing docs PR #27 must be explicitly resolved and reconciled before this doc PR merges.
