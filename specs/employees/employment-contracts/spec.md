@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Specification
 
-> Status: Approved F02 backend; 24/24 ACs passed at exact #273 head ebfe08257c3898ef4a42c4c67612897c330c208d (6/6). Guarded HTTP test-runtime mitigation verified; earlier native offending component unresolved. Final Markdown reconciliation CI and explicit merge gate pending. No production authorization.
+> Status: Approved and implemented F02 backend, 24/24 ACs verified at exact CI #274 head 11414c6; PR #26 explicitly approved and merged to develop c3488000c9d90c27ef4783d46998a3958274eb8e, merged tree identical. 32/32 tasks verified. Native test-only mitigation passed; previous native cause unresolved. No production authorization.
 > Sources: [Employees](../../../docs/03-modules/employees.md), [F01](../employees-core/spec.md), [API](../../../docs/02-standards/api-standards.md), [Database](../../../docs/02-standards/database-standards.md), [Permissions](../../../docs/02-standards/permissions-standards.md), [Workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## 1. Scope and stories
@@ -77,7 +77,7 @@ Existing Arabic ApiResponse/global handler, no data in failure, optional errors.
 | AC21 | Actual concurrent independent MySQL connections | Passed (#267) |
 | AC22 | Named constraints and populated forward migration | Passed (#267) |
 | AC23 | Query plans, bounded reads, measured performance | Passed (#267) |
-| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Passed (#273; #272 failure retained) |
+| AC24 | Full regression, Pint, route cache, Composer and exact-head CI | Passed (#274; merged tree verified; earlier failures retained) |
 
 Final V1 scope review (2026-12-01): user agreed to continue with the approved current design after the independent termination-provenance limitation was disclosed. Retain termination reason, creator and last editor/timestamps only. Later notes changes may replace the last editor/time; do not claim separate termination actor/time or audit/change history. Preserve reason and effective end during notes edits. No additional fields or audit infrastructure.
 
