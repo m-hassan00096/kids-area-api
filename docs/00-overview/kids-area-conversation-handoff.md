@@ -1,13 +1,23 @@
 # Kids Area - Conversation Handoff
 
 > Snapshot: 2026-12-02 (Africa/Cairo)
-> Purpose: Resume Kids Area after Employees F02 completion; next review Activities — Groups, Schedules & Class Generation.
-> Status: F01 merged in PR #23; F02 merged in PR #26 to develop c3488000c9d90c27ef4783d46998a3958274eb8e. CI #274 6/6, 32/32 tasks, 24/24 ACs, verified identical tested/merged tree. Test-only PHP mitigation verified; prior native component unresolved. Next feature review: Activities — Groups, Schedules & Class Generation. No new implementation or production authorization. Section 0 current.
+> Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
+> Status: Employees closure PR #27 merged and verified; Activities F02 specification, plan and tasks reviewed, PR #28 documentation reconciliation pending exact-head CI and explicit merge. No F02 code, migrations or tests; 2/40 administrative tasks, 0/18 feature ACs. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities Groups, Schedules & Class Generation review (2026-12-02)
+## 0. CURRENT NEXT STEP — Activities F02 documentation review (2026-12-02)
+
+User explicitly approved the F02 task checklist and merging Employees closure PR #27. Verified [PR #27](https://github.com/m-hassan00096/kids-area-api/pull/27) merged to develop `fa9c304b5169984828dde8b9a07f9394ff86b81c` from exact reviewed head `9925992bb637f374f9048c177daec86edf74d69c`; [CI 46758320896](https://github.com/m-hassan00096/kids-area-api/actions/runs/46758320896) completed 6/6 successful. Reviewed and merged tree identical `c9c0fb6e9c5e5dba01cdc019cdd9ce90a0ffac4b`. Six Markdown files only. Employees F02 closed with 32/32 tasks and 24/24 ACs per preserved PR #26 evidence. No production operations or proven PHP native root-cause repair.
+
+Current [PR #28](https://github.com/m-hassan00096/kids-area-api/pull/28), docs/groups-weekly-schedules, prior task head `171a8db66ea1b1a4f9de4f8b91f78cecfb9f6158`, reconciled against merged develop, retaining all Employees closure documents and adding the approved Activities decisions. [Initial spec CI 46875596536](https://github.com/m-hassan00096/kids-area-api/actions/runs/46875596536) successful; [prior task-head CI 46881079725](https://github.com/m-hassan00096/kids-area-api/actions/runs/46881079725) in progress at inspection. New reconciled exact-head CI still required. No merge approval for PR #28 inferred.
+
+BR01–BR12 approved; latest correction: job title is NOT a trainer criterion. Active CLASS_ATTENDANCE employee, actual contract covering each class date, all pay types, no account or job flag. Protect future assignments from invalidating Employee/contract writes; no auto-substitute/cancel. Effective dates preserve prior facts; stable slot UUID/original Sunday-week identity; initial 60 local calendar days from max(today,start), inclusive group-end cap, 12-month future start, max 50 slots/10 trainers per configuration. Plan preserves date-only same-day started-slot guard, explicit future revision bounds, bounded synchronous generation and existing Manager mutex plus shared Employee row locks. F02 Groups & Weekly Schedules; F03 Class Calendar & Rolling Synchronization; F04 Class Exceptions & Schedule Adjustments. Future separate class permissions not registered now. No jobs schema modification, queues, cron, Redis or new infrastructure.
+
+Read [Activities](../03-modules/activities.md), [Employees](../03-modules/employees.md), [spec](../../specs/activities/groups-weekly-schedules/spec.md), [plan](../../specs/activities/groups-weekly-schedules/plan.md), [tasks](../../specs/activities/groups-weekly-schedules/tasks.md). Task review accepted; administrative T01/T02 recorded, 2/40 overall, 0/18 feature ACs verified; no implementation work or actual F02 tests. T03 remains open pending exact reconciled diff/CI and explicit PR #28 docs merge approval. After verified docs merge, obtain separate implementation authorization and create feature/groups-weekly-schedules from then-current develop. T05/T06 must verify actual inventory, candidate MySQL DDL/constraints and guarded fixtures; performance, effective-date boundary behavior and technical bounds remain real verification gates. No production migration, real data, grants or deployment.
+
+## Historical Employees closure checkpoint — preserved PR #27 evidence (2026-12-02)
 
 ## Final acceptance and verified merge — 2026-12-02 (Africa/Cairo)
 

@@ -1,0 +1,142 @@
+# Activities F02 — Groups & Weekly Schedules | Tasks
+
+> **Status:** User approved the task checklist and PR #27 closure merge on 2026-12-02 (Africa/Cairo). **2/40 administrative tasks verified; 0/18 feature ACs verified.** T03 exact reconciled docs CI and explicit PR #28 merge pending. All F02 application implementation, schema, HTTP, concurrency and performance checks Not Run. Separate implementation authorization still required.
+> **Sources:** [spec.md](spec.md), [plan.md](plan.md) (TP01–TP12 and TP-R01–R09), [Activities](../../../docs/03-modules/activities.md), [Employees](../../../docs/03-modules/employees.md), [AI Workflow](../../../docs/02-standards/ai-workflow-rules.md), other standards linked from plan.
+> **Verified baseline:** develop `fa9c304b5169984828dde8b9a07f9394ff86b81c`; [PR #27](https://github.com/m-hassan00096/kids-area-api/pull/27) merged from `9925992bb637f374f9048c177daec86edf74d69c`, [CI 46758320896](https://github.com/m-hassan00096/kids-area-api/actions/runs/46758320896) 6/6 successful, identical tree `c9c0fb6e9c5e5dba01cdc019cdd9ce90a0ffac4b`. PR #28 reconciled from prior head `171a8db66ea1b1a4f9de4f8b91f78cecfb9f6158`; initial spec-head CI 46875596536 passed; prior task-head CI 46881079725 in progress at inspection. New exact-head CI pending. These are baseline/docs checks only.
+
+## Execution rules
+
+- One feature implementation branch `feature/groups-weekly-schedules` (candidate slug) from verified develop **after explicit documentation merge and separate implementation authorization**. Keep one implementation PR, incremental reviewable commits, no direct main/develop code writes. Do not merge either docs or implementation PR without explicit user approval. Existing PR #27 must be closed in order, with actual merge-tree verification; reconcile shared Employees/handoff docs on PR #28 without discarding either change.
+- Each checkbox requires actual applicable verification, not merely authoring code/tests or queuing CI. Record exact head, commands/environment, Passed/Failed/Not Run, observations, failures and blockers. Do not count deferred F03/F04/Subscriptions/Workforce/Payroll/Finance scenarios as passed. Do not create dummy dependency records/tables or public routes for future features.
+- Use only disposable guarded MySQL8/InnoDB strict UTC synthetic fixtures, established native HTTP harness and existing test-only no-OPcache/JIT profile. Prior native PHP SIGSEGV component unresolved; preserve all required checks, private diagnostics and no automatic request replay/ignored test failures. No production migrations, real data, grants, hosting changes or deployment.
+- Preserve Laravel12 modular architecture, existing protected write boundary, existing nine essential last-manager capabilities, current Select Registry five-key/all-options contract, old table structures, old migrations and dependencies. No job-title eligibility flag, standalone trainer table, cron, Redis, Jobs, Scheduler or extra abstraction infrastructure.
+- Apply reviewed functional/technical scope only; if real MySQL preflight exposes incompatible DDL, source differs, or an unresolved business edge/limit materially changes behavior, stop the affected task and record/review the resolution. No unapproved weakening of constraints, arbitrary new indexes, new permissions, extra schema or test thresholds.
+
+## Phase A — Documentation and execution gates (5 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [x] T01 | — | Complete user review of module references, spec, plan and this checklist; confirm TP-R01–R09 as applicable, including conservative same-day effective cutoff, pending-boundary/row limits, full replacement and trainer coverage rules. Correct actual contradictions in owning docs before implementation. Verify exact docs-only changed-file list. |
+| [x] T02 | T01 | Recheck PR #27 live status/head and required CI; obtain explicit closure merge approval, merge only to develop, verify resulting Git tree and preserve Employees F02 closure evidence. If already explicitly merged in a separate turn, verify rather than merge again. |
+| [ ] T03 | T02 | Reconcile PR #28 against updated develop, especially single handoff and Employees reference, preserving both independent changes. Confirm documentation-only diff, required CI at exact resulting head and review; obtain explicit docs merge approval and verify merged tree. No feature code in this PR. |
+| [ ] T04 | T03 | Obtain separate implementation authorization. Verify exact develop SHA, create one approved feature branch, open Draft PR after first coherent implementation/test commit; no merge or production action. |
+| [ ] T05 | T04 | Inventory actual source/migrations/route registry/permission keys/providers/provision markers, Laravel/PHP/MySQL/package compatibility and guarded fixtures. Verify baseline 16/52/43/17/nine essentials (or report actual differences). Reuse prior green baseline and rerun relevant mandatory checks where required; record exact commands/results. Read relevant canonical standards and actual owner Actions before edits. |
+
+## Phase B — Schema and domain models (5 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [ ] T06 | T05 | Guarded actual DDL preflight of all five candidate CREATEs from plan §2, including MySQL version, strict mode/UTC/InnoDB, FK type/collation, composite group/schedule/slot FK and CHECK compatibility, ordinary vs exceptional NULL identity, Sunday week, negative dates/times/integers. Verify catalogue-name equality matrix (case, Arabic accents/tatweel, NBSP, disabled, activity scope). If incompatible, propose equivalent reviewed correction before proceeding. |
+| [ ] T07 | T06 | Add five one-CREATE forward migrations in dependency order (groups, group trainers, group schedules, classes, class trainers). Verify actual names 000017–000021 or next unused sequence. Exact reviewed named constraints/indexes, no grant/data writes, no old-schema alterations, no destructive down. |
+| [ ] T08 | T07 | Add five Activities models with explicit field maps/casts/relations; DayOfWeek=0..6 and ClassStatus=0..2 integer enums and Arabic labels. UUID slot identity, UTC instants, exclusive assignment periods; no salary/delivery counters, job flag, audit tables or deferred command routes. Focused unit/model tests. |
+| [ ] T09 | T07,T08 | Native schema tests via SHOW CREATE/information_schema, direct negative writes for uniqueness, NULL, booleans/capacity, interval/time, group/slot and employee FKs; same-name different activity succeeds. Verify stable ordinary identity and direct deletion restriction. Only synthetic test data. |
+| [ ] T10 | T09 | Forward migration on populated guarded pre-feature fixture: preserve previous tables, rows, grants, markers and session/employee/contract data; repeat migrate no-op; exact added inventory five migrations. Record actual MySQL evidence and no old-table changes. |
+
+## Phase C — Permissions, activation and integrity boundary (5 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [ ] T11 | T10 | Add exactly five module-owned groups permission definitions with reviewed Arabic aliases to central PermissionCatalogue; preserve catalogue keys and existing nine essentials. Validate 48 expected total definitions; no F03/F04 keys registered. |
+| [ ] T12 | T11 | Add Groups activation/readiness using existing identity_feature_provisions and exact five schema/migration signatures; require Employees/EmploymentContracts prerequisites; authorize before feature read. Define separate dependency guard readiness for absent/coherent/partial schema, ensuring migrated-but-not-granted relations still protected. |
+| [ ] T13 | T12 | Implement Identity-owned additive one-time grant provisioning and command; fresh seed ordering, Manager five/Reception two defaults, existing installation explicit provisioning, preserve custom/revoked grants and aliases, atomic marker and cache/timeout/unknown outcome handling. No direct role bypass or regrant on repeat. |
+| [ ] T14 | T13 | Real provisioning/activation tests: fresh/upgrade, missing prerequisites, partial/inconsistent tables, marker/no-marker, rollback, repeat/reseed, custom and revoked grants/cache, existing nine-essential viability. Record exact tested fixture and counts. |
+| [ ] T15 | T12,T14 | Extend existing ActivityMutation capability admission and transaction boundary, retain IdentityMutex/current actor/session checks, 5s lock timeout, single attempt, safe outcome and restore/disconnect semantics. Use common deterministic group/employee/contract/class order and current reads. Verify actual source path and no nested transaction/second mutex. |
+
+## Phase D — Request and scheduling primitives (5 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [ ] T16 | T08,T15 | Strict Create/Update/Index FormRequests and typed group input: canonical raw JSON, unknown/nested fields, strict types, names/IDs/capacity, 1..10 trainers/1..50 slots, UUID keys, minute precision, dates, immutable activityId on PUT, full arrays, filters/sort/pagination, no query/files/method spoofing. Unit tests malformed vs valid input and Arabic camelCase errors. |
+| [ ] T17 | T16 | Business clock/time helper capturing one reference instant after locks, configured IANA timezone, calendar addition without overflow, inclusive 60 dates and group/contract ends, exclusive assignment periods. Resolve DST ambiguous/nonexistent endpoints by exact round-trip, UTC instants, reject elapsed moves/overnight. Pure tests actual timezone transitions and boundary cases. |
+| [ ] T18 | T17 | Effective configuration/version reconciliation helper: stable slot UUID, preserve historical versions, applicable weekday interval intersection, pending cutovers, conservative same-day protection and bounds; exact same-week previous-version handling and last valid writer semantics. Test midweek moves, repeated/no-op inputs, stale/foreign keys, no zero-length/overlapping effective intervals. |
+| [ ] T19 | T17,T18 | Employees-owned TrainerEligibility service with active + CLASS_ATTENDANCE and real contract date coverage (all pay types, any job, no account requirement). Batch required dates/coverage intervals and current reads under shared Employee lock; no pay or private data projection. Test no/expired/future/gap/consecutive contracts and zero-occurrence base eligibility. |
+| [ ] T20 | T18,T19 | ScheduleConflictService: same-group and shared-trainer recurring overlaps by actual matching weekday in intersecting effective/operating periods, UTC actual occurrence conflicts, adjacency, disabled obligations, dates beyond horizon. Use indexed batch queries, no infinite recurrence enumeration or per-day SQL. Focused unit and real DB tests including short intersections and future groups. |
+
+## Phase E — Generation, actions and owner guards (7 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [ ] T21 | T15,T17–T20 | Implement ClassGenerationService candidate set and reconciliation under owner locks: group/slot/original Sunday-week key, applicable periods, 60-day initial window, future-start/end cap, no retroactive create or automatic completion. Missing-only insert; unchanged key no-op; allowed future time/day changes keep class id. |
+| [ ] T22 | T21 | Persist bounded generation and trainer assignment diffs with <=500-row batches, reselect real IDs by unique tuples (no assumed auto-increment sequence), verify expected counts. Enforce candidate affected union <=1,000 keys and <=20,000 old/new assignment candidates before writes; no partial commits/upsert overwrite/INSERT IGNORE. Native DB focused tests for repeated execution and failed bulk operation. |
+| [ ] T23 | T22 | CreateActivityGroupAction under shared mutation boundary: locked parent active/subscription-enabled, scoped name uniqueness, eligibility/conflicts and real contract dates, full config, atomic initial generation; zero future occurrence candidate allowed only under reviewed rules. Focused Action tests for valid/multi-trainer and rejection/rollback. |
+| [ ] T24 | T23 | UpdateActivityGroupAction: immutable parent, guarded start/end, metadata-only/no-op vs scheduling change, effective dates/pending replacements, reconcile affected existing future and ordinary horizon, preserve past/config/class identity, remove only pristine unused future artifacts. No independent exceptions or retrospective edits. Test update matrix, bounded limits and rollback. |
+| [ ] T25 | T24 | DeleteActivityGroupAction: locked actual dependency/pristine proof, reject elapsed/started/modified/history/protected refs; explicit disposable child deletion order before group, preserve real FKs, no cascade. Test pristine future deletion and protected cases/rollback. |
+| [ ] T26 | T25 | Extend existing Activities DeleteActivityAction guard for real group dependencies, known FK mapping and current lock. Keep catalogue update/status/billing mode behavior without mass cancellation; tests for delete conflict, unused delete and preserved group/class data. |
+| [ ] T27 | T24,T25,T26 | Add Activities TrainerAssignmentGuard integrated into EmployeeMutation and affected Employee/contract Actions: protect real group/class refs, deactivation/CLASS mode change, contract shortening/upcoming edit/delete/termination/atomic replacement including covered future recurring dates outside horizon; final-state coverage, allow job-only/notes/pay/gap-free replacement, explicit resolution then success. Test pre/partial/post activation integrity and existing photo/account/contract/version regression; no job schema change or contract snapshot. |
+
+## Phase F — API, projections and shared selects (5 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [ ] T28 | T16,T24 | ActivityGroupsQuery strict validated Spatie Query Builder filters and stable sort; read-only consistent snapshot, exact 15/100 pagination, indexed membership EXISTS, bounded list/detail current/pending/final expired projection, no N+1. Focused DB/read tests. |
+| [ ] T29 | T28 | Explicit list/detail resources, activity and trainer ID/name only, effective periods and HH:mm, deterministic ordering; no contract/pay/account/phone/raw timestamps/classes/counters. Arabic messages and safe known constraint/error codes (400/401/403/404/409/422/503/500), existing ApiResponse and BusinessException; verify exact shape and privacy. |
+| [ ] T30 | T23–T29 | Thin controller and five exact routes with current auth/CSRF/session, permission-before-target, canonical positive IDs and Groups readiness; no GET domain writes, no deferred route, correct 201/200 write envelopes; cached/uncached route checks. |
+| [ ] T31 | T14,T30 | Register groups/activeGroups in Activities, trainers in Employees with reviewed permissions and readiness. All complete eligible options, deterministic label/order, no job/pay predicate or extra params/row cap; mixed unauthorized before any provider read. Test empty/large options, upcoming, disabled/expired and future contracts. |
+| [ ] T32 | T30,T31 | Native authenticated HTTP end-to-end matrix for all routes and selectors, actual permission independence, custom roles/Manager/Reception, invalid payloads/IDOR, stale authority/session/CSRF and privacy. Verify exact route and aggregate inventory (expected 21 migrations/57 routes/48 definitions/20 providers/nine essentials). Retain all baseline suites. |
+
+## Phase G — Real concurrency, faults and integration verification (4 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [ ] T33 | T27,T32 | Actual independent MySQL8 connections and native HTTP clients/barriers: concurrent group creation for same trainer/time, same-name unique race, group update/generation race, group delete/update and activity delete/group create in both orderings. Verify actual mutex waits, current-read recheck, stable class IDs and final database consistency. |
+| [ ] T34 | T33 | Native Employee stop/mode/contract mutation versus assignment/generation in both orderings; verify common manager/Employee serialization and resulting assignments/coverage, notes/pay/job safe changes and permitted explicit resolution. Assert no invalid committed state or partial Employee/contract changes. |
+| [ ] T35 | T34 | Actual fault/rollback tests at group/config/class/trainer bulk writes and owner guard, native FK/unique constraints, timeout/deadlock and connection/commit outcome handling; safe 503 where applicable, no silent replay or hidden partial commit, restore/disconnect behavior and safe logging. |
+| [ ] T36 | T35 | Full affected-module regression, native HTTP session/CSRF/revocation, exact localization and privacy, route/scope/activation/provisioning/cache invariants. Reconcile all functional AC evidence before performance; report blockers/failed/unrun checks without weakening assertions. |
+
+## Phase H — Performance, final review and explicit merge (4 tasks)
+
+| Task | Depends on | Work / evidence required |
+|---|---|---|
+| [ ] T37 | T36 | Measure synthetic progressive 20/100, 100/250, 200/500 activities/groups and 5k/25k/100k classes where feasible. Include skew, pending configs, 1/10 trainers, 1/50 slots, max reconciliation/bulk cases. EXPLAIN/ANALYZE actual queries, list <=3 domain SELECTs (empty 1), detail <=4, each provider one query; count authority/readiness separately. Record samples/median/P95 only when supported, payload/peak/RSS, lock wait/hold/commit and actual concurrency. Investigate deviations; no speculative infrastructure or host SLA. |
+| [ ] T38 | T37 | Run mandatory exact-head full PHPUnit, focused suites, real MySQL/forward/HTTP/concurrency/fault/performance gates, Composer validate/platform/audit, Pint, cached/uncached route scope and existing guarded CI; preserve native crash diagnostics and all required checks. Record actual run/job URLs, commands/counts and exact implementation SHA. No green claim on queued/failed/unrun mandatory checks. |
+| [ ] T39 | T38 | Review final implementation diff and every AC against real evidence; inventory 21/57/48/20/nine essentials, update tasks/plan if reviewed corrections needed and single living handoff, declare Ready for Review only after mandatory exact-head verification. If docs reconciliation creates a new head, verify it; record final green status in PR review, not recursive status-only commits. Document deferred owner integrations and real host/backup/restore gates. |
+| [ ] T40 | T39 | Obtain explicit implementation PR merge approval, recheck reviewed exact head/base/CI, merge to develop only, verify resulting tree equals reviewed tree (or investigate differences). Record verified closure, next separate feature F03 review and no production authorization. |
+
+## Administrative checkpoint — 2026-12-02
+
+T01: user approved the reviewed task checklist and the preceding specification/plan direction; documentation-only scope checked against prior develop. Preserve all functional and technical verification gates. T02: exact reviewed PR #27 head CI 46758320896 successful, six Markdown files only, user-approved merge confirmed at fa9c304b5169984828dde8b9a07f9394ff86b81c; tree c9c0fb6e9c5e5dba01cdc019cdd9ce90a0ffac4b identical to reviewed head. Reconciliation of PR #28 does not complete T03 until its exact required CI and explicit merge/merged-tree check. No F02 feature acceptance evidence.
+
+## AC traceability
+
+All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-executed). Task IDs below identify required focused evidence, not extra acceptance conditions or a substitute for complete AC review. All are currently **Not Run**; cross-cutting T38–T39 final gates apply to every AC.
+
+| AC | Required task evidence | State |
+|---|---|---|
+| F02-AC01 | T08,T16,T19,T21–T24,T29,T30,T32 | Not Run |
+| F02-AC02 | T16–T18,T20,T23,T24,T32 | Not Run |
+| F02-AC03 | T06,T09,T23,T24,T32,T33 | Not Run |
+| F02-AC04 | T07,T09,T16–T18,T23,T24,T26,T32 | Not Run |
+| F02-AC05 | T19,T21–T24,T27,T29,T31,T32,T34 | Not Run |
+| F02-AC06 | T18,T20,T23,T24,T32–T34 | Not Run |
+| F02-AC07 | T17,T21,T22,T23,T24,T32 | Not Run |
+| F02-AC08 | T09,T18,T21,T22,T24,T33 | Not Run |
+| F02-AC09 | T18,T21,T22,T24,T25,T32,T35 | Not Run |
+| F02-AC10 | T09,T25–T27,T32,T33,T35 | Not Run |
+| F02-AC11 | T19,T27,T32,T34,T36 | Not Run |
+| F02-AC12 | T15,T20–T27,T33,T34,T35 | Not Run |
+| F02-AC13 | T22–T27,T35 | Not Run |
+| F02-AC14 | T11–T15,T30–T32,T36 | Not Run |
+| F02-AC15 | T16,T28–T32,T36,T37 | Not Run |
+| F02-AC16 | T05–T10,T12,T25–T27,T32 | Not Run |
+| F02-AC17 | T20,T22,T28,T31,T33,T34,T37 | Not Run |
+| F02-AC18 | T05,T14,T32–T40 | Not Run |
+
+## Current blockers and risk gates
+
+| Gate | Status / required action |
+|---|---|
+| Documentation approval and merge order | T01/T02 verified; PR #27 merged and exact tree verified. PR #28 shared docs reconciled; T03 remains open until exact-head CI and separate explicit docs merge approval. |
+| Implementation authorization | Not obtained. No branch/code/migration execution until T01–T04 verified. |
+| DDL and compatibility | Candidate DDL, collation, MySQL composite FK/CHECK and forward preservation not tested. T06–T10 real MySQL gates. |
+| Effective date and identity edge cases | TP-R03/R04 conservative date-only protection and same-week behavior must be checked against reviewed spec; if a material semantic conflict is found, return for approval rather than silently inventing behavior. |
+| Contract/Employee and activity dependencies | Current existing Actions lack real group/class guards. Implement under existing lock/transaction boundary; readiness absent/partial/coherent transition must be verified. |
+| Performance and bounds | Technical limits and global manager mutex performance are candidates to verify on synthetic data; no production SLA or automatic redesign. |
+| Native PHP test profile | Prior native SIGSEGV component unresolved; existing guarded test-only profile is mitigation. No production compatibility or root-cause claim. |
+| Later modules | Actual individual exception history, cancellation/substitution, independent sync, bookings/subscriptions/attendance/payroll/financial integrity require their own feature gates. Not implemented or accepted in F02. |
+| Production release | Separate explicit authorization and actual host compatibility/backup/restore/controlled activation evidence required. |
+
+## Definition of done
+
+T01–T39 verified at applicable gates, all 18 ACs passed with actual exact-head evidence, five real new tables and protected cross-module references, no old-table structural change or new dependency, correct 57/48/20/nine inventory if unchanged from verified baseline, mandatory CI green and limitations disclosed. Ready for Review is not merged; T40 closes only after separate explicit merge approval and resulting tree verification. Do not mark complete from written plans/tests or CI status alone.
+
+**Current state:** 2/40 administrative tasks verified (T01/T02), 0/18 ACs verified. PR #27 only was merged explicitly. No F02 application code, migrations, tests, actual provisioning, PR #28 merge or deployment performed.
