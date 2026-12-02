@@ -1,6 +1,6 @@
 # Activities Module — Module Reference
 
-> **Status:** D01–D102 approved on 2026-11-26; module reference merged in PR #13. Catalogue F01-D01–D06 / TP01–TP13 approved; Feature 01 standalone implementation verified on `cde1c7f8673d564dfac66fbc3816854306ed397c` (CI 45909789792, 249/20062, 15/15 in-scope ACs). [Tasks and evidence](../../specs/activities/activity-catalogue/tasks.md). PR #15 explicitly merged and closed (see §12). Groups/scheduling decisions BR01–BR12 approved in discussion on 2026-12-02, with the later correction removing job-title eligibility. F02 draft specification under review; F02–F04 not implemented or verified. No production operations.
+> **Status:** D01–D102 approved on 2026-11-26; module reference merged in PR #13. Catalogue F01-D01–D06 / TP01–TP13 approved; Feature 01 standalone implementation verified on `cde1c7f8673d564dfac66fbc3816854306ed397c` (CI 45909789792, 249/20062, 15/15 in-scope ACs). [Tasks and evidence](../../specs/activities/activity-catalogue/tasks.md). PR #15 explicitly merged and closed (see §12). Groups/scheduling decisions BR01–BR12 approved in discussion on 2026-12-02, with the later correction removing job-title eligibility. F02 specification, plan and tasks reviewed; documentation PR #28 awaits final exact-head CI and explicit merge approval. F02–F04 not implemented or verified. No production operations.
 > **Scope:** V1; one location; Laravel 12 modular API-first backend, MySQL 8 / InnoDB, shared hosting, Arabic-first.
 > **Canonical path:** `docs/03-modules/activities.md`.
 > **Owning module:** `Modules/Activities`.
@@ -411,7 +411,7 @@ Catalogue can precede People/Employees because it has no dependent writes. Sessi
 - `specs/activities/activity-catalogue/plan.md`
 - `specs/activities/activity-catalogue/tasks.md`
 
-Module reference merged via PR #13, Feature 01 docs merged via PR #14, and Feature 01 implementation verified on exact cde1c7f8 in PR #15. See [spec.md](../../specs/activities/activity-catalogue/spec.md), approved plan.md and tasks.md with actual evidence. PR #15 was explicitly approved and merged at `3220d56e3b1b7c7c9842907b2a0266544834c64f`; exact closure CI 45911592586 passed 249 tests / 19,880 assertions, Pint 223, 24 routes; merged tree matched the reviewed head. T41/T42 verified in live PR body. Core Select Registry Simplification, People F01/F02 and Employees F01/F02 implementation subsequently merged. Employees F02 documentation closure PR #27 remains separate. The next feature is Activities F02, not a return to the historical catalogue scope.
+Module reference merged via PR #13, Feature 01 docs merged via PR #14, and Feature 01 implementation verified on exact cde1c7f8 in PR #15. See [spec.md](../../specs/activities/activity-catalogue/spec.md), approved plan.md and tasks.md with actual evidence. PR #15 was explicitly approved and merged at `3220d56e3b1b7c7c9842907b2a0266544834c64f`; exact closure CI 45911592586 passed 249 tests / 19,880 assertions, Pint 223, 24 routes; merged tree matched the reviewed head. T41/T42 verified in live PR body. Core Select Registry Simplification, People F01/F02 and Employees F01/F02 implementation subsequently merged. Employees F02 documentation closure PR #27 explicitly merged into develop fa9c304b5169984828dde8b9a07f9394ff86b81c after CI 46758320896 (6/6) and identical merged-tree verification. The next feature is Activities F02, not a return to the historical catalogue scope.
 
 ### BR01 — approved Activities scheduling feature split (2026-12-02)
 
@@ -421,7 +421,7 @@ Module reference merged via PR #13, Feature 01 docs merged via PR #14, and Featu
 | F03 — Class Calendar & Rolling Synchronization | Class list/detail/calendar, routine materialization, bounded explicit synchronization/catch-up and associated permissions. |
 | F04 — Class Exceptions & Schedule Adjustments | Explicit future cancellation/reschedule/substitute and exceptional creation, immutable identity and history; no automatic attendance, pay or charges. |
 
-[Draft F02 spec](../../specs/activities/groups-weekly-schedules/spec.md). Separate spec → plan → tasks reviews and feature branches from develop; do not implement deferred classes, subscriptions, bookings, attendance, actual delivery evidence, payroll or money flows prematurely. Keep the feature split and the latest job-independent eligibility correction authoritative; technical details remain in their owning feature documents.
+[F02 spec](../../specs/activities/groups-weekly-schedules/spec.md). Separate spec → plan → tasks reviews and feature branches from develop; do not implement deferred classes, subscriptions, bookings, attendance, actual delivery evidence, payroll or money flows prematurely. Keep the feature split and the latest job-independent eligibility correction authoritative; technical details remain in their owning feature documents.
 
 ## 13. Explicit feature-level technical details still to review
 

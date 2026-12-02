@@ -1,6 +1,6 @@
 # Employees F02 — Employment Contracts Tasks
 
-> Status: 31/32 tasks verified, 24/24 backend ACs passed on exact #273 head ebfe08257c3898ef4a42c4c67612897c330c208d (6/6, Foundation 520/71831). Guarded test-only no-OPcache/JIT mitigation verified, zero native cores, prior native component unresolved. Final Markdown reconciliation CI pending; T32 explicit merge approval and merged-tree verification required. Draft PR #26; no live operations.
+> Status: Completed — 32/32 tasks and 24/24 backend ACs verified. PR #26 explicitly approved and merged to develop c3488000c9d90c27ef4783d46998a3958274eb8e; exact CI #274 head 11414c6 passed 6/6, merged tree identical. Native test-only mitigation verified; earlier native component unresolved. No production authorization.
 > Sources: [spec](spec.md), [plan](plan.md), [module](../../../docs/03-modules/employees.md), [workflow](../../../docs/02-standards/ai-workflow-rules.md).
 
 ## Execution rules
@@ -76,7 +76,7 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 | Task | Dependencies | Work and required evidence |
 |---|---|---|
 | [x] T31 | T30 | Four synthetic scales, EXPLAIN/ANALYZE, query counts/memory/lock wait, F01 unchanged reads, full regression/Pint/route cache/Composer/exact-head CI; record real results. |
-| [ ] T32 | T31 | Review exact implementation head, all 24 ACs/evidence/inventory, update living handoff, explicit final merge authorization only to develop; verify resulting tree. |
+| [x] T32 | T31 | Review exact implementation head, all 24 ACs/evidence/inventory, update living handoff, explicit final merge authorization only to develop; verify resulting tree. |
 
 ## AC traceability
 
@@ -105,7 +105,7 @@ One feature branch/PR after docs merge and separate authorization. Each checkbox
 | AC21 | T29 | Passed (#267) |
 | AC22 | T05,T08 | Passed (#267) |
 | AC23 | T31 | Passed (#267) |
-| AC24 | T31,T32 | Passed (#273; #272 failure retained) |
+| AC24 | T31,T32 | Passed (#274; merged tree verified; earlier failures retained) |
 
 ## Definition of done
 All 32 tasks verified at applicable gate, all 24 backend ACs passed, actual MySQL schema/forward/HTTP/authorization/race/fault/performance evidence, full regression and exact-head required CI, Pint/route cache/Composer checks, actual inventory and handoff. Expected 16 migrations, 52 routes, 43 definitions, 17 providers, nine essentials; verify not assume. Separate explicit final merge. Existing production release gates remain open; synthetic evidence does not verify actual hosting or deployment.
@@ -276,3 +276,11 @@ Exact head `8ef33b0d21fe3be4729ae2fe2dfd01585c753e52`: Foundation 520/69597 pass
 ## CI #273 gate restored (2026-12-01)
 
 Exact tested head `ebfe08257c3898ef4a42c4c67612897c330c208d`: all six jobs passed, 520/71831 Foundation, 12/1757 integration, 4/8758 performance, 120/120 transport, all five capture self-tests passed, zero actual cores. Live profile records verify disabled cache/JIT in guarded HTTP processes. Restore T31/AC24; T32 open. See [verification-evidence](verification-evidence.md) for current measurements and limits. Final Markdown reconciliation exact-head CI pending, then PR review and explicit merge approval; no further self-triggering documentation-only commit.
+
+## Final acceptance and verified merge — 2026-12-02 (Africa/Cairo)
+
+[PR #26](https://github.com/m-hassan00096/kids-area-api/pull/26) was explicitly approved by the user and merged into develop at 2026-12-01T22:16:54Z. Exact tested head `11414c635ff8094e13488b8580bfb396716e6c07`, [CI #274](https://github.com/m-hassan00096/kids-area-api/actions/runs/46748290710) completed 6/6 successful. Foundation full PHPUnit 520 tests / 70,969 assertions, Pint461, Composer validation/platform/audit, route-cache and 52 routes passed. Dedicated Contracts schema 3/158, forward 1/80, provisioning 13/329, Actions 4/317, lifecycle 1/130, Integration 12/1782, Performance 4/8768, HTTP Transport 120/120; five native capture self-tests passed and all captured suites had test_exit=0 cores=0 frame_failures=0. 629 observed live HTTP profiles verified disabled cache/JIT. Four other required jobs passed. #273 and #274 both passed under the explicit guarded test-only runtime profile; original-runtime opt-in experiment skipped as designed, earlier native SIGSEGV offending component remains unresolved. No production optimizer compatibility, permanent native repair, or SLA claim.
+
+GitHub confirms PR #26 closed and merged; develop advanced to [`c3488000c9d90c27ef4783d46998a3958274eb8e`](https://github.com/m-hassan00096/kids-area-api/commit/c3488000c9d90c27ef4783d46998a3958274eb8e). Verified first parent previous develop `51b94e6add2f033f824521ffae799f320c0ed1d1`, second parent exact tested head `11414c635ff8094e13488b8580bfb396716e6c07`. Both tested and merged commits have tree `0649245760e61ff285a9845f45dd68b4ecb5f114`; comparison shows zero file differences. All 32 tasks (including T32 explicit approval and post-merge tree check) and all 24 backend ACs have verified evidence. This follow-up Markdown-only reconciliation records the completed feature through the normal PR review flow; it does not re-open the implementation gate or authorize deployment. No production migrations, grants, real data, backup/restore or main merge performed or authorized.
+
+Next roadmap feature: Activities — Groups, Schedules & Class Generation, per backend-architecture and Activities section 12. Review the approved module decisions and unresolved feature-specific details; prepare separate spec/plan/tasks and obtain approval before implementation. Preserve Employees F01/F02 release gates and the private CI diagnostics.
