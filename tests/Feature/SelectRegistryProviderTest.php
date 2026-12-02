@@ -31,7 +31,7 @@ class SelectRegistryProviderTest extends IdentityDatabaseTestCase
         DB::table('permissions')->where('name', 'identity.audit.view')->update(['name' => 'IDENTITY.AUDIT.VIEW']);
         $registry = app(SelectRegistry::class);
         $options = $registry->resolve('permissions', ['identity.roles.update'])[0]['options'];
-        $this->assertCount(42, $options);
+        $this->assertCount(47, $options);
         $expected = array_values(array_diff(PermissionCatalogue::keys(), ['identity.audit.view']));
         $this->assertEqualsCanonicalizing($expected, array_column($options, 'value'));
         $this->assertNotContains('IDENTITY.AUDIT.VIEW', array_column($options, 'value'));
