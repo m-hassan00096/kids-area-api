@@ -6,6 +6,7 @@ use App\Exceptions\BusinessException;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
+use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\ActivityCatalogueGrants;
 use Modules\Identity\Services\CustomerCatalogueGrants;
 use Modules\Identity\Services\EmployeesActivation;
@@ -30,6 +31,7 @@ final class BootstrapManagerAction
         private readonly FamilyCatalogueGrants $familyGrants,
         private readonly EmployeesActivation $employeesActivation,
         private readonly EmploymentContractsActivation $contractsActivation,
+        private readonly ActivitiesGroupsActivation $groupsActivation,
     ) {}
 
     public function execute(#[SensitiveParameter] array $credentials): User
@@ -98,7 +100,8 @@ final class BootstrapManagerAction
             || $permissions->pluck('name')->unique()->count() !== count(PermissionCatalogue::keys())
             || array_diff($ids, $granted) !== [] || array_diff($granted, $ids) !== []
             || ! $this->activityGrants->completed() || ! $this->customerGrants->completed() || ! $this->familyGrants->completed()
-            || ! $this->employeesActivation->completed() || ! $this->contractsActivation->completed()) {
+            || ! $this->employeesActivation->completed() || ! $this->contractsActivation->completed()
+            || ! $this->groupsActivation->completed()) {
             throw new BusinessException(__('identity.seed_prerequisites'), errorCode: 'IDENTITY_SEED_REQUIRED');
         }
     }

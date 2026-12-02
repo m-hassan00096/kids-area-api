@@ -6,6 +6,7 @@ use App\Exceptions\BusinessException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use Modules\Activities\Support\ActivityPermissions;
 use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
@@ -59,7 +60,7 @@ final class EmployeesCatalogueGrants
             }
             if ($users->isEmpty()) {
                 // F01 readiness is independent of the later contract defaults.
-                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, EmployeesPermissions::contractKeys(), true))
+                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys()], true))
                     ->pluck('id')->map(fn ($id) => (int) $id)->all();
                 $this->assertFresh($users, $employees, array_values(array_intersect($managerBefore, $coreIds)), $coreIds);
             } else {
