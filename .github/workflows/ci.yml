@@ -901,3 +901,64 @@ jobs:
             grep -Fq "CONTRACT_CONTENTION_PERF {\"employees\":$size," "$RUNNER_TEMP/contract-original-profile-performance.log" || result=1
           done
           exit "$result"
+
+  groups-preflight:
+    name: Groups and Weekly Schedules guarded MySQL preflight
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: kids_area_test
+          MYSQL_USER: kids_area_ci
+          MYSQL_PASSWORD: isolated_ci_only
+          MYSQL_ROOT_PASSWORD: isolated_root_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: kids_area_test
+      DB_USERNAME: kids_area_ci
+      DB_PASSWORD: isolated_ci_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      GROUPS_PREFLIGHT_ISOLATED_JOB: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+      - name: Set up isolated application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+      - name: Verify Groups candidate DDL on guarded MySQL
+        run: |
+          set -o pipefail
+          php -l tests/Support/groups-preflight.php
+          php tests/Support/groups-preflight.php | tee "$RUNNER_TEMP/groups-preflight.log"
+          grep -q '^GROUPS_PREFLIGHT_ENV {' "$RUNNER_TEMP/groups-preflight.log"
+          grep -q '^GROUPS_PREFLIGHT_BASELINE {' "$RUNNER_TEMP/groups-preflight.log"
+          test "$(grep -c '^GROUPS_PREFLIGHT_DDL {' "$RUNNER_TEMP/groups-preflight.log")" -eq 5
+          test "$(grep -c '^GROUPS_PREFLIGHT_COLLATION {' "$RUNNER_TEMP/groups-preflight.log")" -eq 18
+          grep -q '^GROUPS_PREFLIGHT_RESULT {' "$RUNNER_TEMP/groups-preflight.log"
+      - name: Verify candidate preflight formatting
+        run: vendor/bin/pint --test tests/Support/groups-preflight.php

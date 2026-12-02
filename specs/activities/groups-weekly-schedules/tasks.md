@@ -1,6 +1,6 @@
 # Activities F02 — Groups & Weekly Schedules | Tasks
 
-> **Status:** User approved the task checklist and PR #27 closure merge on 2026-12-02 (Africa/Cairo). **2/40 administrative tasks verified; 0/18 feature ACs verified.** T03 exact reconciled docs CI and explicit PR #28 merge pending. All F02 application implementation, schema, HTTP, concurrency and performance checks Not Run. Separate implementation authorization still required.
+> **Status:** User explicitly authorized PR #28 documentation merge and F02 implementation. **4/40 administrative tasks verified; 0/18 ACs verified.** T05/T06 candidate baseline/DDL preflight authored, Not Run at commit time. No registered migrations or application code yet; real MySQL preflight must pass before T07. No implementation PR merge or production authorization.
 > **Sources:** [spec.md](spec.md), [plan.md](plan.md) (TP01–TP12 and TP-R01–R09), [Activities](../../../docs/03-modules/activities.md), [Employees](../../../docs/03-modules/employees.md), [AI Workflow](../../../docs/02-standards/ai-workflow-rules.md), other standards linked from plan.
 > **Verified baseline:** develop `fa9c304b5169984828dde8b9a07f9394ff86b81c`; [PR #27](https://github.com/m-hassan00096/kids-area-api/pull/27) merged from `9925992bb637f374f9048c177daec86edf74d69c`, [CI 46758320896](https://github.com/m-hassan00096/kids-area-api/actions/runs/46758320896) 6/6 successful, identical tree `c9c0fb6e9c5e5dba01cdc019cdd9ce90a0ffac4b`. PR #28 reconciled from prior head `171a8db66ea1b1a4f9de4f8b91f78cecfb9f6158`; initial spec-head CI 46875596536 passed; prior task-head CI 46881079725 in progress at inspection. New exact-head CI pending. These are baseline/docs checks only.
 
@@ -18,8 +18,8 @@
 |---|---|---|
 | [x] T01 | — | Complete user review of module references, spec, plan and this checklist; confirm TP-R01–R09 as applicable, including conservative same-day effective cutoff, pending-boundary/row limits, full replacement and trainer coverage rules. Correct actual contradictions in owning docs before implementation. Verify exact docs-only changed-file list. |
 | [x] T02 | T01 | Recheck PR #27 live status/head and required CI; obtain explicit closure merge approval, merge only to develop, verify resulting Git tree and preserve Employees F02 closure evidence. If already explicitly merged in a separate turn, verify rather than merge again. |
-| [ ] T03 | T02 | Reconcile PR #28 against updated develop, especially single handoff and Employees reference, preserving both independent changes. Confirm documentation-only diff, required CI at exact resulting head and review; obtain explicit docs merge approval and verify merged tree. No feature code in this PR. |
-| [ ] T04 | T03 | Obtain separate implementation authorization. Verify exact develop SHA, create one approved feature branch, open Draft PR after first coherent implementation/test commit; no merge or production action. |
+| [x] T03 | T02 | Reconcile PR #28 against updated develop, especially single handoff and Employees reference, preserving both independent changes. Confirm documentation-only diff, required CI at exact resulting head and review; obtain explicit docs merge approval and verify merged tree. No feature code in this PR. |
+| [x] T04 | T03 | Obtain separate implementation authorization. Verify exact develop SHA, create one approved feature branch, open Draft PR after first coherent implementation/test commit; no merge or production action. |
 | [ ] T05 | T04 | Inventory actual source/migrations/route registry/permission keys/providers/provision markers, Laravel/PHP/MySQL/package compatibility and guarded fixtures. Verify baseline 16/52/43/17/nine essentials (or report actual differences). Reuse prior green baseline and rerun relevant mandatory checks where required; record exact commands/results. Read relevant canonical standards and actual owner Actions before edits. |
 
 ## Phase B — Schema and domain models (5 tasks)
@@ -96,6 +96,10 @@
 
 T01: user approved the reviewed task checklist and the preceding specification/plan direction; documentation-only scope checked against prior develop. Preserve all functional and technical verification gates. T02: exact reviewed PR #27 head CI 46758320896 successful, six Markdown files only, user-approved merge confirmed at fa9c304b5169984828dde8b9a07f9394ff86b81c; tree c9c0fb6e9c5e5dba01cdc019cdd9ce90a0ffac4b identical to reviewed head. Reconciliation of PR #28 does not complete T03 until its exact required CI and explicit merge/merged-tree check. No F02 feature acceptance evidence.
 
+### Implementation entry — 2026-12-02
+
+User explicitly approved merging PR #28 and starting implementation. Exact docs CI [#279](https://github.com/m-hassan00096/kids-area-api/actions/runs/46882046084) 6/6 successful at 107d2401e40527cfbab94bce6bb32c8bf44ae4a6, six Markdown-only files, clean merge. PR #28 merged into develop 33d5fb29eaac9e5bd29278bc56c2273cb9e52f12, exact same tree cdb70306ed4a6f265dc5d6906a8bce2a95002cd1; created feature/groups-weekly-schedules from that verified SHA. Static inventory of 16 existing migration files and actual preflight/permission/registry sources reviewed. T05/T06 candidate script and seventh isolated CI job added; use actual MySQL8 service, exact 16 prior migrations, real parent IDs, exact candidate five CREATE statements, metadata, native constraint violations, composite FK, NULL and 18 collation pairs, rollback of synthetic rows and baseline preservation. No migration registered; no fixture reset. All candidate checks Not Run until exact head CI; any rejected DDL or changed constraint/collation requires review before T07. Prior 6 required jobs unchanged. No claimed test pass or F02 acceptance.
+
 ## AC traceability
 
 All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-executed). Task IDs below identify required focused evidence, not extra acceptance conditions or a substitute for complete AC review. All are currently **Not Run**; cross-cutting T38–T39 final gates apply to every AC.
@@ -125,8 +129,8 @@ All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-ex
 
 | Gate | Status / required action |
 |---|---|
-| Documentation approval and merge order | T01/T02 verified; PR #27 merged and exact tree verified. PR #28 shared docs reconciled; T03 remains open until exact-head CI and separate explicit docs merge approval. |
-| Implementation authorization | Not obtained. No branch/code/migration execution until T01–T04 verified. |
+| Documentation approval and merge order | T01–T03 verified; #27 and #28 explicitly merged, exact trees verified. |
+| Implementation authorization | Explicitly obtained, feature branch created; T05/T06 preflight evidence pending before registered migrations. No final feature merge authorization. |
 | DDL and compatibility | Candidate DDL, collation, MySQL composite FK/CHECK and forward preservation not tested. T06–T10 real MySQL gates. |
 | Effective date and identity edge cases | TP-R03/R04 conservative date-only protection and same-week behavior must be checked against reviewed spec; if a material semantic conflict is found, return for approval rather than silently inventing behavior. |
 | Contract/Employee and activity dependencies | Current existing Actions lack real group/class guards. Implement under existing lock/transaction boundary; readiness absent/partial/coherent transition must be verified. |
@@ -139,4 +143,4 @@ All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-ex
 
 T01–T39 verified at applicable gates, all 18 ACs passed with actual exact-head evidence, five real new tables and protected cross-module references, no old-table structural change or new dependency, correct 57/48/20/nine inventory if unchanged from verified baseline, mandatory CI green and limitations disclosed. Ready for Review is not merged; T40 closes only after separate explicit merge approval and resulting tree verification. Do not mark complete from written plans/tests or CI status alone.
 
-**Current state:** 2/40 administrative tasks verified (T01/T02), 0/18 ACs verified. PR #27 only was merged explicitly. No F02 application code, migrations, tests, actual provisioning, PR #28 merge or deployment performed.
+**Current state:** 4/40 administrative tasks verified (T01–T04; implementation Draft PR opened with first candidate test commit), 0/18 ACs verified. PR #27/#28 explicitly merged. T05/T06 authored but Not Run; no registered F02 migrations, application code, actual provisioning, feature merge or deployment.
