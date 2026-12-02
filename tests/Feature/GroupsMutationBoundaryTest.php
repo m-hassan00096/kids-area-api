@@ -107,6 +107,27 @@ class GroupsMutationBoundaryTest extends AuthenticationHttpTestCase
         }
     }
 
+    public function test_groups_coordinator_refuses_an_existing_outer_transaction(): void
+    {
+        DB::beginTransaction();
+        try {
+            $called = false;
+            try {
+                app(ActivityMutation::class)->execute(request(), 'activities.groups.store', static function () use (&$called): void {
+                    $called = true;
+                });
+                $this->fail('Nested transaction was admitted.');
+            } catch (LogicException $failure) {
+                $this->assertSame('Identity access writes must own the outer transaction.', $failure->getMessage());
+            }
+            $this->assertFalse($called);
+            $this->assertSame(1, DB::transactionLevel());
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
     private function send(AuthenticationBrowser $browser, string $operation, string $mode = 'write'): AuthenticationHttpResponse
     {
         return $browser->request('POST', '/api/v1/__fixture-groups-mutation/'.$operation, [], ['headers' => ['X-Identity-Test-Mode' => 'groups-boundary-'.$mode]]);
