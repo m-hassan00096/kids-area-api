@@ -986,5 +986,14 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_native_marker_rejection_rolls_back_seven_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           php artisan test --filter=GroupsProvisioningTest
-      - name: Verify Groups migration, model and provisioning formatting
-        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php lang/ar/activities.php lang/ar/identity.php
+      - name: Verify Groups mutation boundary through guarded native HTTP
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=GroupsMutationBoundaryTest > "$RUNNER_TEMP/groups-boundary-tests.txt"
+          cat "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_group_write_capabilities_and_real_transaction_outcomes' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_live_grant_and_session_checked_before_groups_readiness_and_dml' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_group_reads_and_deferred_capabilities_are_not_mutation_operations' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          php artisan test --filter=GroupsMutationBoundaryTest
+      - name: Verify Groups migration, model, provisioning and boundary formatting
+        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php

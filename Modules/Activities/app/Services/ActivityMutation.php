@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use LogicException;
+use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\CurrentStaffMutation;
 use Modules\Identity\Services\IdentityMutex;
 use PDOException;
@@ -20,16 +21,20 @@ use Throwable;
 
 final readonly class ActivityMutation
 {
+    private const GROUP_WRITES = ['activities.groups.store', 'activities.groups.update', 'activities.groups.delete'];
+
     public function __construct(
         private IdentityMutex $mutex,
         private CurrentStaffMutation $currentStaff,
         private ActivityConstraintErrors $constraints,
+        private ActivitiesGroupsActivation $groupsActivation,
     ) {}
 
     public function execute(#[SensitiveParameter] Request $request, string $permission, Closure $mutation): void
     {
         $this->mutex->ensureOuterTransactionAvailable();
-        if (! in_array($permission, ['activities.store', 'activities.update', 'activities.delete'], true)) {
+        $groupWrite = in_array($permission, self::GROUP_WRITES, true);
+        if (! $groupWrite && ! in_array($permission, ['activities.store', 'activities.update', 'activities.delete'], true)) {
             throw new LogicException('Unsupported Activity mutation capability.');
         }
 
@@ -45,11 +50,16 @@ final readonly class ActivityMutation
             $wait = (int) $connection->selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS value', [], false)->value;
             $connection->statement('SET SESSION innodb_lock_wait_timeout = 5');
             $state = 'unknown';
-            $connection->transaction(function () use ($request, $permission, $mutation, &$commitAttempted): void {
+            $connection->transaction(function () use ($request, $permission, $mutation, $groupWrite, &$commitAttempted): void {
                 $this->mutex->lock();
                 // Recheck live actor/capability and original session before
                 // obtaining a write target lock or touching the catalogue.
                 $this->currentStaff->lockPrepared($request, $permission, static fn () => null);
+                if ($groupWrite) {
+                    // No group readiness or domain read before live authority
+                    // and the initiating session are both established.
+                    $this->groupsActivation->requireCompleted();
+                }
                 $mutation();
                 $commitAttempted = true;
             }, 1);

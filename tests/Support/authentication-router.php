@@ -42,6 +42,7 @@ use Tests\Support\EmployeePhotoFixture;
 use Tests\Support\EmploymentContractActionsProbe;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
+use Tests\Support\GroupsMutationProbe;
 use Tests\Support\LegacyUsersFixture;
 use Tests\Support\RolesCacheBarrier;
 use Tests\Support\UsersBoundaryProbe;
@@ -399,6 +400,18 @@ if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
                 ]);
         }
     });
+}
+
+// Groups coordinator probe; no production route or fake dependency.
+if (in_array($mode, ['groups-boundary-write', 'groups-boundary-rollback', 'groups-boundary-revoke', 'groups-boundary-session', 'groups-boundary-ack', 'groups-boundary-deadlock-code'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])
+        ->post('/api/v1/__fixture-groups-mutation/{operation}', [GroupsMutationProbe::class, 'handle'])
+        ->whereIn('operation', ['store', 'update', 'delete']);
 }
 
 // Isolated test-only route: prove ordinary API query events remain visible
@@ -1185,6 +1198,11 @@ $response->headers->set('X-Test-Activity-Page-Limit', $activityPageLimit);
 $activityOutcome = $request->attributes->get('activities_outcome');
 if (is_string($activityOutcome)) {
     $response->headers->set('X-Test-Activity-Outcome', $activityOutcome);
+}
+foreach (['calls', 'readiness', 'order', 'commits', 'wait'] as $metric) {
+    if ($request->attributes->has('_test_groups_'.$metric)) {
+        $response->headers->set('X-Test-Groups-'.ucfirst($metric), (string) $request->attributes->get('_test_groups_'.$metric));
+    }
 }
 $response->headers->set('X-Test-Roles-Generation-Writes', (string) $roleGenerationWrites);
 $response->headers->set('X-Test-Roles-Session-Deletes', (string) $roleSessionDeletes);
