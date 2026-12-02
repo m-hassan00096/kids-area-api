@@ -75,7 +75,7 @@ class GroupsMutationBoundaryTest extends AuthenticationHttpTestCase
         $this->boundary($response, 403, 'rolled_back', 0);
         $this->assertSame('0', $response->header('X-Test-Groups-Readiness'));
         $this->assertSame(200, $browser->me()->status);
-        $role->givePermissionTo('activities.groups.store');
+        $role->fresh()->givePermissionTo('activities.groups.store');
         $this->assertSame(403, $this->send($browser, 'update')->status);
         $this->assertSame(403, $this->send($browser, 'delete')->status);
 
