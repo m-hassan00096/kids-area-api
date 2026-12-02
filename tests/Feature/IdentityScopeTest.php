@@ -22,6 +22,7 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'migrations', 'users', 'roles', 'permissions', 'model_has_roles',
             'model_has_permissions', 'role_has_permissions', 'sessions', 'identity_login_throttles',
             'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children', 'jobs', 'employees', 'employment_contracts',
+            'activity_groups', 'activity_group_trainers', 'activity_group_schedules', 'activity_classes', 'activity_class_trainers',
         ], DB::table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA = DATABASE()')->pluck('TABLE_NAME')->all());
         $this->assertEqualsCanonicalizing([
             'PRIMARY', 'users_username_unique', 'users_email_unique', 'users_phone_unique', 'users_avatar_key_unique',
@@ -47,6 +48,10 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         $this->assertFalse(Schema::hasColumn('employment_contracts', 'deleted_at'));
         $this->assertFalse(Schema::hasColumn('employment_contracts', 'status'));
         $this->assertFalse(Schema::hasColumn('employees', 'hire_date'));
+        $this->assertFalse(Schema::hasColumn('jobs', 'is_trainer'));
+        foreach (['activity_groups', 'activity_group_trainers', 'activity_group_schedules', 'activity_classes', 'activity_class_trainers'] as $table) {
+            $this->assertSame(0, DB::table($table)->count());
+        }
         $this->assertFalse(Schema::hasColumn('users', 'deleted_at'));
         $this->assertFalse(Schema::hasColumn('users', 'role_id'));
         $this->assertFileDoesNotExist(app_path('Models/User.php'));

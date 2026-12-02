@@ -961,4 +961,10 @@ jobs:
           test "$(grep -c '^GROUPS_PREFLIGHT_COLLATION {' "$RUNNER_TEMP/groups-preflight.log")" -eq 18
           grep -q '^GROUPS_PREFLIGHT_RESULT {' "$RUNNER_TEMP/groups-preflight.log"
       - name: Verify candidate preflight formatting
-        run: vendor/bin/pint --test tests/Support/groups-preflight.php
+        run: vendor/bin/pint --test -v tests/Support/groups-preflight.php
+      - name: Verify registered Groups schema and model tests
+        run: |
+          vendor/bin/phpunit --list-tests --filter=GroupsSchemaTest
+          php artisan test --filter=GroupsSchemaTest
+      - name: Verify Groups migration and model formatting
+        run: vendor/bin/pint --test -v Modules/Activities tests/Feature/GroupsSchemaTest.php lang/ar/activities.php

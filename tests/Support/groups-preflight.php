@@ -6,6 +6,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Support\PermissionCatalogue;
 
@@ -376,7 +377,7 @@ try {
     $rejectGroup('space_name', ['name' => '   '], 3819, 'chk_ag_name');
     $rejectGroup('name_overflow', ['name' => str_repeat('ع', 256)], 1406);
     $rejectGroup('capacity_zero', ['capacity' => 0], 3819, 'chk_ag_capacity');
-    $rejectGroup('capacity_negative', ['capacity' => -1], 1264);
+    $rejectGroup('capacity_negative', ['capacity' => 0 - 1], 1264);
     $rejectGroup('capacity_overflow', ['capacity' => 4294967296], 1264);
     $rejectGroup('end_before_start', ['end_date' => '2027-01-02'], 3819, 'chk_ag_dates');
     $rejectGroup('bad_date', ['start_date' => '2027-02-30'], 1292);
@@ -437,7 +438,7 @@ try {
 
     $observations = [
         ['english-case', 'Swimming', 'swimming', true, true],
-        ['trimmed-edges', \Illuminate\Support\Str::trim(' Swimming '), 'Swimming', true, true],
+        ['trimmed-edges', Str::trim(' Swimming '), 'Swimming', true, true],
         ['arabic-identical', 'ألعاب الأطفال', 'ألعاب الأطفال', true, true],
         ['english-accent', 'Cafe', 'Café', false, false],
         ['arabic-diacritic', 'الرسم', 'الرَسم', false, false],
@@ -453,7 +454,7 @@ try {
         ['supplementary', '🎨', '🎭', false, false],
         ['nbsp-internal', 'كرة قدم', "كرة\u{00A0}قدم", true, true],
         ['trailing-space-db-only', 'Swimming', 'Swimming ', false, false],
-        ['unicode-trim', \Illuminate\Support\Str::trim("\u{00A0}Swimming\u{2003}"), 'Swimming', true, true],
+        ['unicode-trim', Str::trim("\u{00A0}Swimming\u{2003}"), 'Swimming', true, true],
     ];
 
     foreach ($observations as [$label, $left, $right, $expectedEqual, $expectedLike]) {

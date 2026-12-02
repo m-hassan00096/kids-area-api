@@ -3,6 +3,7 @@
 namespace Modules\Activities\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class Activity extends Model
 {
@@ -16,6 +17,11 @@ final class Activity extends Model
     ];
 
     protected $attributes = ['is_active' => true];
+
+    public function groups(): HasMany
+    {
+        return $this->hasMany(ActivityGroup::class);
+    }
 
     protected function casts(): array
     {
