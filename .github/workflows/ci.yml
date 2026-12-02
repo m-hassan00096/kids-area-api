@@ -964,7 +964,17 @@ jobs:
         run: vendor/bin/pint --test -v tests/Support/groups-preflight.php
       - name: Verify registered Groups schema and model tests
         run: |
-          vendor/bin/phpunit --list-tests --filter=GroupsSchemaTest
+          vendor/bin/phpunit --list-tests --filter='GroupsSchemaTest|GroupsForwardMigrationTest' > "$RUNNER_TEMP/groups-schema-tests.txt"
+          cat "$RUNNER_TEMP/groups-schema-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsSchemaTest::test_registered_migrations_match_verified_candidate_schema' "$RUNNER_TEMP/groups-schema-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsSchemaTest::test_actual_migrations_enforce_candidate_constraints_and_name_collation' "$RUNNER_TEMP/groups-schema-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsSchemaTest::test_model_relationships_enum_defaults_and_temporal_casts' "$RUNNER_TEMP/groups-schema-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsForwardMigrationTest::test_groups_forward_migrations_preserve_populated_contract_baseline' "$RUNNER_TEMP/groups-schema-tests.txt"
           php artisan test --filter=GroupsSchemaTest
+      - name: Verify populated Groups forward migration and repeat no-op
+        run: |
+          set -o pipefail
+          php artisan test --filter=GroupsForwardMigrationTest | tee "$RUNNER_TEMP/groups-forward.log"
+          grep -q 'GROUPS_FORWARD_MIGRATION ' "$RUNNER_TEMP/groups-forward.log"
       - name: Verify Groups migration and model formatting
-        run: vendor/bin/pint --test -v Modules/Activities tests/Feature/GroupsSchemaTest.php lang/ar/activities.php
+        run: vendor/bin/pint --test -v Modules/Activities tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php lang/ar/activities.php

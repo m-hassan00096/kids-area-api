@@ -56,6 +56,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        throw new RuntimeException('Contract removal needs a separately reviewed data-preserving rollback.');
+        throw new RuntimeException('Activity Groups removal needs a separately reviewed data-preserving rollback.');
     }
 };
