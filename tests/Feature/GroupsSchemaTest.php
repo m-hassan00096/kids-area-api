@@ -27,7 +27,7 @@ class GroupsSchemaTest extends IdentityDatabaseTestCase
             '2026_12_02_000019_create_activity_group_schedules_table',
             '2026_12_02_000020_create_activity_classes_table',
             '2026_12_02_000021_create_activity_class_trainers_table',
-        ], DB::table('migrations')->orderBy('id')->offset(16)->pluck('migration')->all());
+        ], DB::table('migrations')->orderBy('id')->offset(16)->limit(5)->pluck('migration')->all());
         $db = DB::connection();
         $expected = [
             'activity_groups' => [
