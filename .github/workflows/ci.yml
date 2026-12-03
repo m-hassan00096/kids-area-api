@@ -1052,7 +1052,7 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_bulk_generation_replay_stable_update_and_disposable_deletion' "$RUNNER_TEMP/groups-generation-tests.txt"
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_late_assignment_failure_rolls_back_all_bulk_inserts_and_bounds' "$RUNNER_TEMP/groups-generation-tests.txt"
           php artisan test --filter=GroupsClassGenerationTest
-      - name: Verify real Groups Create and Delete Actions under guarded HTTP
+      - name: Verify real Groups Create Update and Delete Actions under guarded HTTP
         env:
           KIDS_TEST_HTTP_REPORT_PROFILE: '1'
         run: |
@@ -1063,6 +1063,8 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsCreateActionTest::test_real_create_rejections_zero_occurrence_and_full_transaction_rollback' "$RUNNER_TEMP/groups-create-tests.txt"
           grep -Fq 'Tests\Feature\GroupsCreateActionTest::test_real_group_delete_and_catalogue_guard_preserve_protected_facts_and_rollback' "$RUNNER_TEMP/groups-create-tests.txt"
           grep -Fq 'Tests\Feature\GroupsCreateActionTest::test_group_delete_rejects_expected_elapsed_history_without_materialized_classes' "$RUNNER_TEMP/groups-create-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCreateActionTest::test_real_update_retains_class_identity_replaces_pending_versions_and_rolls_back' "$RUNNER_TEMP/groups-create-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCreateActionTest::test_real_update_removes_only_disposable_future_classes_and_preserves_expired_metadata' "$RUNNER_TEMP/groups-create-tests.txt"
           bash tests/Support/native-crash-run.sh php artisan test --filter=GroupsCreateActionTest | tee "$RUNNER_TEMP/groups-create.log"
           grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/groups-create.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-create.log"

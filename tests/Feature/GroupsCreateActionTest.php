@@ -197,6 +197,149 @@ class GroupsCreateActionTest extends AuthenticationHttpTestCase
         $this->assertSame(0, DB::table('activity_classes')->count());
     }
 
+    public function test_real_update_retains_class_identity_replaces_pending_versions_and_rolls_back(): void
+    {
+        $actor = $this->user('Groups.Update.Manager');
+        $staff = $this->user('Groups.Update.Reception', 'reception');
+        $manager = $this->browser($this->server());
+        $reception = $this->browser($this->server());
+        $this->assertSame(200, $manager->login($actor->username)->status);
+        $this->assertSame(200, $reception->login($staff->username)->status);
+        $activity = $this->activityFixture('Synthetic update parent', ['supports_subscription' => true, 'monthly_price' => '100.00']);
+        $start = $this->futureSunday();
+        $cutoff = GroupCalendar::addDays($start, 7);
+        $end = GroupCalendar::addDays($start, 14);
+        $first = $this->trainer((int) $actor->id, 'Update First', $start, $end, 1);
+        $second = $this->trainer((int) $actor->id, 'Update Second', $start, $end, 2);
+        $third = $this->trainer((int) $actor->id, 'Update Third', $start, $end, 3);
+        $fields = $this->fields((int) $activity->id, $start, $end, [$first]);
+        $this->assertSame(201, $this->send($manager, $fields)->status);
+        $group = DB::table('activity_groups')->sole();
+        $slot = DB::table('activity_group_schedules')->sole();
+        $classes = DB::table('activity_classes')->orderBy('occurrence_week')->get();
+        $ids = $classes->pluck('id')->all();
+        $this->assertCount(3, $classes);
+        $path = '/api/v1/__fixture-groups-update/'.$group->id;
+        $headers = ['headers' => ['X-Identity-Test-Mode' => 'groups-update-action']];
+        unset($fields['activityId']);
+        $fields['isActive'] = true;
+        $fields['schedules'][0]['slotKey'] = $slot->slot_key;
+        $this->assertSame(403, $reception->request('PUT', $path, $fields, $headers)->status);
+        $this->assertSame(422, $manager->request('PUT', $path, $fields + ['activityId' => (int) $activity->id], $headers)->status);
+
+        // Metadata/no-op must not generate or mutate template/class rows.
+        $snapshot = $this->groupDomainSnapshot();
+        $metadata = array_replace($fields, ['name' => 'Renamed group', 'isActive' => false, 'capacity' => null]);
+        $response = $manager->request('PUT', $path, $metadata, $headers);
+        $this->assertSame(200, $response->status, $response->body);
+        $this->assertSame(['success' => true, 'message' => __('activities.group_updated'), 'data' => []], $response->json());
+        $after = $this->groupDomainSnapshot();
+        unset($snapshot['activity_groups'], $after['activity_groups']);
+        $this->assertSame($snapshot, $after);
+
+        // Existing disabled parent/group may still be safely edited.
+        DB::table('activities')->where('id', $activity->id)->update(['is_active' => false]);
+        $update = array_replace($metadata, [
+            'effectiveFrom' => $cutoff, 'trainerIds' => [$second],
+            'schedules' => [['slotKey' => $slot->slot_key, 'dayOfWeek' => 0, 'startTime' => '11:00', 'endTime' => '12:00']],
+        ]);
+        $response = $manager->request('PUT', $path, $update, $headers);
+        $this->assertSame(200, $response->status, $response->body);
+        $after = DB::table('activity_classes')->orderBy('occurrence_week')->get();
+        $this->assertSame($ids, $after->pluck('id')->all());
+        $this->assertEquals($classes[0], $after[0]);
+        $this->assertSame($cutoff, DB::table('activity_group_schedules')->where('id', $slot->id)->value('effective_to'));
+        $pending = DB::table('activity_group_schedules')->where('effective_from', $cutoff)->sole();
+        $this->assertSame((int) $pending->id, (int) $after[1]->schedule_id);
+        $this->assertSame(GroupCalendar::capture()->resolve($cutoff, '11:00')->format('Y-m-d H:i:s'), $after[1]->starts_at);
+        $this->assertSame([$second], DB::table('activity_class_trainers')->where('class_id', $after[1]->id)->pluck('employee_id')->map(static fn ($id): int => (int) $id)->all());
+        $snapshot = $this->groupDomainSnapshot();
+        $this->assertSame(200, $manager->request('PUT', $path, $update, $headers)->status);
+        $this->assertSame($snapshot, $this->groupDomainSnapshot());
+
+        // Replace a pending configuration at the same unique boundary,
+        // retaining class IDs and rolling back every row on a late failure.
+        $replacement = array_replace($update, [
+            'trainerIds' => [$third],
+            'schedules' => [['slotKey' => $slot->slot_key, 'dayOfWeek' => 0, 'startTime' => '13:00', 'endTime' => '14:00']],
+        ]);
+        $fault = ['headers' => ['X-Identity-Test-Mode' => 'groups-update-action-fault']];
+        $this->assertSame(500, $manager->request('PUT', $path, $replacement, $fault)->status);
+        $this->assertSame($snapshot, $this->groupDomainSnapshot());
+        $response = $manager->request('PUT', $path, $replacement, $headers);
+        $this->assertSame(200, $response->status, $response->body);
+        $this->assertSame(2, DB::table('activity_group_schedules')->count());
+        $this->assertSame((int) $pending->id, (int) DB::table('activity_group_schedules')->where('effective_from', $cutoff)->value('id'));
+        $this->assertSame($ids, DB::table('activity_classes')->orderBy('occurrence_week')->pluck('id')->all());
+        $this->assertSame([$third], DB::table('activity_class_trainers')->where('class_id', $ids[1])->pluck('employee_id')->map(static fn ($id): int => (int) $id)->all());
+
+        // Cancelled facts cannot be overwritten by another pending revision.
+        DB::table('activity_classes')->where('id', $ids[1])->update(['status' => 2]);
+        $snapshot = $this->groupDomainSnapshot();
+        $this->assertCode($manager->request('PUT', $path, $update, $headers), 'GROUP_HAS_DEPENDENCIES');
+        $this->assertSame($snapshot, $this->groupDomainSnapshot());
+    }
+
+    public function test_real_update_removes_only_disposable_future_classes_and_preserves_expired_metadata(): void
+    {
+        $actor = $this->user('Groups.Update.History');
+        $manager = $this->browser($this->server());
+        $this->assertSame(200, $manager->login($actor->username)->status);
+        $activity = $this->activityFixture('Synthetic update history parent', ['supports_subscription' => true, 'monthly_price' => '100.00']);
+        $start = $this->futureSunday();
+        $end = GroupCalendar::addDays($start, 14);
+        $trainer = $this->trainer((int) $actor->id, 'Update History', $start, $end, 1);
+        $fields = $this->fields((int) $activity->id, $start, $end, [$trainer]);
+        $this->assertSame(201, $this->send($manager, $fields)->status);
+        $group = DB::table('activity_groups')->sole();
+        $slot = DB::table('activity_group_schedules')->sole();
+        $classes = DB::table('activity_classes')->orderBy('occurrence_week')->get();
+        unset($fields['activityId']);
+        $fields['isActive'] = true;
+        $fields['schedules'][0]['slotKey'] = $slot->slot_key;
+        $path = '/api/v1/__fixture-groups-update/'.$group->id;
+        $headers = ['headers' => ['X-Identity-Test-Mode' => 'groups-update-action']];
+
+        $shorten = array_replace($fields, ['endDate' => GroupCalendar::addDays($start, 7)]);
+        DB::table('activity_classes')->where('id', $classes[2]->id)->update(['status' => 2]);
+        $snapshot = $this->groupDomainSnapshot();
+        $this->assertCode($manager->request('PUT', $path, $shorten, $headers), 'GROUP_HAS_DEPENDENCIES');
+        $this->assertSame($snapshot, $this->groupDomainSnapshot());
+        DB::table('activity_classes')->where('id', $classes[2]->id)->update(['status' => 0]);
+        $response = $manager->request('PUT', $path, $shorten, $headers);
+        $this->assertSame(200, $response->status, $response->body);
+        $this->assertSame([$classes[0]->id, $classes[1]->id], DB::table('activity_classes')->orderBy('occurrence_week')->pluck('id')->all());
+        $this->assertSame(2, DB::table('activity_class_trainers')->count());
+
+        // Synthetic prior history with no materialized rows: only final
+        // effective metadata is editable; its start/templates stay intact.
+        DB::table('activity_class_trainers')->delete();
+        DB::table('activity_classes')->delete();
+        $past = GroupCalendar::addDays(GroupCalendar::occurrenceWeek(GroupCalendar::capture()->today()), -14);
+        $pastEnd = GroupCalendar::addDays($past, 7);
+        DB::table('activity_groups')->where('id', $group->id)->update(['start_date' => $past, 'end_date' => $pastEnd]);
+        DB::table('activity_group_schedules')->where('group_id', $group->id)->update(['effective_from' => $past]);
+        DB::table('activity_group_trainers')->where('group_id', $group->id)->update(['effective_from' => $past]);
+        $expired = array_replace($fields, ['startDate' => $past, 'endDate' => $pastEnd, 'name' => 'Expired renamed', 'isActive' => false]);
+        $response = $manager->request('PUT', $path, $expired, $headers);
+        $this->assertSame(200, $response->status, $response->body);
+        $this->assertSame(0, DB::table('activity_classes')->count());
+        $snapshot = $this->groupDomainSnapshot();
+        $changed = array_replace($expired, ['schedules' => [['slotKey' => $slot->slot_key, 'dayOfWeek' => 0, 'startTime' => '11:00', 'endTime' => '12:00']]]);
+        $this->assertCode($manager->request('PUT', $path, $changed, $headers), 'GROUP_EFFECTIVE_DATE_CONFLICT');
+        $this->assertSame($snapshot, $this->groupDomainSnapshot());
+    }
+
+    private function groupDomainSnapshot(): array
+    {
+        $result = [];
+        foreach (['activity_groups', 'activity_group_trainers', 'activity_group_schedules', 'activity_classes', 'activity_class_trainers'] as $table) {
+            $result[$table] = DB::table($table)->orderBy('id')->get()->toJson();
+        }
+
+        return $result;
+    }
+
     private function fields(int $activity, string $start, string $end, array $trainers): array
     {
         return [
