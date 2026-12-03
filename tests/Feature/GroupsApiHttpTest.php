@@ -407,6 +407,8 @@ class GroupsApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(['success', 'message', 'data'], array_keys($response->json()));
         $this->assertTrue($response->json()['success']);
         $this->assertSame('', $response->json()['message']);
+        $this->assertStringContainsString('private', $response->header('Cache-Control') ?? '');
+        $this->assertStringContainsString('no-store', $response->header('Cache-Control') ?? '');
 
         return $response->json()['data'];
     }
@@ -415,6 +417,8 @@ class GroupsApiHttpTest extends AuthenticationHttpTestCase
     {
         $this->assertSame($status, $response->status, $response->body);
         $this->assertSame(['success' => true, 'message' => __($message), 'data' => []], $response->json());
+        $this->assertStringContainsString('private', $response->header('Cache-Control') ?? '');
+        $this->assertStringContainsString('no-store', $response->header('Cache-Control') ?? '');
     }
 
     private function snapshot(): array
