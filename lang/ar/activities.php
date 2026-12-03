@@ -12,6 +12,10 @@ return [
     'trainer_schedule_conflict' => 'أحد المدربين المحددين مرتبط بحصة أخرى في نفس الوقت.',
     'group_generation_limit' => 'تجاوز عدد الحصص أو التعيينات الحد المسموح به للعملية.',
     'group_has_dependencies' => 'لا يمكن تغيير المجموعة أو حذفها لوجود حصص أو بيانات سابقة يجب الحفاظ عليها.',
+    'group_created' => 'تم إنشاء مجموعة النشاط بنجاح.',
+    'group_name_duplicate' => 'اسم المجموعة مستخدم بالفعل في هذا النشاط.',
+    'activity_inactive' => 'النشاط غير نشط.',
+    'activity_not_subscription_enabled' => 'النشاط لا يدعم الاشتراكات.',
     'enums' => [
         'day_of_week' => [
             'sunday' => 'الأحد',

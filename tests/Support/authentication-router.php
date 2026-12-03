@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Images\NormalizedImage;
+use App\Support\ApiResponse;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
@@ -13,6 +14,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Modules\Activities\Actions\CreateActivityGroupAction;
+use Modules\Activities\Http\Middleware\RequireActivitiesCapability;
+use Modules\Activities\Http\Requests\CreateActivityGroupRequest;
 use Modules\Activities\Models\Activity;
 use Modules\Employees\Http\Middleware\NormalizeEmployeesInput;
 use Modules\Employees\Http\Middleware\RequireEmployeesCapability;
@@ -400,6 +404,28 @@ if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
                 ]);
         }
     });
+}
+
+// Guarded real Action fixture, not a public Groups API route.
+if (in_array($mode, ['groups-create-action', 'groups-create-action-fault'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class, RequireActivitiesCapability::class.':activities.groups.store'])
+        ->post('/api/v1/__fixture-groups-create', static function (CreateActivityGroupRequest $request, CreateActivityGroupAction $action) use ($mode) {
+            if ($mode === 'groups-create-action-fault') {
+                DB::connection()->beforeExecuting(static function (string $sql): void {
+                    if (str_starts_with(strtolower(str_replace(chr(96), '', $sql)), 'insert into activity_class_trainers ')) {
+                        throw new RuntimeException('Synthetic group assignment write failure.');
+                    }
+                });
+            }
+            $action->execute(request(), $request->fields());
+
+            return ApiResponse::success(message: ApiResponse::text('activities.group_created'), status: 201);
+        });
 }
 
 // Groups coordinator probe; no production route or fake dependency.
