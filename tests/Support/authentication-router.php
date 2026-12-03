@@ -820,6 +820,9 @@ $usersSnapshot = 0;
 $rolesReads = 0;
 $rolesTargetReads = 0;
 $activityReads = 0;
+$groupReads = 0;
+$groupWrites = 0;
+$groupReadyChecks = 0;
 $activityTargetReads = 0;
 $activityWrites = 0;
 $activityPageLimit = '';
@@ -840,7 +843,7 @@ $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$groupWrites, &$groupReadyChecks, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -927,6 +930,20 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     $customerUpdate = str_starts_with($sql, 'update customers set ');
     if ($customerInsert || $customerUpdate || str_starts_with($sql, 'delete from customers ')) {
         $customerWrites++;
+    }
+    // Shape-only Groups counters; no names, bindings or private data.
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom activity_(?:groups|group_trainers|group_schedules|classes|class_trainers)\b/', $sql) === 1) {
+        $groupReads++;
+        if ($request->is('api/v1/selects') && str_starts_with($sql, 'select g.id, g.name, a.name as activity_name from activity_groups as g')) {
+            $selectReads++;
+            $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
+        }
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) activity_(?:groups|group_trainers|group_schedules|classes|class_trainers)\b/', $sql) === 1) {
+        $groupWrites++;
+    }
+    if (str_starts_with($sql, 'select migration from migrations where migration in (')) {
+        $groupReadyChecks++;
     }
     $activitySelect = str_starts_with($sql, 'select') && str_contains($sql, ' from activities');
     $activityAdmission = $activitySelect && preg_match('/\Aselect id from activities where\b/', $sql) === 1;
@@ -1264,6 +1281,9 @@ $response->headers->set('X-Test-Users-Snapshot', (string) $usersSnapshot);
 $response->headers->set('X-Test-Roles-Reads', (string) $rolesReads);
 $response->headers->set('X-Test-Roles-Target-Reads', (string) $rolesTargetReads);
 $response->headers->set('X-Test-Activity-Reads', (string) $activityReads);
+$response->headers->set('X-Test-Group-Reads', (string) $groupReads);
+$response->headers->set('X-Test-Group-Writes', (string) $groupWrites);
+$response->headers->set('X-Test-Group-Ready-Checks', (string) $groupReadyChecks);
 $response->headers->set('X-Test-Activity-Target-Reads', (string) $activityTargetReads);
 $response->headers->set('X-Test-Activity-Writes', (string) $activityWrites);
 if ($request->attributes->has('_test_activity_mysql_code')) {
