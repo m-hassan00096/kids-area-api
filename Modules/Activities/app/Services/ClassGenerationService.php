@@ -42,7 +42,7 @@ final class ClassGenerationService
             $last = GroupCalendar::occurrenceWeek($horizon['to']);
             while (true) {
                 foreach ($bySlot as $slotKey => $versions) {
-                    $candidate = $this->nominal($clock, $start, $end, $week, $versions, $trainers);
+                    $candidate = $this->nominalSlot($start, $end, $week, $versions);
                     if ($candidate !== null && $candidate['date'] >= $horizon['from'] && $candidate['date'] <= $horizon['to']) {
                         $identity = ['slotKey' => $slotKey, 'occurrenceWeek' => $week];
                         $keys[self::key($identity)] = $identity;
@@ -79,28 +79,7 @@ final class ClassGenerationService
      */
     public function nominal(GroupCalendar $clock, string $start, ?string $end, string $week, array $versions, array $trainers): ?array
     {
-        if (GroupCalendar::weekday($week) !== 0) {
-            throw new LogicException('Invalid original occurrence week.');
-        }
-        $selected = null;
-        foreach ($versions as $slot) {
-            $day = $slot['dayOfWeek'];
-            if (! is_int($day) || $day < 0 || $day > 6) {
-                throw new LogicException('Invalid canonical weekly slot.');
-            }
-            $date = GroupCalendar::firstWeekday($week, $end, $day);
-            if ($date === null || GroupCalendar::occurrenceWeek($date) !== $week
-                || ! GroupCalendar::operatingOn($date, $start, $end)
-                || ! GroupCalendar::effectiveOn($date, $slot['effectiveFrom'], $slot['effectiveTo'])) {
-                continue;
-            }
-            if ($selected !== null && $selected['date'] === $date) {
-                throw new LogicException('Overlapping versions for original occurrence.');
-            }
-            if ($selected === null || $date < $selected['date']) {
-                $selected = $slot + ['date' => $date];
-            }
-        }
+        $selected = $this->nominalSlot($start, $end, $week, $versions);
         if ($selected === null) {
             return null;
         }
@@ -127,6 +106,33 @@ final class ClassGenerationService
         ];
     }
 
+    private function nominalSlot(string $start, ?string $end, string $week, array $versions): ?array
+    {
+        if (GroupCalendar::weekday($week) !== 0) {
+            throw new LogicException('Invalid original occurrence week.');
+        }
+        $selected = null;
+        foreach ($versions as $slot) {
+            $day = $slot['dayOfWeek'];
+            if (! is_int($day) || $day < 0 || $day > 6) {
+                throw new LogicException('Invalid canonical weekly slot.');
+            }
+            $date = GroupCalendar::firstWeekday($week, $end, $day);
+            if ($date === null || GroupCalendar::occurrenceWeek($date) !== $week
+                || ! GroupCalendar::operatingOn($date, $start, $end)
+                || ! GroupCalendar::effectiveOn($date, $slot['effectiveFrom'], $slot['effectiveTo'])) {
+                continue;
+            }
+            if ($selected !== null && $selected['date'] === $date) {
+                throw new LogicException('Overlapping versions for original occurrence.');
+            }
+            if ($selected === null || $date < $selected['date']) {
+                $selected = $slot + ['date' => $date];
+            }
+        }
+        return $selected;
+    }
+
     /**
      * Every effective trainer is checked, even with zero generated dates.
      * Check the first applicable occurrence of each version/assignment
@@ -136,6 +142,10 @@ final class ClassGenerationService
     {
         $required = [];
         $lower = max($start, $clock->today());
+        $bySlot = [];
+        foreach ($slots as $slot) {
+            $bySlot[$slot['slotKey']][] = $slot;
+        }
         foreach ($trainers as $trainer) {
             $memberFrom = max($lower, $trainer['effectiveFrom']);
             $memberEnd = self::minimum($end, $this->lastEffectiveDate($trainer['effectiveTo']));
@@ -152,7 +162,19 @@ final class ClassGenerationService
                     $date = $date === '9999-12-31' ? null : GroupCalendar::firstWeekday(GroupCalendar::addDays($date, 1), $through, $slot['dayOfWeek']);
                 }
                 if ($date !== null) {
-                    $required[$id][$date] = $date;
+                    $nominal = $this->nominalSlot($start, $end, GroupCalendar::occurrenceWeek($date), $bySlot[$slot['slotKey']]);
+                    if ($nominal === null || $nominal['date'] !== $date) {
+                        // A preceding version owns the first split week. The
+                        // following same weekday is the first possible key.
+                        $date = $date > '9999-12-24' ? null : GroupCalendar::firstWeekday(GroupCalendar::addDays($date, 7), $through, $slot['dayOfWeek']);
+                    }
+                }
+                if ($date !== null) {
+                    $nominal = $this->nominalSlot($start, $end, GroupCalendar::occurrenceWeek($date), $bySlot[$slot['slotKey']]);
+                    if ($nominal !== null && $nominal['date'] === $date) {
+                        $clock->interval($date, $slot['startTime'], $slot['endTime']);
+                        $required[$id][$date] = $date;
+                    }
                 }
             }
         }
@@ -179,6 +201,7 @@ final class ClassGenerationService
     public function plan(GroupCalendar $clock, array $desired, array $existing, array $previousExpected): array
     {
         $this->assertLimits(count($desired + $existing), 0);
+        ksort($existing, SORT_STRING);
         $assignments = array_sum(array_map(static fn (array $row): int => count($row['trainerIds']), $desired))
             + array_sum(array_map(static fn (array $row): int => count($row['trainerLinks']), $existing));
         $this->assertLimits(count($desired + $existing), $assignments);
