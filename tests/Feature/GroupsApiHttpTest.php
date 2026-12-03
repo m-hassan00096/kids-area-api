@@ -12,7 +12,6 @@ use Modules\Identity\Http\Middleware\RequireStatefulBrowser;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Tests\Support\ActivityHttpFixtures;
-use Tests\Support\AuthenticationBrowser;
 use Tests\Support\AuthenticationHttpResponse;
 
 class GroupsApiHttpTest extends AuthenticationHttpTestCase
@@ -259,7 +258,7 @@ class GroupsApiHttpTest extends AuthenticationHttpTestCase
         DB::table('employees')->insert($employees);
         $contracts = [];
         foreach (DB::table('employees')->where('name', 'like', 'Select eligible %')->pluck('id') as $id) {
-            $contracts[] = ['employee_id' => $id, 'compensation_type' => 1, 'monthly_salary' => '45678.90', 'start_date' => $future, 'created_by_user_id' => $actor->id];
+            $contracts[] = ['employee_id' => $id, 'compensation_type' => 1, 'monthly_salary' => '45678.90', 'start_date' => $future, 'created_by_user_id' => $actor->id, 'created_at' => now(), 'updated_at' => now()];
         }
         DB::table('employment_contracts')->insert($contracts);
         $response = $manager->request('GET', $url);
@@ -447,7 +446,7 @@ class GroupsApiHttpTest extends AuthenticationHttpTestCase
         $job = DB::table('jobs')->insertGetId(['name' => 'Synthetic unrelated job '.$name]);
         $id = DB::table('employees')->insertGetId(['job_id' => $job, 'name' => $name, 'attendance_type' => 2]);
         DB::table('employment_contracts')->insert(['employee_id' => $id, 'compensation_type' => 3, 'monthly_salary' => '45678.90', 'class_rate' => '98765.43',
-            'start_date' => $start, 'end_date' => $end, 'created_by_user_id' => $actor]);
+            'start_date' => $start, 'end_date' => $end, 'created_by_user_id' => $actor, 'created_at' => now(), 'updated_at' => now()]);
 
         return $id;
     }
