@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-03 (Africa/Cairo)
 > Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: T01–T23 verified via CI #290. CI #292 corrected Contracts job and five other jobs passed; Foundation full PHPUnit running at inspection. T24–T27 await exact green gate. T28–T32 combined API/select candidate authored and PHP syntax checked; branch update withheld pending #292. 0/18 ACs, no merge/production authorization. Section 0 current.
+> Status: T01–T27 verified via CI #292 (7/7, full PHPUnit 665 tests / 73,680 assertions). T28–T32 combined API/select batch authored and PHP syntax checked, exact new-head CI required. T33–T40 open. 0/18 ACs, no merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F02 API and Select Registry candidate (2026-12-03)
+## 0. CURRENT NEXT STEP — Activities F02 API and Select Registry combined gate (2026-12-03)
+
+### CI #292 completed; combined API batch release gate — 2026-12-03
+
+[CI #292](https://github.com/m-hassan00096/kids-area-api/actions/runs/47121357026) on the exact corrected 44fad995bc26c3353c2509692b4fb5602ed79b49 completed 7/7 successful jobs. [Foundation](https://github.com/m-hassan00096/kids-area-api/actions/runs/47121357026/job/144305938938) full PHPUnit 665 tests / 73,680 assertions; native test_exit=0 cores=0 frame_failures=0; Pint 505 files; Composer audit no advisories; CLI and cached/uncached routes passed. [Employment Contracts](https://github.com/m-hassan00096/kids-area-api/actions/runs/47121357026/job/144305939424) corrected four Actions tests / 328 assertions and all subsequent regression checks passed. [Groups](https://github.com/m-hassan00096/kids-area-api/actions/runs/47121357026/job/144305938781) also successful at this exact SHA. All seven job conclusions checked directly. T24–T27 verified within the implemented scope; T01–T27 checked (27/40), full acceptance criteria remain 0/18 pending complete feature traceability. T28–T32 prepared in the preceding candidate chain; all 15 changed PHP files syntax checked, no functional or performance claim for the new head. Candidate includes exactly five new routes and three existing-registry selectors; no extra migrations or capabilities. Single non-forced ref advancement from 44fad99 for the complete API batch, with exact-head CI required. No merge, deployment or production access. Next: inspect API CI, correct any failures without relaxing requirements, then T33–T36 native concurrency/fault/regression gate.
 
 ### CI #292 corrected gate and T28–T32 API candidate — 2026-12-03
 
