@@ -130,6 +130,7 @@ final class ClassGenerationService
                 $selected = $slot + ['date' => $date];
             }
         }
+
         return $selected;
     }
 
