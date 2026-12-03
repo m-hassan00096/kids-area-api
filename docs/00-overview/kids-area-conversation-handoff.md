@@ -2,12 +2,18 @@
 
 > Snapshot: 2026-12-03 (Africa/Cairo)
 > Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: CI #290 completed 7/7; T01–T23 verified. T24–T27 combined Update/Delete and cross-owner guard candidate authored with seven new test methods and all changed PHP syntax checked; exact new-head CI pending. T28–T32 API integration pending. 0/18 ACs, no feature merge/production authorization. Section 0 current.
+> Status: T01–T23 verified via CI #290. CI #291 Groups passed (9 tests/356 assertions, Pint 173 files); Contracts regression failed in a historical fixture. Corrected fixture syntax checked; exact new-head CI pending. T24–T27 remain unchecked; T28–T32 API integration pending. 0/18 ACs, no merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F02 Update/Delete and trainer lifecycle batch (2026-12-03)
+
+### CI #291 regression review — 2026-12-03
+
+[CI #291](https://github.com/m-hassan00096/kids-area-api/actions/runs/47119659241) on 5089fb208b73928a5ccf33526e86d75da8c63f72: [Groups job](https://github.com/m-hassan00096/kids-area-api/actions/runs/47119659241/job/144299964001) passed all 9 real Actions/guards test methods (356 assertions, including 7 newly added methods), the previous generation/configuration/boundary suites, native test_exit=0 cores=0 frame_failures=0 and Pint 173 files. Family, Employees, Customer and Activity Catalogue jobs also passed. [Employment Contracts job](https://github.com/m-hassan00096/kids-area-api/actions/runs/47119659241/job/144299963871) failed the existing EmploymentContractActionsTest::test_native_scope_permissions_and_employee_deletion_transition (1 failed, 3 passed, 304 assertions, native test_exit=1 cores=0 frame_failures=0): line 205 expected 200 for deletion of an unrelated Employee after removing the contracts marker, while the fixture retained the newer Groups activation marker. A marked-active Groups feature without its required Contracts activation is an inconsistent state; schemaForDependencies() correctly fails closed. Foundation was in progress at inspection.
+
+Regression correction: preserve production dependency checks and all earlier assertions. Extend the guarded disposable test to assert IDENTITY_SEED_REQUIRED and retained Employee in the inconsistent activation state; remove only the synthetic Groups marker to simulate coherent migrated/unprovisioned Groups and retain the original unrelated Employee deletion success. For the exact earlier pre-Contracts schema, assert each downstream Groups table is empty, remove tables in restrictive FK order and remove all five Groups migration records before the existing contract-table removal. No production DDL or guard relaxation. PHP syntax passed; exact corrected-head CI remains required. T01–T23 verified; T24–T27 have passing focused Groups evidence but remain unchecked pending full regression and exact corrected-head CI. 0/18 ACs; no merge, release or API phase authorization inferred. Next: verify corrected CI before T28–T32.
 
 ### CI #290 verified; combined Update/Delete and cross-owner guard candidate — 2026-12-03
 
