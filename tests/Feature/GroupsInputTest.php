@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Support\ApiResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Modules\Activities\Http\Requests\ActivityGroupsIndexRequest;
 use Modules\Activities\Http\Requests\CreateActivityGroupRequest;
@@ -184,10 +185,10 @@ class GroupsInputTest extends TestCase
             'isActive' => false, 'sort' => '-name', 'page' => 2, 'perPage' => 100,
         ];
         $this->assertSame($criteria, ActivityGroupInput::index(['filter' => $filter, 'sort' => '-name', 'page' => '002', 'perPage' => '500']));
-        $this->getJson(self::URL.'?'.http_build_query(['filter' => $filter, 'sort' => '-name', 'page' => '002', 'perPage' => '500']))
+        $this->bodylessGet(self::URL.'?'.http_build_query(['filter' => $filter, 'sort' => '-name', 'page' => '002', 'perPage' => '500']))
             ->assertOk()->assertExactJson(['success' => true, 'message' => '', 'data' => $criteria]);
-        $this->getJson(self::URL)->assertOk()->assertJsonPath('data.page', 1)->assertJsonPath('data.perPage', 15)->assertJsonPath('data.sort', '-id');
-        $this->getJson(self::URL.'?filter[search]=')->assertOk()->assertJsonPath('data.search', '');
+        $this->bodylessGet(self::URL)->assertOk()->assertJsonPath('data.page', 1)->assertJsonPath('data.perPage', 15)->assertJsonPath('data.sort', '-id');
+        $this->bodylessGet(self::URL.'?filter[search]=')->assertOk()->assertJsonPath('data.search', '');
         foreach ([
             ['include=activity', 'request'], ['filter=bad', 'filter'], ['filter[unknown]=1', 'filter'],
             ['filter[activityId]=01', 'filter.activityId'], ['filter[trainerId]=1,2', 'filter.trainerId'],
@@ -198,9 +199,14 @@ class GroupsInputTest extends TestCase
             ['perPage=0', 'perPage'], ['perPage=-1', 'perPage'], ['perPage=1.0', 'perPage'],
             ['perPage='.PHP_INT_MAX.'0', 'perPage'], ['page=0', 'page'], ['page[]=2', 'page'],
         ] as [$query, $field]) {
-            $this->getJson(self::URL.'?'.$query)->assertUnprocessable()->assertJsonValidationErrors($field);
+            $this->bodylessGet(self::URL.'?'.$query)->assertUnprocessable()->assertJsonValidationErrors($field);
         }
         $this->call('GET', self::URL, [], [], [], ['CONTENT_TYPE' => 'application/json'], '{}')->assertUnprocessable()->assertJsonValidationErrors('request');
+    }
+
+    private function bodylessGet(string $url): TestResponse
+    {
+        return $this->get($url, ['Accept' => 'application/json']);
     }
 
     private static function base(): array
