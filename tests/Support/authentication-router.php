@@ -191,6 +191,15 @@ if (is_string($mode) && str_starts_with($mode, 'activity-')
     http_response_code(503);
     exit;
 }
+// Groups fault and barrier modes use only actual registered routes in the
+// fully guarded disposable MySQL fixture, never a production connection.
+if (is_string($mode) && (str_starts_with($mode, 'groups-fault-') || str_starts_with($mode, 'groups-hold-'))
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
+        || ! $request->is('api/v1/activity-groups', 'api/v1/activity-groups/*'))) {
+    http_response_code(503);
+    exit;
+}
 // Customer fault and barrier modes are confined to the existing disposable CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'customer-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
@@ -1030,6 +1039,33 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     $roleDelete = str_starts_with($sql, 'delete from roles ');
     $roleGrant = str_starts_with($sql, 'insert into role_has_permissions ');
     $roleGeneration = $userWrite && str_contains($sql, 'auth_version');
+    if (is_string($mode) && str_starts_with($mode, 'groups-fault-')) {
+        $groupFault = match ($mode) {
+            'groups-fault-trainer-insert' => str_starts_with($sql, 'insert into activity_group_trainers '),
+            'groups-fault-schedule-insert' => str_starts_with($sql, 'insert into activity_group_schedules '),
+            'groups-fault-class-insert' => str_starts_with($sql, 'insert into activity_classes '),
+            'groups-fault-assignment-insert', 'groups-fault-native-fk' => str_starts_with($sql, 'insert into activity_class_trainers '),
+            'groups-fault-schedule-delete' => str_starts_with($sql, 'delete from activity_group_schedules '),
+            'groups-fault-native-unique' => str_starts_with($sql, 'insert into activity_groups '),
+            default => false,
+        };
+        if ($groupFault) {
+            $armed = false;
+            $request->attributes->set('_test_group_fault_site', $mode);
+            if ($mode === 'groups-fault-native-unique') {
+                // Same transaction, after duplicate check, before real
+                // Group insert. No bypass of the production unique index.
+                $statement = $connection->getPdo()->prepare('INSERT INTO activity_groups (activity_id, name, start_date) VALUES (?, ?, ?)');
+                $statement->execute([$request->input('activityId'), $request->input('name'), $request->input('startDate')]);
+
+                return;
+            }
+            if ($mode === 'groups-fault-native-fk') {
+                DB::table('activity_class_trainers')->insert(['class_id' => 0, 'employee_id' => $request->input('trainerIds.0')]);
+            }
+            throw new RuntimeException('Synthetic Groups failure: synthetic-redaction-sentinel');
+        }
+    }
     if ($roleCreate && $mode === 'roles-action-duplicate') {
         // Same real transaction: force the named MySQL unique constraint
         // AFTER the service's collation precheck, before its native insert.
@@ -1154,7 +1190,7 @@ if ($mode === 'cleanup') {
 
 // Simulate a lost acknowledgement only after a real MySQL COMMIT, without
 // changing production code, using a guarded disposable test connection.
-if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-timeout-restore', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
+if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'groups-fault-native-unique', 'groups-fault-native-fk', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-timeout-restore', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
 }
 if ($mode === 'users-performance' && $request->isMethod('POST') && $request->is('api/v1/users')) {
@@ -1287,6 +1323,9 @@ $response->headers->set('X-Test-Roles-Target-Reads', (string) $rolesTargetReads)
 $response->headers->set('X-Test-Activity-Reads', (string) $activityReads);
 $response->headers->set('X-Test-Group-Reads', (string) $groupReads);
 $response->headers->set('X-Test-Group-Writes', (string) $groupWrites);
+if ($request->attributes->has('_test_group_fault_site')) {
+    $response->headers->set('X-Test-Group-Fault-Site', $request->attributes->get('_test_group_fault_site'));
+}
 $response->headers->set('X-Test-Group-Ready-Checks', (string) $groupReadyChecks);
 $response->headers->set('X-Test-Activity-Target-Reads', (string) $activityTargetReads);
 $response->headers->set('X-Test-Activity-Writes', (string) $activityWrites);

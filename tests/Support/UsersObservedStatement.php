@@ -37,8 +37,8 @@ class UsersObservedStatement extends PDOStatement
                 request()->attributes->set('_test_roles_mysql_code', $code);
                 request()->attributes->set('_test_roles_mysql_count', 1 + (int) request()->attributes->get('_test_roles_mysql_count', 0));
             }
-            if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['activity-observe-mysql', 'activity-timeout-restore'], true)
-                && in_array($code, [1062, 1205, 1213], true)) {
+            if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['activity-observe-mysql', 'activity-timeout-restore', 'groups-fault-native-unique', 'groups-fault-native-fk'], true)
+                && in_array($code, [1062, 1205, 1213, 1452], true)) {
                 request()->attributes->set('_test_activity_mysql_code', $code);
                 request()->attributes->set('_test_activity_mysql_count', 1 + (int) request()->attributes->get('_test_activity_mysql_count', 0));
             }
