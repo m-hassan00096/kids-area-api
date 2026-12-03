@@ -267,6 +267,15 @@ class GroupsApiHttpTest extends AuthenticationHttpTestCase
         $this->assertCount(210, $data[0]['options']);
         $this->assertCount(206, $data[1]['options']);
         $this->assertCount(207, $data[2]['options']);
+        $expectedGroups = DB::table('activity_groups as g')->join('activities as a', 'a.id', '=', 'g.activity_id')
+            ->orderBy('g.name')->orderBy('a.name')->orderBy('g.id')
+            ->get(['g.id', 'g.name', 'a.name as activity_name'])->map(static fn ($row): array => [
+                'value' => (int) $row->id, 'label' => $row->activity_name.' - '.$row->name,
+            ])->all();
+        $this->assertSame($expectedGroups, $data[0]['options']);
+        $this->assertSame(DB::table('employees')->whereIn('id', array_column($data[2]['options'], 'value'))
+            ->orderBy('name')->orderBy('id')->get(['id', 'name'])
+            ->map(static fn ($row): array => ['value' => (int) $row->id, 'label' => $row->name])->all(), $data[2]['options']);
         $this->assertSame('3', $response->header('X-Test-Select-Reads'));
         $this->assertSame('0', $response->header('X-Test-Select-Has-Limit'));
         $this->assertStringNotContainsString('45678.90', $response->body);

@@ -913,6 +913,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         $contractReads++;
         if ($request->is('api/v1/selects')) {
             $selectReads++;
+            $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
         }
     }
     if (preg_match('/\A(?:insert into|update|delete from) employment_contracts\b/', $sql) === 1) {
@@ -942,7 +943,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     if (preg_match('/\A(?:insert into|update|delete from) activity_(?:groups|group_trainers|group_schedules|classes|class_trainers)\b/', $sql) === 1) {
         $groupWrites++;
     }
-    if (str_starts_with($sql, 'select migration from migrations where migration in (')) {
+    if (str_starts_with($sql, 'select migration from migrations where migration in (?, ?, ?, ?, ?)')) {
         $groupReadyChecks++;
     }
     $activitySelect = str_starts_with($sql, 'select') && str_contains($sql, ' from activities');

@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Services\Select\SelectRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
+use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Support\PermissionCatalogue;
+use ReflectionProperty;
 
 class IdentityScopeTest extends IdentityDatabaseTestCase
 {
@@ -18,6 +21,17 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
 
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
         $this->assertSame(48, Permission::count());
+        $this->assertSame(21, DB::table('migrations')->count());
+        $this->assertCount(9, EmployeesActivation::targetEssential());
+        $this->assertCount(57, Route::getRoutes());
+        $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
+        $this->assertCount(20, $registered);
+        $this->assertEqualsCanonicalizing([
+            'roles', 'userFilterRoles', 'permissions', 'activities', 'activeActivities',
+            'customers', 'guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses',
+            'jobs', 'attendanceTypes', 'employeeStatuses', 'jobStatuses', 'compensationTypes', 'contractStatuses',
+            'groups', 'activeGroups', 'trainers',
+        ], array_keys($registered));
         $this->assertEqualsCanonicalizing([
             'migrations', 'users', 'roles', 'permissions', 'model_has_roles',
             'model_has_permissions', 'role_has_permissions', 'sessions', 'identity_login_throttles',

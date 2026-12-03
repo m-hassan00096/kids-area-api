@@ -11,8 +11,6 @@ final class ActivitiesGroupsActivation
 {
     public const FEATURE_KEY = 'activities.groups.v1';
 
-    private ?Closure $selectGate = null;
-
     public const MIGRATIONS = [
         '2026_12_02_000017_create_activity_groups_table',
         '2026_12_02_000018_create_activity_group_trainers_table',
@@ -36,6 +34,8 @@ final class ActivitiesGroupsActivation
         'activity_group_trainers' => ['PRIMARY:PRIMARY KEY', 'chk_agt_period:CHECK', 'fk_agt_employee:FOREIGN KEY', 'fk_agt_group:FOREIGN KEY', 'uq_agt_version:UNIQUE'],
         'activity_groups' => ['PRIMARY:PRIMARY KEY', 'chk_ag_active:CHECK', 'chk_ag_capacity:CHECK', 'chk_ag_dates:CHECK', 'chk_ag_name:CHECK', 'fk_ag_activity:FOREIGN KEY', 'uq_ag_activity_name:UNIQUE'],
     ];
+
+    private ?Closure $selectGate = null;
 
     public function __construct(private readonly EmploymentContractsActivation $contracts) {}
 
