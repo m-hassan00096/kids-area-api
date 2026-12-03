@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\BusinessException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Modules\Activities\Services\ActivityConstraintErrors;
 use Modules\Activities\Support\GroupCalendar;
 use Tests\Support\ActivityHttpFixtures;
 use Tests\Support\AuthenticationBrowser;
@@ -98,6 +101,100 @@ class GroupsCreateActionTest extends AuthenticationHttpTestCase
         $this->assertSame(201, $this->send($manager, $fields)->status);
         $this->assertSame(2, DB::table('activity_groups')->count());
         $this->assertSame(2, DB::table('activity_classes')->count());
+    }
+
+    public function test_real_group_delete_and_catalogue_guard_preserve_protected_facts_and_rollback(): void
+    {
+        $actor = $this->user('Groups.Delete.Manager');
+        $staff = $this->user('Groups.Delete.Reception', 'reception');
+        $manager = $this->browser($this->server());
+        $reception = $this->browser($this->server());
+        $this->assertSame(200, $manager->login($actor->username)->status);
+        $this->assertSame(200, $reception->login($staff->username)->status);
+        $activity = $this->activityFixture('Synthetic delete parent', ['supports_subscription' => true, 'monthly_price' => '100.00']);
+        $start = $this->futureSunday();
+        $end = GroupCalendar::addDays($start, 7);
+        $trainer = $this->trainer((int) $actor->id, 'Delete', $start, $end, 1);
+        $this->assertSame(201, $this->send($manager, $this->fields((int) $activity->id, $start, $end, [$trainer]))->status);
+        $group = DB::table('activity_groups')->sole();
+        $path = '/api/v1/__fixture-groups-delete/'.$group->id;
+        $parent = '/api/v1/activities/'.$activity->id;
+        $headers = ['headers' => ['X-Identity-Test-Mode' => 'groups-delete-action']];
+        $this->assertSame(403, $reception->request('DELETE', $path, null, $headers)->status);
+        $this->assertCode($manager->request('DELETE', $parent), 'ACTIVITY_IN_USE');
+
+        // Real dependencies are protected even before grant activation.
+        $marker = DB::table('identity_feature_provisions')->where('feature_key', 'activities.groups.v1')->sole();
+        DB::table('identity_feature_provisions')->where('feature_key', 'activities.groups.v1')->delete();
+        $this->assertCode($manager->request('DELETE', $parent), 'ACTIVITY_IN_USE');
+        DB::table('identity_feature_provisions')->insert((array) $marker);
+
+        // A native restrictive FK is also enforced outside the Action.
+        try {
+            DB::table('activities')->where('id', $activity->id)->delete();
+            $this->fail('Expected the real group foreign key to reject deletion.');
+        } catch (QueryException $error) {
+            $this->assertSame(1451, (int) $error->errorInfo[1]);
+            $mapped = app(ActivityConstraintErrors::class)->translate($error);
+            $this->assertInstanceOf(BusinessException::class, $mapped);
+            $this->assertSame('ACTIVITY_IN_USE', $mapped->errorCode);
+        }
+
+        $class = DB::table('activity_classes')->orderBy('id')->first();
+        DB::table('activity_classes')->where('id', $class->id)->update(['status' => 2]);
+        $this->assertCode($manager->request('DELETE', $path, null, $headers), 'GROUP_HAS_DEPENDENCIES');
+        $this->assertSame(2, DB::table('activity_classes')->count());
+        DB::table('activity_classes')->where('id', $class->id)->update(['status' => 0]);
+        DB::table('activity_classes')->where('id', $class->id)->update(['ends_at' => GroupCalendar::capture()->resolve($start, '10:30')->format('Y-m-d H:i:s')]);
+        $this->assertCode($manager->request('DELETE', $path, null, $headers), 'GROUP_HAS_DEPENDENCIES');
+        DB::table('activity_classes')->where('id', $class->id)->update(['ends_at' => $class->ends_at]);
+
+        $tables = ['activity_groups', 'activity_group_trainers', 'activity_group_schedules', 'activity_classes', 'activity_class_trainers'];
+        $before = [];
+        foreach ($tables as $table) {
+            $before[$table] = DB::table($table)->orderBy('id')->get()->toJson();
+        }
+        $fault = ['headers' => ['X-Identity-Test-Mode' => 'groups-delete-action-fault']];
+        $this->assertSame(500, $manager->request('DELETE', $path, null, $fault)->status);
+        foreach ($tables as $table) {
+            $this->assertSame($before[$table], DB::table($table)->orderBy('id')->get()->toJson());
+        }
+        $response = $manager->request('DELETE', $path, null, $headers);
+        $this->assertSame(200, $response->status, $response->body);
+        $this->assertSame(['success' => true, 'message' => __('activities.group_deleted'), 'data' => []], $response->json());
+        foreach ($tables as $table) {
+            $this->assertSame(0, DB::table($table)->count(), $table);
+        }
+        $this->assertSame(404, $manager->request('DELETE', $path, null, $headers)->status);
+        $this->assertSame(1, DB::table('employees')->where('id', $trainer)->count());
+        $this->assertSame(1, DB::table('employment_contracts')->where('employee_id', $trainer)->count());
+        $this->assertSame(200, $manager->request('DELETE', $parent)->status);
+    }
+
+    public function test_group_delete_rejects_expected_elapsed_history_without_materialized_classes(): void
+    {
+        $actor = $this->user('Groups.Delete.History');
+        $manager = $this->browser($this->server());
+        $this->assertSame(200, $manager->login($actor->username)->status);
+        $activity = $this->activityFixture('Synthetic elapsed parent', ['supports_subscription' => true, 'monthly_price' => '100.00']);
+        $start = $this->futureSunday();
+        $trainer = $this->trainer((int) $actor->id, 'History', $start, null, 1);
+        $fields = $this->fields((int) $activity->id, $start, $start, [$trainer]);
+        $fields['schedules'][0]['dayOfWeek'] = 1;
+        $this->assertSame(201, $this->send($manager, $fields)->status);
+        $this->assertSame(0, DB::table('activity_classes')->count());
+        $group = DB::table('activity_groups')->sole();
+        // Synthetic historical setup only, not an application mutation.
+        $past = GroupCalendar::addDays(GroupCalendar::occurrenceWeek(GroupCalendar::capture()->today()), -7);
+        DB::table('activity_groups')->where('id', $group->id)->update(['start_date' => $past, 'end_date' => GroupCalendar::addDays($past, 1)]);
+        DB::table('activity_group_schedules')->where('group_id', $group->id)->update(['effective_from' => $past]);
+        DB::table('activity_group_trainers')->where('group_id', $group->id)->update(['effective_from' => $past]);
+        $response = $manager->request('DELETE', '/api/v1/__fixture-groups-delete/'.$group->id, null, ['headers' => ['X-Identity-Test-Mode' => 'groups-delete-action']]);
+        $this->assertCode($response, 'GROUP_HAS_DEPENDENCIES');
+        $this->assertSame(1, DB::table('activity_groups')->count());
+        $this->assertSame(1, DB::table('activity_group_schedules')->count());
+        $this->assertSame(1, DB::table('activity_group_trainers')->count());
+        $this->assertSame(0, DB::table('activity_classes')->count());
     }
 
     private function fields(int $activity, string $start, string $end, array $trainers): array

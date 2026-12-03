@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Modules\Activities\Actions\CreateActivityGroupAction;
+use Modules\Activities\Actions\DeleteActivityGroupAction;
 use Modules\Activities\Http\Middleware\RequireActivitiesCapability;
 use Modules\Activities\Http\Requests\CreateActivityGroupRequest;
 use Modules\Activities\Models\Activity;
@@ -426,6 +427,30 @@ if (in_array($mode, ['groups-create-action', 'groups-create-action-fault'], true
 
             return ApiResponse::success(message: ApiResponse::text('activities.group_created'), status: 201);
         });
+}
+
+// Guarded real Delete Action fixture, not a public Groups API route.
+if (in_array($mode, ['groups-delete-action', 'groups-delete-action-fault'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class, RequireActivitiesCapability::class.':activities.groups.delete'])
+        ->delete('/api/v1/__fixture-groups-delete/{group}', static function (string $group, DeleteActivityGroupAction $action) use ($mode) {
+            if ($mode === 'groups-delete-action-fault') {
+                DB::connection()->beforeExecuting(static function (string $sql): void {
+                    if (str_starts_with(strtolower(str_replace(chr(96), '', $sql)), 'delete from activity_group_schedules ')) {
+                        throw new RuntimeException('Synthetic group schedule deletion failure.');
+                    }
+                });
+            }
+            $id = filter_var($group, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($id === false, 404);
+            $action->execute(request(), $id);
+
+            return ApiResponse::success(message: ApiResponse::text('activities.group_deleted'));
+        })->where('group', '[1-9][0-9]*');
 }
 
 // Groups coordinator probe; no production route or fake dependency.
