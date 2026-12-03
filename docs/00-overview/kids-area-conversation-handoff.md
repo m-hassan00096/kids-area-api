@@ -2,12 +2,18 @@
 
 > Snapshot: 2026-12-03 (Africa/Cairo)
 > Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: T01–T27 verified via CI #292 (7/7). API CI #293 failed in three stale runtime-inventory preflights; corrected inventory checks require exact new-head CI. T28–T32 unchecked; T33–T34 separate native race candidate authored/syntax checked, not branch-integrated. T35–T40 open. 0/18 ACs, no merge/production authorization. Section 0 current.
+> Status: T01–T27 verified via CI #292. CI #294 prior preflights passed; Groups API fixture insert failed, Family inventory stale, Pint unused import. Corrections syntax checked; exact new-head CI required. T28–T32 unchecked; T33–T34 separate race candidate. T35–T40 open. 0/18 ACs, no merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F02 corrected API gate and race candidate (2026-12-03)
+## 0. CURRENT NEXT STEP — Activities F02 corrected fixtures and API gate (2026-12-03)
+
+### CI #294 fixture and formatting reconciliation — 2026-12-03
+
+[CI #294](https://github.com/m-hassan00096/kids-area-api/actions/runs/47144180972) on c29a44c5b37076636c51e6293619a3ceb7e5f115 reached real test execution. The previous inventory preflights succeeded. [Groups job](https://github.com/m-hassan00096/kids-area-api/actions/runs/47144180972/job/144387533334) passed schema, provisioning, boundary, input, recurrence, generation and all 9 existing Actions/guards tests (356 assertions). All four new GroupsApiHttpTest methods failed during synthetic contract insertion (MySQL 1364, required created_at missing; native exit=2, cores=0, frame_failures=0; 106 assertions). No inference of functional API failure or pass beyond the actual exercised setup. [Family job](https://github.com/m-hassan00096/kids-area-api/actions/runs/47144180972/job/144387533745) failed one FamilySelectHttpTest exact provider inventory assertion; 20 tests passed, 2,857 assertions. [Contracts](https://github.com/m-hassan00096/kids-area-api/actions/runs/47144180972/job/144387533114) and [Employees](https://github.com/m-hassan00096/kids-area-api/actions/runs/47144180972/job/144387533446) passed their functional steps but failed the full Pint check (513 files, one style issue, unused AuthenticationBrowser import in GroupsApiHttpTest). Customer and Activity Catalogue passed; Foundation was still running at inspection.
+
+Corrective commit f82b5bdc9b5b4a964adee7ea1aad2d6a3d3d5c3b: populate mandatory created_at and updated_at on both single and bulk contract fixture inserts exactly as existing valid Groups fixtures do; remove unused import; update Family exact provider set by the three approved Groups providers. All original business, authorization, privacy, query bounds and inventory assertions preserved. No production code/DDL or CI gate changes. PHP syntax passed for both edited files. Combined correction requires exact-head CI; no T28–T32 verification yet. Existing separate race candidate 46ba6dd8df825a9c40d97a90d5e2fcef41c618f1 needs the same mandatory contract timestamp fix and rebasing on the next API correction before integration. T01–T27 verified, 0/18 full ACs, no merge or deployment.
 
 ### CI #293 runtime inventory reconciliation — 2026-12-03
 
