@@ -3,6 +3,7 @@
 namespace Modules\Employees\Actions;
 
 use Illuminate\Http\Request;
+use Modules\Activities\Services\TrainerAssignmentGuard;
 use Modules\Employees\Enums\AttendanceType;
 use Modules\Employees\Enums\EmployeeStatus;
 use Modules\Employees\Models\Employee;
@@ -18,7 +19,12 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final readonly class UpdateEmployeeAction
 {
-    public function __construct(private EmployeeMutation $mutation, private EmployeePhotoLifecycle $photos, private LinkedEmployeeAccounts $accounts) {}
+    public function __construct(
+        private EmployeeMutation $mutation,
+        private EmployeePhotoLifecycle $photos,
+        private LinkedEmployeeAccounts $accounts,
+        private TrainerAssignmentGuard $trainerAssignments,
+    ) {}
 
     public function execute(#[SensitiveParameter] Request $request, #[SensitiveParameter] array $fields, #[SensitiveParameter] ?UploadedFile $photo = null): void
     {
@@ -38,12 +44,17 @@ final readonly class UpdateEmployeeAction
                 if ($status === EmployeeStatus::INACTIVE && $context->linkedUser?->is_active) {
                     abort_unless($context->canUpdateAccount, 403);
                 }
+                $attendance = AttendanceType::from($fields['attendanceType']);
+                if (($employee->is_active !== $status && $status === EmployeeStatus::INACTIVE)
+                    || ($employee->attendance_type === AttendanceType::CLASS_ATTENDANCE && $attendance !== AttendanceType::CLASS_ATTENDANCE)) {
+                    $this->trainerAssignments->assertEmployeeStopLocked((int) $employee->id);
+                }
                 $employee->fill([
                     'name' => $fields['name'],
                     'phone' => $fields['phone'],
                     'address' => $fields['address'],
                     'notes' => $fields['notes'],
-                    'attendance_type' => AttendanceType::from($fields['attendanceType']),
+                    'attendance_type' => $attendance,
                 ]);
                 $employee->job()->associate($context->job($fields['jobId']));
                 $employee->is_active = $status;

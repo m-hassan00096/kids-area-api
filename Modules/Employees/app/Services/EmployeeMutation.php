@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use LogicException;
+use Modules\Activities\Services\TrainerAssignmentGuard;
 use Modules\Employees\Enums\JobStatus;
 use Modules\Employees\Models\Employee;
 use Modules\Employees\Models\Job;
@@ -59,6 +60,7 @@ final readonly class EmployeeMutation
         private StaffSession $sessions,
         private EmploymentContractsActivation $contractsActivation,
         private ContractOverlapChecker $contracts,
+        private TrainerAssignmentGuard $trainerAssignments,
     ) {}
 
     public function assertAdmitted(#[SensitiveParameter] Request $request, string $operation): void
@@ -194,7 +196,20 @@ final readonly class EmployeeMutation
                     $contractScope = $contractOperation
                         ? $this->contracts->lockScope((int) $employee->id, $contractId, $contractRange)
                         : null;
+                    // Only mutations capable of reducing coverage need a
+                    // before/after comparison. Pure notes/pay edits and
+                    // non-replacing contract creation cannot remove dates.
+                    $coverageMayChange = in_array($operation, ['contract.replace', 'contract.terminate', 'contract.delete'], true)
+                        || ($operation === 'contract.update' && $contractRange !== null && $contractScope?->target !== null
+                            && ($contractScope->target->start_date->toDateString() !== $contractRange['startDate']
+                                || $contractScope->target->end_date?->toDateString() !== $contractRange['endDate']));
+                    $coverage = $coverageMayChange && $employee !== null
+                        ? $this->trainerAssignments->captureCoverageLocked((int) $employee->id)
+                        : null;
                     $result = $mutation(new EmployeeMutationContext($operation, $actor, $jobs, $employee, $linked, $mayUpdate, $outcome, $contractScope, $contractSchema));
+                    if ($coverage !== null) {
+                        $this->trainerAssignments->assertCoverageRetainedLocked((int) $employee->id, $coverage);
+                    }
                     $this->identity->assertPostcondition((int) $manager->id);
                     $commitAttempted = true;
 
