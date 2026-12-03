@@ -79,6 +79,8 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/roles/{role}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/activities' => ['GET', 'HEAD', 'POST'],
             'api/v1/activities/{activity}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/activity-groups' => ['GET', 'HEAD', 'POST'],
+            'api/v1/activity-groups/{group}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/customers' => ['POST'],
             'api/v1/customers/{customer}' => ['GET', 'HEAD', 'PUT'],
             'api/v1/children' => ['GET', 'HEAD', 'POST'],
