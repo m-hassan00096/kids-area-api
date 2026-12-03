@@ -67,15 +67,33 @@ class GroupsClassGenerationTest extends IdentityDatabaseTestCase
             $this->assertSame($before, $service->loadLocked($group, $desired));
 
             $keys = array_keys($desired);
-            $changed = $keys[0];
-            $removed = $keys[1];
-            $retained = $keys[2];
+            $changed = $keys[1];
+            $removed = $keys[array_key_last($keys)];
+            $retained = $keys[0];
+            $old = $desired[$changed];
+            $version = DB::table('activity_group_schedules')->where('id', $old['scheduleId'])->first();
+            DB::table('activity_group_schedules')->where('id', $version->id)->update(['effective_to' => $old['date']]);
+            $startTime = (new DateTimeImmutable('2000-01-01 '.$version->start_time))->modify('+1 minute')->format('H:i:s');
+            $newVersion = DB::table('activity_group_schedules')->insertGetId([
+                'group_id' => $group, 'slot_key' => $version->slot_key, 'day_of_week' => $version->day_of_week,
+                'start_time' => $startTime, 'end_time' => $version->end_time, 'effective_from' => $old['date'],
+            ]);
             $new = $desired;
-            $new[$changed]['startsAt'] = $new[$changed]['startsAt']->modify('+1 minute');
+            $changedCount = 0;
+            foreach ($new as &$candidate) {
+                if ($candidate['slotKey'] === $old['slotKey'] && $candidate['date'] >= $old['date']) {
+                    $candidate['scheduleId'] = $newVersion;
+                    $candidate['scheduleFrom'] = $old['date'];
+                    $candidate['startsAt'] = $candidate['startsAt']->modify('+1 minute');
+                    $changedCount++;
+                }
+            }
+            unset($candidate);
             $new[$changed]['trainerIds'] = array_slice($employees, 1);
             unset($new[$removed]);
             $plan = $service->plan($clock, $new, $before, $desired);
-            $this->assertCount(1, $plan['update']);
+            $this->assertGreaterThan(1, $changedCount);
+            $this->assertCount($changedCount, $plan['update']);
             $this->assertCount(1, $plan['delete']);
             $service->persistLocked($group, $plan, $clock);
             $after = $service->loadLocked($group, $desired);

@@ -1044,5 +1044,25 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_native_recurring_conflicts_include_disabled_and_beyond_horizon' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_actual_utc_conflicts_keep_unreplaced_and_exceptional_facts' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           php artisan test --filter=GroupsScheduleConflictTest
-      - name: Verify Groups scheduling batch formatting
-        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php Modules/Employees/app/Services/TrainerEligibility.php lang/ar/employees.php bootstrap/app.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+      - name: Verify bounded class generation and native batch rollback
+        run: |
+          vendor/bin/phpunit --list-tests --filter=GroupsClassGenerationTest > "$RUNNER_TEMP/groups-generation-tests.txt"
+          cat "$RUNNER_TEMP/groups-generation-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_horizon_split_week_and_extra_materialized_keys' "$RUNNER_TEMP/groups-generation-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_bulk_generation_replay_stable_update_and_disposable_deletion' "$RUNNER_TEMP/groups-generation-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_late_assignment_failure_rolls_back_all_bulk_inserts_and_bounds' "$RUNNER_TEMP/groups-generation-tests.txt"
+          php artisan test --filter=GroupsClassGenerationTest
+      - name: Verify real Groups Create Action under guarded HTTP
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=GroupsCreateActionTest > "$RUNNER_TEMP/groups-create-tests.txt"
+          cat "$RUNNER_TEMP/groups-create-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCreateActionTest::test_real_create_generates_atomic_multi_trainer_configuration_and_classes' "$RUNNER_TEMP/groups-create-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCreateActionTest::test_real_create_rejections_zero_occurrence_and_full_transaction_rollback' "$RUNNER_TEMP/groups-create-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=GroupsCreateActionTest | tee "$RUNNER_TEMP/groups-create.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/groups-create.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-create.log"
+      - name: Verify Groups generation and create batch formatting
+        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsCreateActionTest.php Modules/Employees/app/Services/TrainerEligibility.php lang/ar/employees.php bootstrap/app.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php

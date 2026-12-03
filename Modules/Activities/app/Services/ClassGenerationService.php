@@ -321,13 +321,21 @@ final class ClassGenerationService
         $versions = [];
         foreach (array_chunk(array_keys($scheduleIds), self::CHUNK) as $ids) {
             foreach ($db->table('activity_group_schedules')->useWritePdo()->where('group_id', $groupId)->whereIn('id', $ids)
-                ->orderBy('id')->lockForUpdate()->get(['id', 'slot_key', 'effective_from']) as $row) {
-                $versions[(int) $row->id] = [$row->slot_key, $row->effective_from];
+                ->orderBy('id')->lockForUpdate()->get(['id', 'slot_key', 'effective_from', 'effective_to', 'day_of_week', 'start_time', 'end_time']) as $row) {
+                $versions[(int) $row->id] = $row;
             }
         }
         foreach ($after as $candidate) {
-            if (($versions[$candidate['scheduleId']] ?? null) !== [$candidate['slotKey'], $candidate['scheduleFrom']]) {
-                throw new LogicException('Class schedule version is not owned by the group.');
+            $version = $versions[$candidate['scheduleId']] ?? null;
+            if ($version === null || $version->slot_key !== $candidate['slotKey'] || $version->effective_from !== $candidate['scheduleFrom']
+                || ! GroupCalendar::effectiveOn($candidate['date'], $version->effective_from, $version->effective_to)
+                || GroupCalendar::weekday($candidate['date']) !== (int) $version->day_of_week
+                || GroupCalendar::occurrenceWeek($candidate['date']) !== $candidate['occurrenceWeek']) {
+                throw new LogicException('Class schedule version is not owned or applicable.');
+            }
+            $interval = $clock->interval($candidate['date'], substr($version->start_time, 0, 5), substr($version->end_time, 0, 5));
+            if ($interval['startsAt'] != $candidate['startsAt'] || $interval['endsAt'] != $candidate['endsAt']) {
+                throw new LogicException('Class candidate does not match its schedule version.');
             }
         }
 
