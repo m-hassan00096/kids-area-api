@@ -31,8 +31,15 @@ final class ActivityConstraintErrors
             return new BusinessException(ApiResponse::text('activities.group_name_duplicate'), 409, 'GROUP_NAME_ALREADY_EXISTS');
         }
 
-        // ACTIVITY_IN_USE will be mapped only when a later approved feature
-        // introduces actual named restrictive dependencies. No generic 1451.
+        if ($exception->getConnectionName() === config('database.default')
+            && ($exception->errorInfo[0] ?? null) === '23000'
+            && (int) ($exception->errorInfo[1] ?? 0) === 1451
+            && preg_match('/\Adelete\s+from\s+\x60?activities\x60?\s/i', strtolower(ltrim($exception->getSql()))) === 1
+            && preg_match('/\x60activity_groups\x60,\s+CONSTRAINT\s+\x60fk_ag_activity\x60\s+FOREIGN KEY\s+\(\x60activity_id\x60\)\s+REFERENCES\s+\x60activities\x60\s+\(\x60id\x60\)/i', (string) ($exception->errorInfo[2] ?? '')) === 1) {
+            return new BusinessException(ApiResponse::text('activities.in_use'), 409, 'ACTIVITY_IN_USE');
+        }
+
+        // Unknown restrictive foreign-key errors remain unexpected failures.
         return $exception;
     }
 }
