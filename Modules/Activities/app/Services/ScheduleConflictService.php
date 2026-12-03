@@ -18,7 +18,7 @@ final class ScheduleConflictService
      * exclusive wall-time ends and a common business timezone.
      * Never enumerate an unbounded number of dates.
      */
-    public static function recurringOverlap(array $a, array $b): bool
+    public static function recurringOverlap(array $a, array $b, ?GroupCalendar $clock = null): bool
     {
         if ($a['dayOfWeek'] !== $b['dayOfWeek'] || $a['startTime'] >= $b['endTime'] || $b['startTime'] >= $a['endTime']) {
             return false;
@@ -26,7 +26,19 @@ final class ScheduleConflictService
         $from = max($a['from'], $b['from']);
         $through = self::minimum($a['through'], $b['through']);
 
-        return GroupCalendar::firstWeekday($from, $through, $a['dayOfWeek']) !== null;
+        $first = GroupCalendar::firstWeekday($from, $through, $a['dayOfWeek']);
+        if ($first === null) {
+            return false;
+        }
+        if ($clock !== null && $first === $clock->today()
+            && ! $clock->isFuture($clock->resolve($first, min($a['endTime'], $b['endTime'])))) {
+            // Today's overlapping interval has ended. Only a later matching
+            // weekday can create a prospective recurring conflict.
+            return $first !== '9999-12-31'
+                && GroupCalendar::firstWeekday(GroupCalendar::addDays($first, 1), $through, $a['dayOfWeek']) !== null;
+        }
+
+        return true;
     }
 
     /**
@@ -50,7 +62,7 @@ final class ScheduleConflictService
                 continue;
             }
             foreach ($groupWindows as $previous) {
-                if (self::recurringOverlap($previous, $window)) {
+                if (self::recurringOverlap($previous, $window, $clock)) {
                     self::conflict(false);
                 }
             }
@@ -112,7 +124,7 @@ final class ScheduleConflictService
                 }
                 $other = array_replace($other, $assigned);
                 foreach ($windows as $candidate) {
-                    if (self::recurringOverlap($candidate, $other)) {
+                    if (self::recurringOverlap($candidate, $other, $clock)) {
                         self::conflict(true);
                     }
                 }
@@ -127,7 +139,7 @@ final class ScheduleConflictService
      * another group's class). Check retained actual rows independently of
      * weekly templates, including exceptional times and disabled groups.
      */
-    public function assertActualLocked(?int $groupId, array $candidates, array $replacedClassIds): void
+    public function assertActualLocked(?int $groupId, array $candidates, array $replacedClassIds, GroupCalendar $clock): void
     {
         $this->requireTransaction();
         if ($candidates === []) {
@@ -143,6 +155,7 @@ final class ScheduleConflictService
             if (! $candidate['startsAt'] instanceof DateTimeImmutable || ! $candidate['endsAt'] instanceof DateTimeImmutable || $candidate['endsAt'] <= $candidate['startsAt']) {
                 throw new LogicException('Invalid UTC candidate class interval.');
             }
+            $clock->requireFutureMove($candidate['startsAt']);
             $interval = [
                 'start' => $candidate['startsAt']->setTimezone($utc)->format('Y-m-d H:i:s'),
                 'end' => $candidate['endsAt']->setTimezone($utc)->format('Y-m-d H:i:s'),
@@ -168,7 +181,8 @@ final class ScheduleConflictService
         if ($replacedClassIds !== []) {
             if ($groupId === null || DB::table('activity_classes')->useWritePdo()->where('group_id', $groupId)
                 ->whereIn('id', $replacedClassIds)->where('status', ClassStatus::SCHEDULED->value)
-                ->where('is_exceptional', false)->orderBy('id')->sharedLock()->pluck('id')->count() !== count(array_unique($replacedClassIds))) {
+                ->where('is_exceptional', false)->where('starts_at', '>', $clock->nowUtc()->format('Y-m-d H:i:s.u'))
+                ->orderBy('id')->sharedLock()->pluck('id')->count() !== count(array_unique($replacedClassIds))) {
                 throw new LogicException('Invalid class replacement exclusion scope.');
             }
         }

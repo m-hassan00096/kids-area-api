@@ -34,7 +34,7 @@ class GroupsConfigurationTest extends TestCase
         $this->assertCount(3, $result['schedules']['inserts']);
         $this->assertSame(self::KEY, $result['schedules']['inserts'][0]['slotKey']);
         $this->assertSame(self::PENDING, $result['schedules']['inserts'][1]['slotKey']);
-        $this->assertMatchesRegularExpression('/^[0-9a-f-]{14}4[0-9a-f-]{21}$/', $result['schedules']['inserts'][2]['slotKey']);
+        $this->assertMatchesRegularExpression('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $result['schedules']['inserts'][2]['slotKey']);
         $this->assertSame('2026-12-01', $result['schedules']['rows'][0]['effectiveFrom']);
         $this->assertSame('2026-12-10', $result['schedules']['rows'][0]['effectiveTo']);
         $this->assertSame([], $result['trainers']['updates']);
@@ -73,6 +73,41 @@ class GroupsConfigurationTest extends TestCase
         $this->assertNull($service->reconcileWeek($clock, $week, '2026-12-09', null, $tuesday));
         $later = $this->clock('2026-12-09T00:00:00Z');
         $this->assertConflict(fn () => $service->reconcileWeek($later, $week, '2026-12-09', $saturday, $tuesday));
+    }
+
+    public function test_exact_boundary_replacement_and_pending_limit(): void
+    {
+        $service = new GroupConfiguration;
+        $clock = $this->clock('2026-12-03T08:00:00Z');
+        $trainers = [['id' => 1, 'employeeId' => 1, 'effectiveFrom' => '2026-12-01', 'effectiveTo' => null]];
+        $slots = [$this->slot(1, self::KEY, 0, '2026-12-01', '2026-12-04'), $this->slot(2, self::KEY, 1, '2026-12-04', null)];
+        $desired = [['slotKey' => self::KEY, 'dayOfWeek' => 2, 'startTime' => '09:00', 'endTime' => '10:00']];
+        $result = $service->reconcile($clock, '2026-12-01', null, '2026-12-04', $slots, $trainers, $desired, [1], '2026-12-01', null);
+        $this->assertSame([], $result['schedules']['updates']);
+        $this->assertSame([2], $result['schedules']['discards']);
+        $this->assertSame($slots[0], $result['schedules']['rows'][0]);
+        $this->assertSame('2026-12-04', $result['schedules']['inserts'][0]['effectiveFrom']);
+        $reloaded = $result['schedules']['rows'];
+        $reloaded[1]['id'] = 3;
+        $again = $service->reconcile($clock, '2026-12-01', null, '2026-12-04', $reloaded, $trainers, $desired, [1], '2026-12-01', null);
+        $this->assertFalse($again['changed']);
+
+        $versions = [$this->slot(1, self::KEY, 0, '2026-12-01', '2026-12-04')];
+        for ($i = 0; $i < 12; $i++) {
+            $from = GroupCalendar::addDays('2026-12-04', $i);
+            $to = $i === 11 ? null : GroupCalendar::addDays($from, 1);
+            $versions[] = $this->slot($i + 2, self::KEY, $i % 7, $from, $to);
+        }
+        try {
+            $service->reconcile($clock, '2026-12-01', null, '2026-12-16', $versions, $trainers, $desired, [1], '2026-12-01', null);
+            $this->fail('Thirteenth pending boundary accepted.');
+        } catch (BusinessException $exception) {
+            $this->assertSame(409, $exception->httpStatus);
+            $this->assertSame('GROUP_SCHEDULE_LIMIT', $exception->errorCode);
+        }
+
+        $expired = $this->slot(8, self::PENDING, 0, '2026-11-01', '2026-12-01');
+        $this->assertConflict(fn () => $service->reconcile($clock, '2026-12-01', null, '2026-12-04', [...$slots, $expired], $trainers, [array_replace($desired[0], ['slotKey' => self::PENDING])], [1], '2026-12-01', null));
     }
 
     private function slot(int $id, string $key, int $day, string $from, ?string $to): array

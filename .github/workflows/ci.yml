@@ -1020,5 +1020,29 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsCalendarTest::test_actual_dst_gap_fold_and_out_of_range_utc_are_conflicts' "$RUNNER_TEMP/groups-calendar-tests.txt"
           grep -Fq 'Tests\Feature\GroupsCalendarTest::test_rejects_elapsed_moves_and_invalid_intervals' "$RUNNER_TEMP/groups-calendar-tests.txt"
           php artisan test --filter=GroupsCalendarTest
-      - name: Verify Groups migration, model, provisioning, boundary, input and calendar formatting
-        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/GroupsCalendarTest.php bootstrap/app.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+      - name: Verify GroupsConfigurationTest
+        run: |
+          vendor/bin/phpunit --list-tests --filter=GroupsConfigurationTest > "$RUNNER_TEMP/GroupsConfigurationTest.txt"
+          cat "$RUNNER_TEMP/GroupsConfigurationTest.txt"
+          grep -Fq 'Tests\Feature\GroupsConfigurationTest::test_replacement_retains_history_and_stable_keys_and_supersedes_pending_rows' "$RUNNER_TEMP/GroupsConfigurationTest.txt"
+          grep -Fq 'Tests\Feature\GroupsConfigurationTest::test_identical_write_and_same_day_history_protection' "$RUNNER_TEMP/GroupsConfigurationTest.txt"
+          grep -Fq 'Tests\Feature\GroupsConfigurationTest::test_same_week_moves_preserve_old_occurrence_or_never_backfill' "$RUNNER_TEMP/GroupsConfigurationTest.txt"
+          grep -Fq 'Tests\Feature\GroupsConfigurationTest::test_exact_boundary_replacement_and_pending_limit' "$RUNNER_TEMP/GroupsConfigurationTest.txt"
+          php artisan test --filter=GroupsConfigurationTest
+      - name: Verify GroupsTrainerEligibilityTest
+        run: |
+          vendor/bin/phpunit --list-tests --filter=GroupsTrainerEligibilityTest > "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          cat "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_current_scoped_contract_coverage_without_job_account_or_pay_dependency' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_interval_merge_leap_dates_and_open_ends' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          php artisan test --filter=GroupsTrainerEligibilityTest
+      - name: Verify GroupsScheduleConflictTest
+        run: |
+          vendor/bin/phpunit --list-tests --filter=GroupsScheduleConflictTest > "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          cat "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_weekday_intersection_and_half_open_time_boundaries' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_native_recurring_conflicts_include_disabled_and_beyond_horizon' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_actual_utc_conflicts_keep_unreplaced_and_exceptional_facts' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          php artisan test --filter=GroupsScheduleConflictTest
+      - name: Verify Groups scheduling batch formatting
+        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php Modules/Employees/app/Services/TrainerEligibility.php lang/ar/employees.php bootstrap/app.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
