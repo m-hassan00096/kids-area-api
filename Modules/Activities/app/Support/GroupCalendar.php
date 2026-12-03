@@ -114,6 +114,22 @@ final class GroupCalendar
         return (int) self::date($date)->format('w');
     }
 
+    /** First matching weekday in an inclusive finite/open date intersection. */
+    public static function firstWeekday(string $from, ?string $through, int $weekday): ?string
+    {
+        $start = self::date($from);
+        $end = self::date($through ?? self::MAX_DATE);
+        if ($weekday < 0 || $weekday > 6) {
+            throw new LogicException('Invalid calendar weekday.');
+        }
+        if ($end < $start) {
+            return null;
+        }
+        $offset = ($weekday - (int) $start->format('w') + 7) % 7;
+
+        return $offset > $start->diff($end)->days ? null : self::addDays($from, $offset);
+    }
+
     public static function occurrenceWeek(string $date): string
     {
         return self::addDays($date, -self::weekday($date));
