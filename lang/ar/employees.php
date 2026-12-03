@@ -24,6 +24,8 @@ return [
     'contract_updated' => 'تم تعديل العقد بنجاح.',
     'contract_terminated' => 'تم إنهاء العقد بنجاح.',
     'contract_deleted' => 'تم حذف العقد بنجاح.',
+    'trainer_not_eligible' => 'أحد المدربين المحددين غير مؤهل للعمل بنظام الحصص أو ليس لديه عقد ساري أو مستقبلي.',
+    'trainer_contract_not_covered' => 'عقد أحد المدربين المحددين لا يغطي تاريخ إحدى الحصص المطلوبة.',
     'enums' => [
         'compensation_type' => [
             'fixed_monthly' => 'راتب شهري ثابت',
