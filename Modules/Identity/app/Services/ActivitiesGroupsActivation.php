@@ -3,12 +3,15 @@
 namespace Modules\Identity\Services;
 
 use App\Exceptions\BusinessException;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
 final class ActivitiesGroupsActivation
 {
     public const FEATURE_KEY = 'activities.groups.v1';
+
+    private ?Closure $selectGate = null;
 
     public const MIGRATIONS = [
         '2026_12_02_000017_create_activity_groups_table',
@@ -35,6 +38,13 @@ final class ActivitiesGroupsActivation
     ];
 
     public function __construct(private readonly EmploymentContractsActivation $contracts) {}
+
+    // The shared singleton supplies one callback identity across the
+    // three providers. It caches only the closure, never readiness or data.
+    public function selectGate(): Closure
+    {
+        return $this->selectGate ??= $this->requireReadyForRead(...);
+    }
 
     // Called under the permanent Manager mutex in the caller-owned transaction.
     public function completed(): bool
