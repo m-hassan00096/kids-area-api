@@ -1010,5 +1010,15 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsInputTest::test_raw_json_form_requests_and_transport_errors' "$RUNNER_TEMP/groups-input-tests.txt"
           grep -Fq 'Tests\Feature\GroupsInputTest::test_index_raw_literals_allowlist_and_pagination' "$RUNNER_TEMP/groups-input-tests.txt"
           php artisan test --filter=GroupsInputTest
-      - name: Verify Groups migration, model, provisioning, boundary and input formatting
-        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php bootstrap/app.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+      - name: Verify Groups calendar and actual IANA timezone transitions
+        run: |
+          vendor/bin/phpunit --list-tests --filter=GroupsCalendarTest > "$RUNNER_TEMP/groups-calendar-tests.txt"
+          cat "$RUNNER_TEMP/groups-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCalendarTest::test_captured_business_clock_uses_configured_zone_and_one_reference' "$RUNNER_TEMP/groups-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCalendarTest::test_inclusive_horizon_leap_clamping_and_half_open_dates' "$RUNNER_TEMP/groups-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCalendarTest::test_resolves_actual_offsets_and_both_endpoints_independently' "$RUNNER_TEMP/groups-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCalendarTest::test_actual_dst_gap_fold_and_out_of_range_utc_are_conflicts' "$RUNNER_TEMP/groups-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsCalendarTest::test_rejects_elapsed_moves_and_invalid_intervals' "$RUNNER_TEMP/groups-calendar-tests.txt"
+          php artisan test --filter=GroupsCalendarTest
+      - name: Verify Groups migration, model, provisioning, boundary, input and calendar formatting
+        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/GroupsCalendarTest.php bootstrap/app.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
