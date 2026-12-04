@@ -1,13 +1,17 @@
 # Kids Area - Conversation Handoff
 
-> Snapshot: 2026-12-03 (Africa/Cairo)
+> Snapshot: 2026-12-04 (Africa/Cairo)
 > Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: T01–T27 verified via CI #292. API CI #295 in progress after fixture correction; T28–T32 unchecked. T33–T35 native race/fault candidate authored/syntax checked, not branch-integrated. T36–T40 open. 0/18 ACs, no merge/production authorization. Section 0 current.
+> Status: T01–T32 verified via CI #295 (7/7, 669 tests / 74,554 assertions). T33–T35 combined native race/fault gate requires exact-head CI and T36 regression. T37–T40 open. 0/18 ACs, no merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F02 API gate and combined race/fault candidate (2026-12-03)
+## 0. CURRENT NEXT STEP — Activities F02 combined race/fault gate (2026-12-04)
+
+### CI #295 verified; release of combined native concurrency/fault gate — 2026-12-04
+
+[CI #295](https://github.com/m-hassan00096/kids-area-api/actions/runs/47146376424) on exact fe00857e7dba57b31d10fae8038718a3f48e5271 finished 7/7 successful jobs. [Foundation](https://github.com/m-hassan00096/kids-area-api/actions/runs/47146376424/job/144395396084) full PHPUnit 669 tests / 74,554 assertions; native test_exit=0 cores=0 frame_failures=0; Pint 513 files; Composer audit no security vulnerability advisories. [Groups](https://github.com/m-hassan00096/kids-area-api/actions/runs/47146376424/job/144395396301) all four registered API/select tests passed (706 assertions), previous nine Actions/guards tests passed (356 assertions), native test_exit=0 cores=0 frame_failures=0 and Pint 184 files. Family, Customer, Employees, Contracts and Activity Catalogue jobs all successful. T28–T32 verified within their task scope; T01–T32 checked (32/40). Full AC closure remains 0/18 pending traceability review. The separate T33–T35 candidate at 51b8372cb84c1ebffa1c1a5a810ac80f44681b3d contains ten authored native race and fault methods and guarded test-only hooks. PHP syntax checked; exact candidate race/fault execution and T36 full regression are still required. Single non-forced feature ref advancement for this batch; no production schema, dependencies, public routes, grants, deployment or merge. Next inspect new exact-head CI, repair any regressions, then T37 performance against the approved TP12 matrix.
 
 ### T33–T35 native race and fault candidate — 2026-12-03
 
