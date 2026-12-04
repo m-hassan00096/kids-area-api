@@ -70,6 +70,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             ['parent', ['activityId' => '1'], '-id', 1, 15, 3, (int) ceil($groups / $activities)],
             ['trainer-skew', ['trainerId' => '1'], '-id', 1, 100, 20, 1],
             ['literal', ['search' => '%_!'], 'name', 1, 15, 3, intdiv($groups, 5)],
+            ['combined', ['search' => '%_!', 'isActive' => '1'], '-name', 1, 15, 3, intdiv($groups, 5) - intdiv($groups, 30)],
             ['empty', ['search' => 'No synthetic match'], '-id', 1, 15, 3, 0],
             ['out-of-range', [], '-id', PHP_INT_MAX, 100, 3, $groups],
         ] as [$label, $filter, $sort, $page, $perPage, $samples, $total]) {
@@ -162,7 +163,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             // Preserve exact volume: each tenth group is upcoming with one
             // week; the previous expired group holds the surplus history.
             $count = $id % 10 === 0 ? 1 : ($id % 10 === 9 ? 2 * $weeks - 1 : $weeks);
-            $expired = $id % 10 === 9 || $id % 4 === 2 && $id % 10 !== 0;
+            $expired = $id % 10 === 9 || ($id % 4 === 2 && $id % 10 !== 0);
             $upcoming = $id % 10 === 0;
             $last = $expired ? GroupCalendar::addDays($next, -14) : $pending;
             if ($id % 10 === 9 && $id <= 100) {
@@ -250,7 +251,9 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             }
         }
         $this->assertSame($expected, $classCount);
-        $this->assertSame(3 + (int) ceil($classCount / 500) + (int) ceil($classCount * $members / 500), $create['domain_writes']);
+        $this->assertSame((int) ceil($classCount / 500), $create['class_writes']);
+        $this->assertSame((int) ceil($classCount * $members / 500), $create['class_trainer_writes']);
+        $this->assertSame(3 + $create['class_writes'] + $create['class_trainer_writes'], $create['domain_writes']);
         $this->assertSame($classCount * $members, $this->assignmentCount($id));
         $this->emit('GROUPS_WRITE_PERF', $scale + ['case' => 'create', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $create);
 
@@ -280,6 +283,8 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $changed = $this->shift($fields, 1);
         $now = hrtime(true);
         $update = $this->writeMetrics($admin->request('PUT', $path, $changed, $this->options()), 200, $now);
+        $this->assertSame((int) ceil($classCount / 500), $update['class_writes']);
+        $this->assertSame(0, $update['class_trainer_writes']);
         $this->assertSame($ids, DB::table('activity_classes')->where('group_id', $id)->orderBy('id')->pluck('id')->all());
         $this->assertSame($classCount * $members, $this->assignmentCount($id));
         $this->emit('GROUPS_WRITE_PERF', $scale + ['case' => 'update', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $update);
@@ -301,6 +306,8 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         }
         $now = hrtime(true);
         $delete = $this->writeMetrics($admin->request('DELETE', $path, null, $this->options()), 200, $now);
+        $this->assertSame((int) ceil($classCount / 500), $delete['class_writes']);
+        $this->assertSame((int) ceil($classCount * $members / 500), $delete['class_trainer_writes']);
         $this->assertSame(0, DB::table('activity_classes')->where('group_id', $id)->count());
         $this->assertSame(0, DB::table('activity_groups')->where('id', $id)->count());
         $this->assertSame(0, DB::table('activity_class_trainers')->whereIn('class_id', $ids)->count());
@@ -407,6 +414,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
                 $this->assertSame($domain, (int) $response->header('X-Test-Group-Reads') + (int) $response->header('X-Test-Activity-Reads'));
             }
             $readiness[] = (int) $response->header('X-Test-Group-Ready-Checks');
+            $this->assertSame(1, end($readiness));
             $queries[] = (int) $response->header('X-Test-Query-Count');
             $peak[] = (int) $response->header('X-Test-Php-Peak-Bytes');
             $rss[] = (int) $response->header('X-Test-Process-Peak-Rss');
@@ -425,6 +433,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $this->assertSame($status, $response->status, $response->body);
         $this->assertSame('committed', $response->header('X-Test-Activity-Outcome'));
         $result = ['wall_ms' => $this->ms($start), 'domain_writes' => (int) $response->header('X-Test-Group-Writes'),
+            'class_writes' => (int) $response->header('X-Test-Class-Writes'), 'class_trainer_writes' => (int) $response->header('X-Test-Class-Trainer-Writes'),
             'http_queries' => (int) $response->header('X-Test-Query-Count'), 'php_peak_bytes' => (int) $response->header('X-Test-Php-Peak-Bytes'),
             'process_peak_rss_kib' => (int) $response->header('X-Test-Process-Peak-Rss'), 'payload_bytes' => strlen($response->body)];
         foreach (['manager_wait_ms' => 'Lock-Wait-Ms', 'manager_hold_ms' => 'Lock-Span-Ms', 'commit_ms' => 'Commit-Ms'] as $key => $header) {

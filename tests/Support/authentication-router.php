@@ -831,6 +831,8 @@ $rolesTargetReads = 0;
 $activityReads = 0;
 $groupReads = 0;
 $groupWrites = 0;
+$classWrites = 0;
+$classTrainerWrites = 0;
 $groupReadyChecks = 0;
 $activityTargetReads = 0;
 $activityWrites = 0;
@@ -852,7 +854,7 @@ $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$groupWrites, &$groupReadyChecks, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -951,6 +953,12 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     }
     if (preg_match('/\A(?:insert into|update|delete from) activity_(?:groups|group_trainers|group_schedules|classes|class_trainers)\b/', $sql) === 1) {
         $groupWrites++;
+        if (preg_match('/\A(?:insert into|update|delete from) activity_classes\b/', $sql) === 1) {
+            $classWrites++;
+        }
+        if (preg_match('/\A(?:insert into|update|delete from) activity_class_trainers\b/', $sql) === 1) {
+            $classTrainerWrites++;
+        }
     }
     if (str_starts_with($sql, 'select migration from migrations where migration in (?, ?, ?, ?, ?)')) {
         $groupReadyChecks++;
@@ -1324,6 +1332,8 @@ $response->headers->set('X-Test-Roles-Target-Reads', (string) $rolesTargetReads)
 $response->headers->set('X-Test-Activity-Reads', (string) $activityReads);
 $response->headers->set('X-Test-Group-Reads', (string) $groupReads);
 $response->headers->set('X-Test-Group-Writes', (string) $groupWrites);
+$response->headers->set('X-Test-Class-Writes', (string) $classWrites);
+$response->headers->set('X-Test-Class-Trainer-Writes', (string) $classTrainerWrites);
 if ($request->attributes->has('_test_group_fault_site')) {
     $response->headers->set('X-Test-Group-Fault-Site', $request->attributes->get('_test_group_fault_site'));
 }
