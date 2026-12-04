@@ -2,12 +2,18 @@
 
 > Snapshot: 2026-12-04 (Africa/Cairo)
 > Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: T01–T32 verified via CI #295. CI #296 6/7 successful at inspection, Groups race/fault passed (10 tests / 1,119 assertions); full regression pending. T33–T36 unchecked; T37 expanded benchmark candidate syntax checked, Not Run. T38–T40 open. 0/18 ACs formally closed, no merge/production authorization. Section 0 current.
+> Status: T01–T36 verified via CI #296 (7/7, 679 tests / 75,336 assertions). Expanded T37 benchmark candidate syntax checked; exact performance/CI evidence required. T37–T40 open. 0/18 ACs formally closed, no merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F02 full regression and expanded performance candidate (2026-12-04)
+## 0. CURRENT NEXT STEP — Activities F02 combined performance gate (2026-12-04)
+
+### CI #296 verified; release of the combined T37 performance gate — 2026-12-04
+
+[CI #296](https://github.com/m-hassan00096/kids-area-api/actions/runs/47260719611) on exact 9a5a7995acdd4d064e779874f7173c34fded9806 completed all seven jobs successfully. [Foundation](https://github.com/m-hassan00096/kids-area-api/actions/runs/47260719611/job/144799202517) full PHPUnit 679 tests / 75,336 assertions, native test_exit=0 cores=0 frame_failures=0, Pint 515 files, Composer audit no security vulnerability advisories; all other six job conclusions checked directly. [Groups](https://github.com/m-hassan00096/kids-area-api/actions/runs/47260719611/job/144799202658) native concurrency 5 tests / 839 assertions and native fault 5 / 280; previous API, Actions, provisioning, schema and recurrence suites and scoped formatting successful. T33–T36 verified within the implemented and exercised scope, with provisional functional traceability recorded below. T01–T36 checked (36/40). Formal closure of all 18 ACs remains pending final evidence review; helper-level tests are not independent public HTTP scenarios, and later F03/F04 owner features are not verified by this gate.
+
+The expanded performance candidate at ade3a476969b46b7b76290c16ac70977ca8612f7 adds only guarded synthetic test/measurement code, CI requirements and documentation. Two changed PHP files syntax checked. Exact real MySQL/HTTP measurements, EXPLAIN/ANALYZE, memory, lock hold/wait, scale and chunk-bound assertions, Pint and full regression remain required; T37–T39 unchecked. Advance the existing Draft PR once for the complete performance batch after checking branch ancestry and expected file delta. No production code, DDL, package, grant, deployment or merge. Next: inspect exact new-head CI and real recorded metrics; reconcile genuine benchmark/test failures without relaxing the agreed limits, then complete AC traceability and exact final verification. No assumption of hosting SLA. T40 requires explicit merge approval.
 
 ### T36 evidence preparation and expanded T37 benchmark review — 2026-12-04
 
