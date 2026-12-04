@@ -2,12 +2,37 @@
 
 > Snapshot: 2026-12-04 (Africa/Cairo)
 > Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: T01–T36 verified via CI #296. CI #297 failed before benchmark execution due to helper name conflict; corrected benchmark helper names and syntax checked. Exact new-head CI required. T37–T40 open; 0/18 ACs formally closed. No merge/production authorization. Section 0 current.
+> Status: T01–T37 verified, CI #298 on d5ac21f 7/7 (performance 3/6,544; full PHPUnit 682/82,245). T38 exact prior head successful, final review test/docs require exact new-head CI. T39 formal AC closure pending; T40 explicit approval. No merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F02 corrected benchmark discovery gate (2026-12-04)
+## 0. CURRENT NEXT STEP — Activities F02 measured performance and final review gate (2026-12-04)
+
+### CI #298 actual performance and final review checkpoint — 2026-12-04
+
+[CI #298](https://github.com/m-hassan00096/kids-area-api/actions/runs/47340657003) on exact d5ac21f04d5a45575c321e7ed0288821ff3ed502 completed 7/7 successful jobs. [Foundation](https://github.com/m-hassan00096/kids-area-api/actions/runs/47340657003/job/145067325154) full PHPUnit 682 tests / 82,245 assertions, native test_exit=0 cores=0 frame_failures=0, Pint 516 files, Composer audit no advisories; install/platform and route/cache/scope gates successful. [Groups](https://github.com/m-hassan00096/kids-area-api/actions/runs/47340657003/job/145067325049) native API 4/706, Actions/guards 9/356, concurrency 5/863, fault 5/281, performance 3/6,544 assertions, Pint 189 files; all prior native/profile/forward checks succeeded. No test bypass. T37 measured and verified. T38 succeeded on d5ac21f; requires exact revalidation after this final review test/docs change. T39 not yet formally closed. No merge.
+
+**Measured synthetic HTTP performance:** MySQL 8.0.46, PHP 8.2.36, exact 20/100/5,000, 100/250/25,000, 200/500/100,000 activities/groups/classes with 6,400/27,850/105,750 assignment rows. Twenty observations per principal read case; milliseconds median/P95/max, not production latency or throughput SLA.
+
+| Background classes | Index median/P95/max | Detail median/P95/max | Combined selects median/P95/max | Conflict service direct single sample |
+|---:|---|---|---|---:|
+| 5,000 | 95.251 / 99.993 / 103.829 | 88.762 / 128.174 / 136.271 | 86.372 / 89.236 / 93.237 | 5.271 |
+| 25,000 | 85.665 / 87.563 / 93.286 | 78.985 / 80.690 / 81.843 | 82.436 / 86.237 / 102.083 | 7.203 |
+| 100,000 | 89.136 / 97.008 / 126.889 | 83.489 / 91.235 / 97.539 | 81.932 / 100.603 / 109.826 | 9.739 |
+
+Nonempty Index three domain SELECTs (23 total HTTP), empty/out-of-range one (21 total), detail four (24 total), each provider one (22 total for three combined). All scales identical query counts; one Groups readiness check, 12 readiness-table/metadata shape reads and five Identity-table shape reads for principal reads, two/three other statements. No hidden N+1 or truncation in measured scenarios. At 100k three providers return 500, 260, 509 choices; combined payload 94,702 bytes. At 101k classes / 501 groups, the max pending detail returns 650 schedule and 130 trainer versions across 12 pending boundaries, four domain SELECTs, 118,388 bytes, median/P95/max 84.043/89.318/96.201 ms. Peak PHP 28 MiB principal list/detail, 26 MiB selects, 34 MiB max pending detail. Peak Linux process RSS for these last stress cases up to 98,788 KiB (96.47 MiB); not the same as PHP managed memory.
+
+| 100k background / 50 slots / 10 trainers | Affected classes | HTTP ms (single observation) | Manager hold ms | Commit ms | Class DML | Assignment DML | PHP peak MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Create | 440 | 402.466 | 314.902 | 1.316 | 1 | 9 | 36 |
+| No-op | 1,000 | 143.927 | 59.236 | 0.134 | 0 | 0 | 30 |
+| Time update | 1,000 | 1086.837 | 1000.284 | 1.361 | 2 | 0 | 40 |
+| Delete | 1,000 | 1267.845 | 1183.425 | 1.893 | 2 | 20 | 38 |
+
+Preserved logical IDs, exact assignments and <=500 row bulk statements; create 4,400 links, update 10,000 existing links unchanged, delete 10,000 links in 20 statements. 50 schedule-row updates are necessary version-row DML, not per-class writes. Query plans reviewed: group count/activity filter uses ix_ag_activity_active, stable page PRIMARY, trainer membership ix_agt_employee_period, detail uq_agt_version/uq_ags_version, contract EXISTS uq_contracts_employee_start, actual overlap ix_act_employee_class with PRIMARY class lookup. Some small group/schedule table scans, filesort/temporary work and growing trainer-history candidate scan remain; at large scale actual overlap EXPLAIN estimate 5,950 candidate links and recurring schedules 2,505-row scan, not a full class-table scan. No new speculative index or infrastructure. Global Manager lock cost is the real future contention risk: large one-slot update hold 244.412 ms vs 33.710 at 5k; max update/delete hold 1.000/1.183 s. Same-run Activity Catalogue simple write median hold around 8.6–8.9 ms, different workload. Deliberate two-client Groups barrier observed second wait 27.580 / 38.003 / 59.865 ms at 5k/25k/100k, not organic queue latency. No claim of many-user capacity; measure mixed concurrent writes and host compatibility/backup/restore before deployment. No unapproved SLA or lock redesign.
+
+Final diff inspection against develop 33d5fb29eaac9e5bd29278bc56c2273cb9e52f12 (60 ahead, 0 behind, 107 files at d5ac21f): exactly five new migration files, no old migration edit, five public group actions and three providers, no deferred module routes. Composer lock contains 110 packages before/after; only existing laravel/framework security patch v12.73.0 to v12.74.0, previously recorded in #287, no new packages/manifest change or audit waiver. Verified inventory 21 migrations / 57 route actions / 48 permission definitions / 20 provider keys / nine essentials. Prior functional traceability reviewed alongside exact #298 pass. Schema already proved same name across two activities; native fixtures and helper tests cover temporal boundaries, but additional actual registered HTTP evidence for an allowed pre-operation start move, same-name cross-parent create, weekday move/add/remove preserving IDs, rejection of start moves with cancelled and expected elapsed history is warranted before final AC closure. Added one mandatory real registered-route test for those cases (test and discovery gate authored, PHP syntax checked, native execution Not Run). All earlier assertions and gates retained; no new production behavior. Formal AC closure remains pending exact-head regression and review, including distinction between fixed-clock same-day helper evidence and actual HTTP evidence, deferred F03/F04 integration, and explicit merge approval. Do not merge or deploy without user approval.
 
 ### CI #297 discovery regression and benchmark helper-name correction — 2026-12-04
 

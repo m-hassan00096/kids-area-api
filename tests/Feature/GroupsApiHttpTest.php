@@ -96,6 +96,117 @@ class GroupsApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame(1, DB::table('employees')->where('id', $trainer)->count());
     }
 
+    public function test_registered_start_and_slot_revisions_preserve_logical_identity_and_history(): void
+    {
+        $actor = $this->user('Groups.Final.Revisions');
+        $manager = $this->browser($this->server());
+        $this->assertSame(200, $manager->login($actor->username)->status);
+        $clock = GroupCalendar::capture();
+        $earlier = $this->futureSunday();
+        $start = GroupCalendar::addDays($earlier, 7);
+        $end = GroupCalendar::addDays($start, 13);
+        $parent = $this->activityFixture('Final revision parent', ['supports_subscription' => true, 'monthly_price' => '100.00']);
+        $otherParent = $this->activityFixture('Final revision other parent', ['supports_subscription' => true, 'monthly_price' => '100.00']);
+        $trainer = $this->trainer((int) $actor->id, 'Final revision trainer', $earlier, null);
+        $otherTrainer = $this->trainer((int) $actor->id, 'Final revision other trainer', $earlier, null);
+
+        $fields = $this->fields((int) $parent->id, $start, $end, [$trainer]);
+        $fields['capacity'] = null;
+        $fields['schedules'][] = ['dayOfWeek' => 1, 'startTime' => '09:00', 'endTime' => '10:00'];
+        $this->assertWrite($manager->request('POST', self::URL, $fields), 201, 'activities.group_created');
+        $other = array_replace($fields, ['activityId' => (int) $otherParent->id, 'trainerIds' => [$otherTrainer], 'schedules' => [$fields['schedules'][0]]]);
+        $this->assertWrite($manager->request('POST', self::URL, $other), 201, 'activities.group_created');
+        $group = DB::table('activity_groups')->where('activity_id', $parent->id)->sole();
+        $otherGroup = DB::table('activity_groups')->where('activity_id', $otherParent->id)->sole();
+        $this->assertSame($group->name, $otherGroup->name);
+        $this->assertNull($group->capacity);
+        $slots = DB::table('activity_group_schedules')->where('group_id', $group->id)->orderBy('day_of_week')->get();
+        $this->assertCount(2, $slots);
+        $key = $slots[0]->slot_key;
+        $removedKey = $slots[1]->slot_key;
+        $original = DB::table('activity_classes')->where('group_id', $group->id)->orderBy('occurrence_week')->orderBy('slot_key')->get();
+        $this->assertCount(4, $original);
+        $path = self::URL.'/'.$group->id;
+        unset($fields['activityId']);
+        $fields['isActive'] = true;
+        $fields['startDate'] = $earlier;
+        $fields['schedules'][0]['slotKey'] = $key;
+        $fields['schedules'][1]['slotKey'] = $removedKey;
+
+        // The proposed start is still future, before any actual or expected
+        // operation. Existing original-week identities must survive the move.
+        $this->assertWrite($manager->request('PUT', $path, $fields), 200, 'activities.group_updated');
+        $this->assertSame($earlier, DB::table('activity_groups')->where('id', $group->id)->value('start_date'));
+        $after = DB::table('activity_classes')->where('group_id', $group->id)->get();
+        $this->assertCount(6, $after);
+        foreach ($original as $class) {
+            $current = $after->first(fn ($row) => $row->slot_key === $class->slot_key && $row->occurrence_week === $class->occurrence_week);
+            $this->assertNotNull($current);
+            $this->assertSame((int) $class->id, (int) $current->id);
+            $this->assertSame($class->starts_at, $current->starts_at);
+        }
+
+        // Move one existing slot to a different future weekday, remove the
+        // other, and introduce a truly new UUID in the same full replacement.
+        $fields['schedules'] = [
+            ['slotKey' => $key, 'dayOfWeek' => 2, 'startTime' => '11:00', 'endTime' => '12:00'],
+            ['dayOfWeek' => 4, 'startTime' => '11:00', 'endTime' => '12:00'],
+        ];
+        $this->assertWrite($manager->request('PUT', $path, $fields), 200, 'activities.group_updated');
+        $versions = DB::table('activity_group_schedules')->where('group_id', $group->id)->orderBy('day_of_week')->get();
+        $this->assertCount(2, $versions);
+        $this->assertSame($key, $versions[0]->slot_key);
+        $newKey = $versions[1]->slot_key;
+        $this->assertNotContains($newKey, [$key, $removedKey]);
+        $this->assertSame(0, DB::table('activity_classes')->where('group_id', $group->id)->where('slot_key', $removedKey)->count());
+        $classes = DB::table('activity_classes')->where('group_id', $group->id)->get();
+        $this->assertCount(6, $classes);
+        foreach ($classes as $class) {
+            $this->assertContains($class->slot_key, [$key, $newKey]);
+            $date = GroupCalendar::addDays($class->occurrence_week, $class->slot_key === $key ? 2 : 4);
+            $this->assertSame($clock->resolve($date, '11:00')->format('Y-m-d H:i:s'), $class->starts_at);
+            $this->assertSame($clock->resolve($date, '12:00')->format('Y-m-d H:i:s'), $class->ends_at);
+            $this->assertSame(0, (int) $class->status);
+            if ($class->slot_key === $key) {
+                $previous = $after->first(fn ($row) => $row->slot_key === $key && $row->occurrence_week === $class->occurrence_week);
+                $this->assertNotNull($previous);
+                $this->assertSame((int) $previous->id, (int) $class->id);
+            }
+            $this->assertSame([$trainer], DB::table('activity_class_trainers')->where('class_id', $class->id)->pluck('employee_id')->map(static fn ($id): int => (int) $id)->all());
+        }
+        $fields['schedules'][1]['slotKey'] = $newKey;
+        $before = $this->snapshot();
+        $this->assertWrite($manager->request('PUT', $path, $fields), 200, 'activities.group_updated');
+        $this->assertSame($before, $this->snapshot());
+
+        // A cancelled class is a protected fact even while it is future.
+        DB::table('activity_classes')->where('id', $classes->first()->id)->update(['status' => 2]);
+        $before = $this->snapshot();
+        $response = $manager->request('PUT', $path, array_replace($fields, ['startDate' => $start]));
+        $this->assertSame(409, $response->status, $response->body);
+        $this->assertSame('GROUP_HAS_DEPENDENCIES', $response->json()['errors']['code']);
+        $this->assertSame($before, $this->snapshot());
+
+        // Synthetic earlier operating history with no materialized classes:
+        // moving the stored start forward would still erase expected history.
+        $otherIds = DB::table('activity_classes')->where('group_id', $otherGroup->id)->pluck('id');
+        DB::table('activity_class_trainers')->whereIn('class_id', $otherIds)->delete();
+        DB::table('activity_classes')->where('group_id', $otherGroup->id)->delete();
+        $past = GroupCalendar::addDays(GroupCalendar::occurrenceWeek($clock->today()), -7);
+        DB::table('activity_groups')->where('id', $otherGroup->id)->update(['start_date' => $past]);
+        DB::table('activity_group_schedules')->where('group_id', $otherGroup->id)->update(['effective_from' => $past]);
+        DB::table('activity_group_trainers')->where('group_id', $otherGroup->id)->update(['effective_from' => $past]);
+        $otherKey = DB::table('activity_group_schedules')->where('group_id', $otherGroup->id)->sole()->slot_key;
+        unset($other['activityId']);
+        $other['isActive'] = true;
+        $other['schedules'][0]['slotKey'] = $otherKey;
+        $before = $this->snapshot();
+        $response = $manager->request('PUT', self::URL.'/'.$otherGroup->id, $other);
+        $this->assertSame(409, $response->status, $response->body);
+        $this->assertSame('GROUP_HAS_DEPENDENCIES', $response->json()['errors']['code']);
+        $this->assertSame($before, $this->snapshot());
+    }
+
     public function test_read_filters_paging_period_projection_and_bounded_queries_are_read_only(): void
     {
         $actor = $this->user('Groups.Read.Manager');

@@ -1079,6 +1079,7 @@ jobs:
           vendor/bin/phpunit --list-tests --filter=GroupsApiHttpTest > "$RUNNER_TEMP/groups-api-tests.txt"
           cat "$RUNNER_TEMP/groups-api-tests.txt"
           grep -Fq 'Tests\Feature\GroupsApiHttpTest::test_registered_crud_uses_atomic_actions_and_exact_public_resources' "$RUNNER_TEMP/groups-api-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsApiHttpTest::test_registered_start_and_slot_revisions_preserve_logical_identity_and_history' "$RUNNER_TEMP/groups-api-tests.txt"
           grep -Fq 'Tests\Feature\GroupsApiHttpTest::test_read_filters_paging_period_projection_and_bounded_queries_are_read_only' "$RUNNER_TEMP/groups-api-tests.txt"
           grep -Fq 'Tests\Feature\GroupsApiHttpTest::test_registered_selects_enforce_shared_readiness_and_return_all_eligible_options' "$RUNNER_TEMP/groups-api-tests.txt"
           grep -Fq 'Tests\Feature\GroupsApiHttpTest::test_independent_permissions_activation_and_stale_sessions_guard_exact_routes' "$RUNNER_TEMP/groups-api-tests.txt"
