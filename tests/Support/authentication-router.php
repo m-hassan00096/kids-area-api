@@ -834,6 +834,8 @@ $groupWrites = 0;
 $classWrites = 0;
 $classTrainerWrites = 0;
 $groupReadyChecks = 0;
+$readinessShapeReads = 0;
+$authorityShapeReads = 0;
 $activityTargetReads = 0;
 $activityWrites = 0;
 $activityPageLimit = '';
@@ -854,7 +856,7 @@ $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$readinessShapeReads, &$authorityShapeReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -958,6 +960,15 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         }
         if (preg_match('/\A(?:insert into|update|delete from) activity_class_trainers\b/', $sql) === 1) {
             $classTrainerWrites++;
+        }
+    }
+    // Classify only SQL shapes, not values. Readiness includes the
+    // dependency chain, while authority covers Identity table SELECTs.
+    if (str_starts_with($sql, 'select')) {
+        if (preg_match('/\bfrom (?:migrations|identity_feature_provisions|information_schema\.[a-z_]+)\b/', $sql) === 1) {
+            $readinessShapeReads++;
+        } elseif (preg_match('/\bfrom (?:users|roles|permissions|sessions|model_has_roles|model_has_permissions|role_has_permissions)\b/', $sql) === 1) {
+            $authorityShapeReads++;
         }
     }
     if (str_starts_with($sql, 'select migration from migrations where migration in (?, ?, ?, ?, ?)')) {
@@ -1338,6 +1349,8 @@ if ($request->attributes->has('_test_group_fault_site')) {
     $response->headers->set('X-Test-Group-Fault-Site', $request->attributes->get('_test_group_fault_site'));
 }
 $response->headers->set('X-Test-Group-Ready-Checks', (string) $groupReadyChecks);
+$response->headers->set('X-Test-Readiness-Shape-Reads', (string) $readinessShapeReads);
+$response->headers->set('X-Test-Authority-Shape-Reads', (string) $authorityShapeReads);
 $response->headers->set('X-Test-Activity-Target-Reads', (string) $activityTargetReads);
 $response->headers->set('X-Test-Activity-Writes', (string) $activityWrites);
 if ($request->attributes->has('_test_activity_mysql_code')) {

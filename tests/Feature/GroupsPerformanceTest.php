@@ -300,9 +300,15 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             $firstMetrics = $this->writeMetrics($one, 200, $now);
             $secondMetrics = $this->writeMetrics($two, 200, $now);
             // Shared outer wall time is not either individual request latency.
+            unset($firstMetrics['wall_ms'], $secondMetrics['wall_ms']);
             $this->emit('GROUPS_CONTENTION_PERF', $scale + ['barrier_elapsed_ms' => $this->ms($now),
                 'first' => $firstMetrics, 'second' => $secondMetrics, 'scope' => 'deliberate barrier; wall includes both requests']);
             $this->assertSame($ids, DB::table('activity_classes')->where('group_id', $id)->orderBy('id')->pluck('id')->all());
+        }
+        if ($slots === 50 && $scale['classes'] === 100000) {
+            $this->measureMaxPending($admin, $clock, $id, $start, $scale);
+            $this->assertSame($ids, DB::table('activity_classes')->where('group_id', $id)->orderBy('id')->pluck('id')->all());
+            $this->assertSame($classCount * $members, $this->assignmentCount($id));
         }
         $now = hrtime(true);
         $delete = $this->writeMetrics($admin->request('DELETE', $path, null, $this->options()), 200, $now);
@@ -312,6 +318,50 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $this->assertSame(0, DB::table('activity_groups')->where('id', $id)->count());
         $this->assertSame(0, DB::table('activity_class_trainers')->whereIn('class_id', $ids)->count());
         $this->emit('GROUPS_WRITE_PERF', $scale + ['case' => 'delete', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $delete);
+    }
+
+    private function measureMaxPending(AuthenticationBrowser $admin, GroupCalendar $clock, int $id, string $start, array $scale): void
+    {
+        // The existing 1000 materialized occurrences finish before any of
+        // these synthetic pending revisions. Alternate 10 eligible trainers
+        // and slot times so consecutive versions are genuinely distinct.
+        $boundary = GroupCalendar::addDays($start, 20 * 7);
+        $this->assertLessThanOrEqual($clock->planningLimit(), GroupCalendar::addDays($boundary, 11 * 7));
+        $base = DB::table('activity_group_schedules')->where('group_id', $id)->orderBy('id')->get();
+        $this->assertCount(50, $base);
+        $this->assertSame(50, DB::table('activity_group_schedules')->where('group_id', $id)->update(['effective_to' => $boundary]));
+        $this->assertSame(10, DB::table('activity_group_trainers')->where('group_id', $id)->update(['effective_to' => $boundary]));
+        $slots = $members = $expectedBoundaries = [];
+        for ($revision = 0; $revision < 12; $revision++) {
+            $from = GroupCalendar::addDays($boundary, $revision * 7);
+            $to = $revision === 11 ? null : GroupCalendar::addDays($from, 7);
+            $expectedBoundaries[] = $from;
+            foreach ($revision % 2 === 0 ? range(11, 20) : range(1, 10) as $employee) {
+                $members[] = ['group_id' => $id, 'employee_id' => $employee, 'effective_from' => $from, 'effective_to' => $to];
+            }
+            foreach ($base as $slot) {
+                $time = static function (string $value) use ($revision): string {
+                    [$hour, $minute] = explode(':', $value);
+
+                    return sprintf('%02d:%02d:00', (int) $hour, (int) $minute + (1 - $revision % 2));
+                };
+                $slots[] = ['group_id' => $id, 'slot_key' => $slot->slot_key, 'day_of_week' => (int) $slot->day_of_week,
+                    'start_time' => $time($slot->start_time), 'end_time' => $time($slot->end_time),
+                    'effective_from' => $from, 'effective_to' => $to];
+            }
+        }
+        $this->insertChunks('activity_group_schedules', $slots);
+        $this->insertChunks('activity_group_trainers', $members);
+        $url = self::URL.'/'.$id;
+        [$data, $plans, $directMs] = $this->measureSql(fn () => app(ActivityGroupsQuery::class)->detail($id, Request::create($url)), 4);
+        $this->assertCount(650, $data['schedules']);
+        $this->assertCount(130, $data['trainers']);
+        $this->assertSame([$start, ...$expectedBoundaries], array_values(array_unique(array_column($data['schedules'], 'effectiveFrom'))));
+        $this->assertSame([$start, ...$expectedBoundaries], array_values(array_unique(array_column($data['trainers'], 'effectiveFrom'))));
+        $this->emit('GROUPS_MAX_PENDING_PERF', $scale + ['actual_groups' => DB::table('activity_groups')->count(),
+            'actual_classes' => DB::table('activity_classes')->count(), 'schedule_rows' => 650, 'trainer_rows' => 130,
+            'pending_boundaries' => 12, 'domain_selects' => 4, 'direct_ms' => $directMs, 'plans' => $plans]
+            + $this->sampleRead($admin, $url, $data, 20, 4, 0));
     }
 
     private function extendToThousand(GroupCalendar $clock, int $id, iterable $versions, string $start, int $members): void
@@ -400,7 +450,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
 
     private function sampleRead(AuthenticationBrowser $admin, string $url, array $expected, int $samples, ?int $domain, int $providers): array
     {
-        $times = $queries = $readiness = $peak = $rss = [];
+        $times = $queries = $readiness = $readinessReads = $authorityReads = $otherQueries = $peak = $rss = [];
         $bytes = 0;
         for ($i = 0; $i < $samples; $i++) {
             $now = hrtime(true);
@@ -416,6 +466,12 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             $readiness[] = (int) $response->header('X-Test-Group-Ready-Checks');
             $this->assertSame(1, end($readiness));
             $queries[] = (int) $response->header('X-Test-Query-Count');
+            $readinessReads[] = (int) $response->header('X-Test-Readiness-Shape-Reads');
+            $authorityReads[] = (int) $response->header('X-Test-Authority-Shape-Reads');
+            $otherQueries[] = end($queries) - ($domain ?? $providers) - end($readinessReads) - end($authorityReads);
+            $this->assertGreaterThanOrEqual(1, end($readinessReads));
+            $this->assertGreaterThanOrEqual(1, end($authorityReads));
+            $this->assertGreaterThanOrEqual(0, end($otherQueries));
             $peak[] = (int) $response->header('X-Test-Php-Peak-Bytes');
             $rss[] = (int) $response->header('X-Test-Process-Peak-Rss');
             $bytes = max($bytes, strlen($response->body));
@@ -424,7 +480,8 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         }
 
         return ['samples' => $samples, 'http_ms' => $this->summary($times), 'http_queries' => $queries,
-            'groups_readiness_checks' => $readiness, 'php_peak_bytes' => max($peak), 'process_peak_rss_kib' => max($rss),
+            'groups_readiness_checks' => $readiness, 'readiness_shape_selects' => $readinessReads, 'authority_shape_selects' => $authorityReads,
+            'other_queries' => $otherQueries, 'php_peak_bytes' => max($peak), 'process_peak_rss_kib' => max($rss),
             'payload_bytes' => $bytes, 'provider_selects' => $providers];
     }
 
@@ -434,6 +491,8 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $this->assertSame('committed', $response->header('X-Test-Activity-Outcome'));
         $result = ['wall_ms' => $this->ms($start), 'domain_writes' => (int) $response->header('X-Test-Group-Writes'),
             'class_writes' => (int) $response->header('X-Test-Class-Writes'), 'class_trainer_writes' => (int) $response->header('X-Test-Class-Trainer-Writes'),
+            'readiness_shape_selects' => (int) $response->header('X-Test-Readiness-Shape-Reads'),
+            'authority_shape_selects' => (int) $response->header('X-Test-Authority-Shape-Reads'),
             'http_queries' => (int) $response->header('X-Test-Query-Count'), 'php_peak_bytes' => (int) $response->header('X-Test-Php-Peak-Bytes'),
             'process_peak_rss_kib' => (int) $response->header('X-Test-Process-Peak-Rss'), 'payload_bytes' => strlen($response->body)];
         foreach (['manager_wait_ms' => 'Lock-Wait-Ms', 'manager_hold_ms' => 'Lock-Span-Ms', 'commit_ms' => 'Commit-Ms'] as $key => $header) {
