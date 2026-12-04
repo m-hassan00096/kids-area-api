@@ -42,15 +42,15 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $clock = GroupCalendar::capture();
         $start = GroupCalendar::firstWeekday(GroupCalendar::addDays($clock->today(), 1), null, 0);
         $seedStart = hrtime(true);
-        $this->seed($activities, $groups, $classes, (int) $actor->id, $clock, $start);
+        $this->seedPerformanceFixtures($activities, $groups, $classes, (int) $actor->id, $clock, $start);
         $this->assertSame($activities, DB::table('activities')->count());
         $this->assertSame($groups, DB::table('activity_groups')->count());
         $this->assertSame($classes, DB::table('activity_classes')->count());
         $this->assertGreaterThan($classes, DB::table('activity_class_trainers')->count());
         $scale = ['activities' => $activities, 'groups' => $groups, 'classes' => $classes];
-        $this->emit('GROUPS_PERF_ENV', $scale + [
+        $this->emitPerformanceMetrics('GROUPS_PERF_ENV', $scale + [
             'mysql' => DB::selectOne('SELECT VERSION() AS version')->version,
-            'php' => PHP_VERSION, 'fixture_ms' => $this->ms($seedStart),
+            'php' => PHP_VERSION, 'fixture_ms' => $this->performanceElapsedMs($seedStart),
             'class_trainers' => DB::table('activity_class_trainers')->count(),
             'scope' => 'guarded synthetic MySQL; no production SLA',
         ]);
@@ -83,7 +83,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             $this->assertSame(['total' => $total, 'currentPage' => $page, 'perPage' => $perPage, 'lastPage' => max(1, (int) ceil($total / $perPage))], $data['pagination']);
             $this->assertCount($expectedCount, $data['items']);
             $metrics = $this->sampleRead($admin, $url, $data, $samples, $domain, 0);
-            $this->emit('GROUPS_LIST_PERF', $scale + ['case' => $label, 'domain_selects' => $domain, 'direct_ms' => $directMs, 'plans' => $plans] + $metrics);
+            $this->emitPerformanceMetrics('GROUPS_LIST_PERF', $scale + ['case' => $label, 'domain_selects' => $domain, 'direct_ms' => $directMs, 'plans' => $plans] + $metrics);
         }
         foreach ([1 => 'pending', 2 => 'expired', 10 => 'upcoming'] as $id => $label) {
             $url = self::URL.'/'.$id;
@@ -92,7 +92,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             $this->assertCount($id === 1 ? 20 : 1, $data['trainers']);
             $this->assertCount($id === 1 ? 10 : 5, $data['schedules']);
             $metrics = $this->sampleRead($admin, $url, $data, $id === 1 ? 20 : 3, 4, 0);
-            $this->emit('GROUPS_DETAIL_PERF', $scale + ['case' => $label, 'domain_selects' => 4, 'direct_ms' => $directMs, 'plans' => $plans] + $metrics);
+            $this->emitPerformanceMetrics('GROUPS_DETAIL_PERF', $scale + ['case' => $label, 'domain_selects' => 4, 'direct_ms' => $directMs, 'plans' => $plans] + $metrics);
         }
         $batch = [];
         foreach ([
@@ -107,9 +107,9 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
                 $this->assertCount($key === 'groups' ? $groups : $groups + 9, $options);
             }
             $batch[] = ['label' => $key, 'options' => $options];
-            $this->emit('GROUPS_PROVIDER_PERF', $scale + ['key' => $key, 'domain_selects' => 1, 'options' => count($options), 'direct_ms' => $directMs, 'plans' => $plans]);
+            $this->emitPerformanceMetrics('GROUPS_PROVIDER_PERF', $scale + ['key' => $key, 'domain_selects' => 1, 'options' => count($options), 'direct_ms' => $directMs, 'plans' => $plans]);
         }
-        $this->emit('GROUPS_SELECT_PERF', $scale + $this->sampleRead($admin, '/api/v1/selects?selects=groups,activeGroups,trainers', $batch, 20, null, 3));
+        $this->emitPerformanceMetrics('GROUPS_SELECT_PERF', $scale + $this->sampleRead($admin, '/api/v1/selects?selects=groups,activeGroups,trainers', $batch, 20, null, 3));
         $this->assertSame($classes, DB::table('activity_classes')->count());
 
         // Measure the actual conflict service's SELECT shapes, not an
@@ -127,7 +127,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
                 $conflicts->assertActualLocked(null, [$candidate], [], $clock);
             }, 1);
         }, 5);
-        $this->emit('GROUPS_CONFLICT_PERF', $scale + ['direct_ms' => $directMs, 'plans' => $plans]);
+        $this->emitPerformanceMetrics('GROUPS_CONFLICT_PERF', $scale + ['direct_ms' => $directMs, 'plans' => $plans]);
 
         foreach ([[1, 1], [50, 10]] as [$slots, $members]) {
             $this->measureWrites($admin, $second, $clock, $start, $scale, $slots, $members);
@@ -136,7 +136,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $this->assertSame($classes, DB::table('activity_classes')->count());
     }
 
-    private function seed(int $activities, int $groups, int $classes, int $actor, GroupCalendar $clock, string $next): void
+    private function seedPerformanceFixtures(int $activities, int $groups, int $classes, int $actor, GroupCalendar $clock, string $next): void
     {
         $rows = [];
         for ($i = 1; $i <= $activities; $i++) {
@@ -235,10 +235,10 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             'startDate' => $start, 'endDate' => null, 'trainerIds' => range(1, $members), 'schedules' => []];
         for ($i = 0; $i < $slots; $i++) {
             $minute = 12 * 60 + ($i % 10) * 30;
-            $fields['schedules'][] = ['dayOfWeek' => intdiv($i, 10), 'startTime' => $this->time($minute), 'endTime' => $this->time($minute + 25)];
+            $fields['schedules'][] = ['dayOfWeek' => intdiv($i, 10), 'startTime' => $this->formatPerformanceTime($minute), 'endTime' => $this->formatPerformanceTime($minute + 25)];
         }
         $now = hrtime(true);
-        $response = $admin->request('POST', self::URL, $fields, $this->options());
+        $response = $admin->request('POST', self::URL, $fields, $this->performanceOptions());
         $create = $this->writeMetrics($response, 201, $now);
         $id = (int) DB::table('activity_groups')->where('name', $fields['name'])->sole()->id;
         $classCount = DB::table('activity_classes')->where('group_id', $id)->count();
@@ -255,7 +255,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $this->assertSame((int) ceil($classCount * $members / 500), $create['class_trainer_writes']);
         $this->assertSame(3 + $create['class_writes'] + $create['class_trainer_writes'], $create['domain_writes']);
         $this->assertSame($classCount * $members, $this->assignmentCount($id));
-        $this->emit('GROUPS_WRITE_PERF', $scale + ['case' => 'create', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $create);
+        $this->emitPerformanceMetrics('GROUPS_WRITE_PERF', $scale + ['case' => 'create', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $create);
 
         $versions = DB::table('activity_group_schedules')->where('group_id', $id)->orderBy('day_of_week')->orderBy('start_time')->get();
         if ($slots === 50 && $scale['classes'] === 100000) {
@@ -277,31 +277,31 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
                 'startTime' => substr($slot->start_time, 0, 5), 'endTime' => substr($slot->end_time, 0, 5)];
         }
         $now = hrtime(true);
-        $noop = $this->writeMetrics($admin->request('PUT', $path, $fields, $this->options()), 200, $now);
+        $noop = $this->writeMetrics($admin->request('PUT', $path, $fields, $this->performanceOptions()), 200, $now);
         $this->assertSame(0, $noop['domain_writes']);
-        $this->emit('GROUPS_WRITE_PERF', $scale + ['case' => 'noop', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $noop);
-        $changed = $this->shift($fields, 1);
+        $this->emitPerformanceMetrics('GROUPS_WRITE_PERF', $scale + ['case' => 'noop', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $noop);
+        $changed = $this->shiftPerformanceSchedules($fields, 1);
         $now = hrtime(true);
-        $update = $this->writeMetrics($admin->request('PUT', $path, $changed, $this->options()), 200, $now);
+        $update = $this->writeMetrics($admin->request('PUT', $path, $changed, $this->performanceOptions()), 200, $now);
         $this->assertSame((int) ceil($classCount / 500), $update['class_writes']);
         $this->assertSame(0, $update['class_trainer_writes']);
         $this->assertSame($ids, DB::table('activity_classes')->where('group_id', $id)->orderBy('id')->pluck('id')->all());
         $this->assertSame($classCount * $members, $this->assignmentCount($id));
-        $this->emit('GROUPS_WRITE_PERF', $scale + ['case' => 'update', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $update);
+        $this->emitPerformanceMetrics('GROUPS_WRITE_PERF', $scale + ['case' => 'update', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $update);
 
         if ($slots === 1) {
-            $next = $this->shift($changed, 1);
+            $next = $this->shiftPerformanceSchedules($changed, 1);
             $now = hrtime(true);
             [$one, $two] = $this->race(
-                $admin->prepare('PUT', $path, $next, $this->options('activity-performance-hold-update', 'first')),
-                $second->prepare('PUT', $path, $next, $this->options('activity-performance', 'second')),
+                $admin->prepare('PUT', $path, $next, $this->performanceOptions('activity-performance-hold-update', 'first')),
+                $second->prepare('PUT', $path, $next, $this->performanceOptions('activity-performance', 'second')),
                 'manager', 'Groups performance native contention',
             );
             $firstMetrics = $this->writeMetrics($one, 200, $now);
             $secondMetrics = $this->writeMetrics($two, 200, $now);
             // Shared outer wall time is not either individual request latency.
             unset($firstMetrics['wall_ms'], $secondMetrics['wall_ms']);
-            $this->emit('GROUPS_CONTENTION_PERF', $scale + ['barrier_elapsed_ms' => $this->ms($now),
+            $this->emitPerformanceMetrics('GROUPS_CONTENTION_PERF', $scale + ['barrier_elapsed_ms' => $this->performanceElapsedMs($now),
                 'first' => $firstMetrics, 'second' => $secondMetrics, 'scope' => 'deliberate barrier; wall includes both requests']);
             $this->assertSame($ids, DB::table('activity_classes')->where('group_id', $id)->orderBy('id')->pluck('id')->all());
         }
@@ -311,13 +311,13 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             $this->assertSame($classCount * $members, $this->assignmentCount($id));
         }
         $now = hrtime(true);
-        $delete = $this->writeMetrics($admin->request('DELETE', $path, null, $this->options()), 200, $now);
+        $delete = $this->writeMetrics($admin->request('DELETE', $path, null, $this->performanceOptions()), 200, $now);
         $this->assertSame((int) ceil($classCount / 500), $delete['class_writes']);
         $this->assertSame((int) ceil($classCount * $members / 500), $delete['class_trainer_writes']);
         $this->assertSame(0, DB::table('activity_classes')->where('group_id', $id)->count());
         $this->assertSame(0, DB::table('activity_groups')->where('id', $id)->count());
         $this->assertSame(0, DB::table('activity_class_trainers')->whereIn('class_id', $ids)->count());
-        $this->emit('GROUPS_WRITE_PERF', $scale + ['case' => 'delete', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $delete);
+        $this->emitPerformanceMetrics('GROUPS_WRITE_PERF', $scale + ['case' => 'delete', 'slots' => $slots, 'trainers' => $members, 'affected_classes' => $classCount] + $delete);
     }
 
     private function measureMaxPending(AuthenticationBrowser $admin, GroupCalendar $clock, int $id, string $start, array $scale): void
@@ -358,7 +358,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $this->assertCount(130, $data['trainers']);
         $this->assertSame([$start, ...$expectedBoundaries], array_values(array_unique(array_column($data['schedules'], 'effectiveFrom'))));
         $this->assertSame([$start, ...$expectedBoundaries], array_values(array_unique(array_column($data['trainers'], 'effectiveFrom'))));
-        $this->emit('GROUPS_MAX_PENDING_PERF', $scale + ['actual_groups' => DB::table('activity_groups')->count(),
+        $this->emitPerformanceMetrics('GROUPS_MAX_PENDING_PERF', $scale + ['actual_groups' => DB::table('activity_groups')->count(),
             'actual_classes' => DB::table('activity_classes')->count(), 'schedule_rows' => 650, 'trainer_rows' => 130,
             'pending_boundaries' => 12, 'domain_selects' => 4, 'direct_ms' => $directMs, 'plans' => $plans]
             + $this->sampleRead($admin, $url, $data, 20, 4, 0));
@@ -396,12 +396,12 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         return DB::table('activity_class_trainers as t')->join('activity_classes as c', 'c.id', '=', 't.class_id')->where('c.group_id', $id)->count();
     }
 
-    private function shift(array $fields, int $minutes): array
+    private function shiftPerformanceSchedules(array $fields, int $minutes): array
     {
         foreach ($fields['schedules'] as &$slot) {
             foreach (['startTime', 'endTime'] as $key) {
                 [$hour, $minute] = explode(':', $slot[$key]);
-                $slot[$key] = $this->time((int) $hour * 60 + (int) $minute + $minutes);
+                $slot[$key] = $this->formatPerformanceTime((int) $hour * 60 + (int) $minute + $minutes);
             }
         }
         unset($slot);
@@ -409,7 +409,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         return $fields;
     }
 
-    private function time(int $minute): string
+    private function formatPerformanceTime(int $minute): string
     {
         return sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
     }
@@ -428,7 +428,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $start = hrtime(true);
         try {
             $result = $read();
-            $elapsed = $this->ms($start);
+            $elapsed = $this->performanceElapsedMs($start);
         } finally {
             $this->capture = false;
         }
@@ -454,8 +454,8 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         $bytes = 0;
         for ($i = 0; $i < $samples; $i++) {
             $now = hrtime(true);
-            $response = $admin->request('GET', $url, options: $this->options());
-            $times[] = $this->ms($now);
+            $response = $admin->request('GET', $url, options: $this->performanceOptions());
+            $times[] = $this->performanceElapsedMs($now);
             $this->assertSame(200, $response->status, $response->body);
             $this->assertSame($expected, $response->json()['data']);
             $this->assertSame('0', $response->header('X-Test-Group-Writes'));
@@ -479,7 +479,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
             $this->assertGreaterThan(0, end($rss));
         }
 
-        return ['samples' => $samples, 'http_ms' => $this->summary($times), 'http_queries' => $queries,
+        return ['samples' => $samples, 'http_ms' => $this->summarizePerformanceSamples($times), 'http_queries' => $queries,
             'groups_readiness_checks' => $readiness, 'readiness_shape_selects' => $readinessReads, 'authority_shape_selects' => $authorityReads,
             'other_queries' => $otherQueries, 'php_peak_bytes' => max($peak), 'process_peak_rss_kib' => max($rss),
             'payload_bytes' => $bytes, 'provider_selects' => $providers];
@@ -489,7 +489,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
     {
         $this->assertSame($status, $response->status, $response->body);
         $this->assertSame('committed', $response->header('X-Test-Activity-Outcome'));
-        $result = ['wall_ms' => $this->ms($start), 'domain_writes' => (int) $response->header('X-Test-Group-Writes'),
+        $result = ['wall_ms' => $this->performanceElapsedMs($start), 'domain_writes' => (int) $response->header('X-Test-Group-Writes'),
             'class_writes' => (int) $response->header('X-Test-Class-Writes'), 'class_trainer_writes' => (int) $response->header('X-Test-Class-Trainer-Writes'),
             'readiness_shape_selects' => (int) $response->header('X-Test-Readiness-Shape-Reads'),
             'authority_shape_selects' => (int) $response->header('X-Test-Authority-Shape-Reads'),
@@ -507,7 +507,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         return $result;
     }
 
-    private function options(string $mode = 'activity-performance', ?string $barrier = null): array
+    private function performanceOptions(string $mode = 'activity-performance', ?string $barrier = null): array
     {
         $headers = ['X-Identity-Test-Mode' => $mode];
         if ($barrier !== null) {
@@ -517,7 +517,7 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         return ['headers' => $headers];
     }
 
-    private function summary(array $values): array
+    private function summarizePerformanceSamples(array $values): array
     {
         sort($values, SORT_NUMERIC);
         $count = count($values);
@@ -530,12 +530,12 @@ class GroupsPerformanceTest extends AuthenticationHttpTestCase
         return $result;
     }
 
-    private function ms(int $start): float
+    private function performanceElapsedMs(int $start): float
     {
         return round((hrtime(true) - $start) / 1000000, 3);
     }
 
-    private function emit(string $marker, array $metrics): void
+    private function emitPerformanceMetrics(string $marker, array $metrics): void
     {
         fwrite(STDOUT, $marker.' '.json_encode($metrics, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE).PHP_EOL);
     }

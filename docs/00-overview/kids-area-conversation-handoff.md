@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-04 (Africa/Cairo)
 > Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: T01–T36 verified via CI #296 (7/7, 679 tests / 75,336 assertions). Expanded T37 benchmark candidate syntax checked; exact performance/CI evidence required. T37–T40 open. 0/18 ACs formally closed, no merge/production authorization. Section 0 current.
+> Status: T01–T36 verified via CI #296. CI #297 failed before benchmark execution due to helper name conflict; corrected benchmark helper names and syntax checked. Exact new-head CI required. T37–T40 open; 0/18 ACs formally closed. No merge/production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F02 combined performance gate (2026-12-04)
+## 0. CURRENT NEXT STEP — Activities F02 corrected benchmark discovery gate (2026-12-04)
+
+### CI #297 discovery regression and benchmark helper-name correction — 2026-12-04
+
+[CI #297](https://github.com/m-hassan00096/kids-area-api/actions/runs/47335785960) on exact 2c6a4633a263189b1ced7c848cf167031c879a90 completed with one successful job (Activity Catalogue), six failed. [Groups job](https://github.com/m-hassan00096/kids-area-api/actions/runs/47335785960/job/145050662776) and [Foundation job](https://github.com/m-hassan00096/kids-area-api/actions/runs/47335785960/job/145050662736) both report PHP fatal error during PHPUnit discovery: private GroupsPerformanceTest::options() conflicts with the public inherited Laravel TestCase method (exit 255, line 510). The actual performance step was skipped; there are no measurements at any scale. Correct the benchmark-only helper names: performanceOptions, seedPerformanceFixtures (avoids another Laravel test method name), shiftPerformanceSchedules, formatPerformanceTime, summarizePerformanceSamples, performanceElapsedMs and emitPerformanceMetrics, updating all call sites. No assertion, fixture size, performance bound, production code or workflow gate changed. PHP syntax checked on PHP 8.3.29; complete dependency-aware discovery and actual native execution still require CI. T01–T36 remain verified on #296; T37–T40 open and formal AC closure pending. No merge or deployment.
 
 ### CI #296 verified; release of the combined T37 performance gate — 2026-12-04
 
