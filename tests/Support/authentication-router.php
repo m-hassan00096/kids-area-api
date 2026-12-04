@@ -1133,7 +1133,8 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         'activity-hold-page' => $activityProjection && $request->is('api/v1/activities'),
         'activity-hold-detail' => $activityProjection && $request->is('api/v1/activities/*'),
         'activity-hold-insert' => $activityInsert,
-        'activity-hold-update', 'activity-performance-hold-update' => $activityUpdate,
+        'activity-hold-update' => $activityUpdate,
+        'activity-performance-hold-update' => $activityUpdate || ($request->is('api/v1/activity-groups/*') && str_starts_with($sql, 'update activity_classes set ')),
         'activity-hold-delete' => $activityDelete,
         'activity-hold-manager' => $managerLock,
         'groups-hold-class-insert' => str_starts_with($sql, 'insert into activity_classes '),
@@ -1203,7 +1204,7 @@ if (in_array($mode, ['roles-cache-hold-commit', 'roles-cache-hold-rollback'], tr
     $connection->setPdo(new RolesCacheBarrier($connection->getPdo(), $pause, $mode === 'roles-cache-hold-commit'));
 }
 if (in_array($mode, ['activity-performance', 'activity-performance-hold-update'], true)
-    && ($request->is('api/v1/activities', 'api/v1/activities/*') || $request->is('api/v1/roles/*'))
+    && ($request->is('api/v1/activities', 'api/v1/activities/*', 'api/v1/activity-groups', 'api/v1/activity-groups/*') || $request->is('api/v1/roles/*'))
     && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
