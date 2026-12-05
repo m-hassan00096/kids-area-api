@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Employees\Support\ContractInput;
 use Modules\Employees\Support\ContractState;
 use Modules\Identity\Models\Role;
+use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\EmploymentContractsActivation;
 use RuntimeException;
 use Tests\Support\AuthenticationBrowser;
@@ -202,13 +203,29 @@ class EmploymentContractActionsTest extends AuthenticationHttpTestCase
         DB::table('identity_feature_provisions')->where('feature_key', EmploymentContractsActivation::FEATURE_KEY)->delete();
         $this->conflict($this->send($manager, 'DELETE', '/api/v1/employees/'.$employee), 'EMPLOYEE_REFERENCED');
         $this->conflict($this->send($manager, 'POST', $path, $future), 'IDENTITY_SEED_REQUIRED');
+
+        // The newer Groups marker cannot remain active without its contract
+        // prerequisite. Prove fail-closed behavior before simulating an
+        // older activation state in this isolated disposable database.
+        $this->conflict($this->send($manager, 'DELETE', '/api/v1/employees/'.$other), 'IDENTITY_SEED_REQUIRED');
+        $this->assertTrue(DB::table('employees')->where('id', $other)->exists());
+        $this->assertSame(1, DB::table('identity_feature_provisions')->where('feature_key', ActivitiesGroupsActivation::FEATURE_KEY)->delete());
+        // Coherent migrated but unprovisioned Groups schema: real references
+        // are still protected, while unrelated Employee deletion is allowed.
         $this->success($this->send($manager, 'DELETE', '/api/v1/employees/'.$other));
         DB::table('identity_feature_provisions')->insert((array) $marker);
         DB::table('migrations')->where('migration', EmploymentContractsActivation::MIGRATION)->delete();
         $this->conflict($this->send($manager, 'DELETE', '/api/v1/employees/'.$employee), 'IDENTITY_SEED_REQUIRED');
         $this->assertTrue(DB::table('employees')->where('id', $employee)->exists());
         $this->assertSame(1, DB::table('employment_contracts')->count());
-        // Exact pre-F02 state, only in the guarded disposable fixture.
+        // Restore the earlier schema state, only in the guarded disposable
+        // fixture. A pre-contract schema cannot contain downstream Groups
+        // tables or their migration records. Never disable FK checks.
+        foreach (['activity_class_trainers', 'activity_classes', 'activity_group_schedules', 'activity_group_trainers', 'activity_groups'] as $table) {
+            $this->assertSame(0, DB::table($table)->count(), $table);
+            Schema::drop($table);
+        }
+        $this->assertSame(5, DB::table('migrations')->whereIn('migration', ActivitiesGroupsActivation::MIGRATIONS)->delete());
         DB::table('identity_feature_provisions')->where('feature_key', EmploymentContractsActivation::FEATURE_KEY)->delete();
         Schema::drop('employment_contracts');
         $this->success($this->send($manager, 'DELETE', '/api/v1/employees/'.$employee));

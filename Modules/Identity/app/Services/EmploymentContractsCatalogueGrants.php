@@ -6,6 +6,7 @@ use App\Exceptions\BusinessException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use Modules\Activities\Support\ActivityPermissions;
 use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
@@ -76,7 +77,7 @@ final class EmploymentContractsCatalogueGrants
             if ($users->isEmpty()) {
                 // Reviewed F01 installation may be provisioned before founder
                 // bootstrap. Require all original defaults and no business rows.
-                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, EmployeesPermissions::contractKeys(), true))
+                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys()], true))
                     ->pluck('id')->map(fn ($id) => (int) $id)->all();
                 if ($employees->isNotEmpty() || array_diff($coreIds, $managerBefore) !== []
                     || DB::table('employment_contracts')->lockForUpdate()->first(['id']) !== null) {

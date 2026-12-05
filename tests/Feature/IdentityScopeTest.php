@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Services\Select\SelectRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
+use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Support\PermissionCatalogue;
+use ReflectionProperty;
 
 class IdentityScopeTest extends IdentityDatabaseTestCase
 {
@@ -17,11 +20,23 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         app(SeedIdentityCatalogueAction::class)->execute();
 
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
-        $this->assertSame(43, Permission::count());
+        $this->assertSame(48, Permission::count());
+        $this->assertSame(21, DB::table('migrations')->count());
+        $this->assertCount(9, EmployeesActivation::targetEssential());
+        $this->assertCount(57, Route::getRoutes());
+        $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
+        $this->assertCount(20, $registered);
+        $this->assertEqualsCanonicalizing([
+            'roles', 'userFilterRoles', 'permissions', 'activities', 'activeActivities',
+            'customers', 'guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses',
+            'jobs', 'attendanceTypes', 'employeeStatuses', 'jobStatuses', 'compensationTypes', 'contractStatuses',
+            'groups', 'activeGroups', 'trainers',
+        ], array_keys($registered));
         $this->assertEqualsCanonicalizing([
             'migrations', 'users', 'roles', 'permissions', 'model_has_roles',
             'model_has_permissions', 'role_has_permissions', 'sessions', 'identity_login_throttles',
             'activities', 'identity_feature_provisions', 'customers', 'guardians', 'children', 'jobs', 'employees', 'employment_contracts',
+            'activity_groups', 'activity_group_trainers', 'activity_group_schedules', 'activity_classes', 'activity_class_trainers',
         ], DB::table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA = DATABASE()')->pluck('TABLE_NAME')->all());
         $this->assertEqualsCanonicalizing([
             'PRIMARY', 'users_username_unique', 'users_email_unique', 'users_phone_unique', 'users_avatar_key_unique',
@@ -47,6 +62,10 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         $this->assertFalse(Schema::hasColumn('employment_contracts', 'deleted_at'));
         $this->assertFalse(Schema::hasColumn('employment_contracts', 'status'));
         $this->assertFalse(Schema::hasColumn('employees', 'hire_date'));
+        $this->assertFalse(Schema::hasColumn('jobs', 'is_trainer'));
+        foreach (['activity_groups', 'activity_group_trainers', 'activity_group_schedules', 'activity_classes', 'activity_class_trainers'] as $table) {
+            $this->assertSame(0, DB::table($table)->count());
+        }
         $this->assertFalse(Schema::hasColumn('users', 'deleted_at'));
         $this->assertFalse(Schema::hasColumn('users', 'role_id'));
         $this->assertFileDoesNotExist(app_path('Models/User.php'));
@@ -74,6 +93,8 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/roles/{role}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/activities' => ['GET', 'HEAD', 'POST'],
             'api/v1/activities/{activity}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/activity-groups' => ['GET', 'HEAD', 'POST'],
+            'api/v1/activity-groups/{group}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/customers' => ['POST'],
             'api/v1/customers/{customer}' => ['GET', 'HEAD', 'PUT'],
             'api/v1/children' => ['GET', 'HEAD', 'POST'],

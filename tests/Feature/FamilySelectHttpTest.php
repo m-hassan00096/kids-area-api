@@ -21,6 +21,7 @@ class FamilySelectHttpTest extends AuthenticationHttpTestCase
             'roles', 'userFilterRoles', 'permissions', 'activities', 'activeActivities', 'customers',
             'guardians', 'childFilterGuardians', 'genders', 'guardianRelationships', 'peopleStatuses',
             'jobs', 'attendanceTypes', 'employeeStatuses', 'jobStatuses', 'compensationTypes', 'contractStatuses',
+            'groups', 'activeGroups', 'trainers',
         ], array_keys($providers));
         $server = $this->server();
         $manager = $this->user('Family.Select.Manager');

@@ -21,7 +21,7 @@ class FamilySchemaTest extends IdentityDatabaseTestCase
     public function test_discovered_migrations_match_preflight_columns_constraints_and_indexes(): void
     {
         $this->assertInstanceOf(PeopleServiceProvider::class, app()->getProvider(PeopleServiceProvider::class));
-        $this->assertSame(16, DB::table('migrations')->count());
+        $this->assertSame(21, DB::table('migrations')->count());
         $this->assertSame([
             '2026_11_29_000012_create_guardians_table',
             '2026_11_29_000013_create_children_table',

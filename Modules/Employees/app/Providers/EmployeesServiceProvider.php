@@ -10,6 +10,8 @@ use Modules\Employees\Services\Select\ContractStatusOptionsProvider;
 use Modules\Employees\Services\Select\EmployeeStatusOptionsProvider;
 use Modules\Employees\Services\Select\JobOptionsProvider;
 use Modules\Employees\Services\Select\JobStatusOptionsProvider;
+use Modules\Employees\Services\Select\TrainerOptionsProvider;
+use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Services\EmploymentContractsActivation;
 
@@ -30,5 +32,6 @@ final class EmployeesServiceProvider extends ServiceProvider
         };
         $registry->register('compensationTypes', new CompensationTypeOptionsProvider, $contractsGate);
         $registry->register('contractStatuses', new ContractStatusOptionsProvider, $contractsGate);
+        $registry->register('trainers', new TrainerOptionsProvider, $this->app->make(ActivitiesGroupsActivation::class)->selectGate());
     }
 }

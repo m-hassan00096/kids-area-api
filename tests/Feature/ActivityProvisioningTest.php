@@ -50,7 +50,7 @@ class ActivityProvisioningTest extends IdentityDatabaseTestCase
         $seed->execute();
         $this->assertCount(10, IdentityPermissions::keys());
         $this->assertCount(6, IdentityPermissions::ESSENTIAL);
-        $this->assertCount(43, PermissionCatalogue::keys());
+        $this->assertCount(48, PermissionCatalogue::keys());
         $this->assertEquals(PermissionCatalogue::definitions()['activities.index'], Permission::findByName('activities.index', 'web')->alias_name);
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
         $this->assertSame($oldManager, $this->grantKeys($manager));
@@ -96,7 +96,7 @@ class ActivityProvisioningTest extends IdentityDatabaseTestCase
         $manager = Role::findByName('manager', 'web');
         $reception = Role::findByName('reception', 'web');
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->grantKeys($manager));
-        $this->assertEqualsCanonicalizing(['activities.index', 'activities.show', 'people.children.index', 'people.children.show', 'people.children.store', 'people.children.update', 'people.customers.show', 'people.customers.store', 'people.customers.update', 'people.guardians.update'], $this->grantKeys($reception));
+        $this->assertEqualsCanonicalizing(['activities.groups.index', 'activities.groups.show', 'activities.index', 'activities.show', 'people.children.index', 'people.children.show', 'people.children.store', 'people.children.update', 'people.customers.show', 'people.customers.store', 'people.customers.update', 'people.guardians.update'], $this->grantKeys($reception));
         $manager->revokePermissionTo(Permission::findByName('activities.store', 'web'));
         $reception->revokePermissionTo(Permission::findByName('activities.index', 'web'));
         $before = $this->snapshot();

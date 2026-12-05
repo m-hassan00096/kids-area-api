@@ -14,7 +14,7 @@ trait AuthenticationRaceHarness
      * native SQL boundary; second is observed waiting on SQL, or completes
      * before release for deliberately noncontended stale-read/save races.
      */
-    private function race(AuthenticationPendingRequest $a, AuthenticationPendingRequest $b, ?string $contested, string $case = 'native race'): array
+    private function race(AuthenticationPendingRequest $a, AuthenticationPendingRequest $b, ?string $contested, string $case = 'native race', ?callable $whileHeld = null): array
     {
         $multi = curl_multi_init();
         $done = [];
@@ -30,6 +30,9 @@ trait AuthenticationRaceHarness
         try {
             $this->assertSame(CURLM_OK, curl_multi_add_handle($multi, $a->handle));
             $this->await($multi, $done, fn () => is_file($prefix.'first.held'), $case.': first request did not reach barrier.', pending: [$a], mustStayPending: [$a]);
+            if ($whileHeld !== null) {
+                $whileHeld();
+            }
             $this->assertSame(CURLM_OK, curl_multi_add_handle($multi, $b->handle));
             $secondAdded = true;
             $this->await($multi, $done, fn () => is_file($prefix.'second.ready'), $case.': second independent server did not start.', pending: [$a, $b], mustStayPending: [$a]);

@@ -16,8 +16,8 @@ class EmploymentContractSchemaTest extends IdentityDatabaseTestCase
 {
     public function test_actual_migration_matches_verified_contract_schema(): void
     {
-        $this->assertSame(16, DB::table('migrations')->count());
-        $this->assertSame('2026_11_30_000016_create_employment_contracts_table', DB::table('migrations')->orderByDesc('id')->value('migration'));
+        $this->assertSame(21, DB::table('migrations')->count());
+        $this->assertSame('2026_11_30_000016_create_employment_contracts_table', DB::table('migrations')->orderBy('id')->offset(15)->limit(1)->value('migration'));
         $this->assertSame(0, DB::table('employment_contracts')->count());
         $this->assertSame(0, DB::table('permissions')->count());
         $this->assertSame(0, DB::table('identity_feature_provisions')->count());

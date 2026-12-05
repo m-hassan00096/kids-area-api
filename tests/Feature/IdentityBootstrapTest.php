@@ -114,6 +114,7 @@ class IdentityBootstrapTest extends IdentityDatabaseTestCase
                 'family-marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'people.children_guardians.v1')->delete(),
                 'employees-marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'employees.core.v1')->delete(),
                 'contracts-marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'employees.contracts.v1')->delete(),
+                'groups-marker-missing' => DB::table('identity_feature_provisions')->where('feature_key', 'activities.groups.v1')->delete(),
                 'grant-missing' => $manager->revokePermissionTo($permission),
             };
         }
@@ -129,7 +130,7 @@ class IdentityBootstrapTest extends IdentityDatabaseTestCase
         return array_map(fn ($problem) => [$problem], [
             'unseeded', 'manager-missing', 'reception-missing', 'manager-inactive',
             'reception-inactive', 'role-wrong-guard', 'permission-missing',
-            'permission-wrong-guard', 'grant-missing', 'marker-missing', 'customer-marker-missing', 'family-marker-missing', 'employees-marker-missing', 'contracts-marker-missing',
+            'permission-wrong-guard', 'grant-missing', 'marker-missing', 'customer-marker-missing', 'family-marker-missing', 'employees-marker-missing', 'contracts-marker-missing', 'groups-marker-missing',
         ]);
     }
 

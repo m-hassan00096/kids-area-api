@@ -158,13 +158,13 @@ foreach ($baselineTables as $table) {
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_BASELINE', ['migrations' => $migrations, 'engines' => $engines, 'businessRows' => 0]);
 
 $baselineDefinitions = IdentityPermissions::CATALOGUE + ActivityPermissions::CATALOGUE + CustomerPermissions::CATALOGUE + FamilyPermissions::CATALOGUE;
-requireEmployeePreflight(PermissionCatalogue::definitions() === $baselineDefinitions + EmployeesPermissions::CATALOGUE + EmployeesPermissions::CONTRACT_CATALOGUE, 'Unexpected actual permission catalogue.');
+requireEmployeePreflight(PermissionCatalogue::definitions() === $baselineDefinitions + EmployeesPermissions::CATALOGUE + EmployeesPermissions::CONTRACT_CATALOGUE + ActivityPermissions::GROUP_CATALOGUE, 'Unexpected actual permission catalogue.');
 $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
 $providerKeys = array_keys($registered);
 sort($providerKeys, SORT_STRING);
 requireEmployeePreflight(count($baselineDefinitions) === 27 && $providerKeys === [
-    'activeActivities', 'activities', 'attendanceTypes', 'childFilterGuardians', 'compensationTypes', 'contractStatuses', 'customers', 'employeeStatuses', 'genders', 'guardianRelationships',
-    'guardians', 'jobStatuses', 'jobs', 'peopleStatuses', 'permissions', 'roles', 'userFilterRoles',
+    'activeActivities', 'activeGroups', 'activities', 'attendanceTypes', 'childFilterGuardians', 'compensationTypes', 'contractStatuses', 'customers', 'employeeStatuses', 'genders', 'groups', 'guardianRelationships',
+    'guardians', 'jobStatuses', 'jobs', 'peopleStatuses', 'permissions', 'roles', 'trainers', 'userFilterRoles',
 ], 'Unexpected historical permission definitions or current Select providers.');
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'currentDefinitions' => count(PermissionCatalogue::keys()), 'selectProviders' => $providerKeys]);
 

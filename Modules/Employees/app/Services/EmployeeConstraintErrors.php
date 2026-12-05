@@ -68,6 +68,10 @@ final readonly class EmployeeConstraintErrors
                 && preg_match('/\Adelete\s+from\s+\x60?employees\x60?\s/i', $sql) === 1) {
                 return new BusinessException(__('employees.contract_employee_referenced'), 409, 'EMPLOYEE_REFERENCED');
             }
+            if ($code === 1451 && in_array($constraint[1], ['fk_agt_employee', 'fk_act_employee'], true)
+                && preg_match('/\Adelete\s+from\s+\x60?employees\x60?\s/i', $sql) === 1) {
+                return new BusinessException(__('employees.trainer_referenced'), 409, 'EMPLOYEE_REFERENCED');
+            }
             if ($code === 1451 && $constraint[1] === 'fk_employees_job'
                 && preg_match('/\Adelete\s+from\s+\x60?jobs\x60?\s/i', $sql) === 1) {
                 return new BusinessException(__('employees.job_referenced'), 409, 'JOB_REFERENCED');

@@ -19,7 +19,7 @@ class EmployeeSchemaTest extends IdentityDatabaseTestCase
     public function test_discovered_migrations_match_exact_verified_candidate_schema(): void
     {
         $this->assertInstanceOf(EmployeesServiceProvider::class, app()->getProvider(EmployeesServiceProvider::class));
-        $this->assertSame(16, DB::table('migrations')->count());
+        $this->assertSame(21, DB::table('migrations')->count());
         $this->assertSame([
             '2026_11_30_000014_create_jobs_table',
             '2026_11_30_000015_create_employees_table',

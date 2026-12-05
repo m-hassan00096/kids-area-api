@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Images\NormalizedImage;
+use App\Support\ApiResponse;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
@@ -13,6 +14,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Modules\Activities\Actions\CreateActivityGroupAction;
+use Modules\Activities\Actions\DeleteActivityGroupAction;
+use Modules\Activities\Actions\UpdateActivityGroupAction;
+use Modules\Activities\Http\Middleware\RequireActivitiesCapability;
+use Modules\Activities\Http\Requests\CreateActivityGroupRequest;
+use Modules\Activities\Http\Requests\UpdateActivityGroupRequest;
 use Modules\Activities\Models\Activity;
 use Modules\Employees\Http\Middleware\NormalizeEmployeesInput;
 use Modules\Employees\Http\Middleware\RequireEmployeesCapability;
@@ -42,6 +49,7 @@ use Tests\Support\EmployeePhotoFixture;
 use Tests\Support\EmploymentContractActionsProbe;
 use Tests\Support\FamilyActionsProbe;
 use Tests\Support\FamilyBoundaryProbe;
+use Tests\Support\GroupsMutationProbe;
 use Tests\Support\LegacyUsersFixture;
 use Tests\Support\RolesCacheBarrier;
 use Tests\Support\UsersBoundaryProbe;
@@ -180,6 +188,15 @@ if (is_string($mode) && str_starts_with($mode, 'employees-real-contract-')
 // Activity-specific fault and barrier modes use the same guarded CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'activity-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1')) {
+    http_response_code(503);
+    exit;
+}
+// Groups fault and barrier modes use only actual registered routes in the
+// fully guarded disposable MySQL fixture, never a production connection.
+if (is_string($mode) && (str_starts_with($mode, 'groups-fault-') || str_starts_with($mode, 'groups-hold-'))
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
+        || ! $request->is('api/v1/activity-groups', 'api/v1/activity-groups/*'))) {
     http_response_code(503);
     exit;
 }
@@ -399,6 +416,88 @@ if (in_array($mode, ['contracts-actions', 'contracts-create-rollback'], true)) {
                 ]);
         }
     });
+}
+
+// Guarded real Action fixture, not a public Groups API route.
+if (in_array($mode, ['groups-create-action', 'groups-create-action-fault'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class, RequireActivitiesCapability::class.':activities.groups.store'])
+        ->post('/api/v1/__fixture-groups-create', static function (CreateActivityGroupRequest $request, CreateActivityGroupAction $action) use ($mode) {
+            if ($mode === 'groups-create-action-fault') {
+                DB::connection()->beforeExecuting(static function (string $sql): void {
+                    if (str_starts_with(strtolower(str_replace(chr(96), '', $sql)), 'insert into activity_class_trainers ')) {
+                        throw new RuntimeException('Synthetic group assignment write failure.');
+                    }
+                });
+            }
+            $action->execute(request(), $request->fields());
+
+            return ApiResponse::success(message: ApiResponse::text('activities.group_created'), status: 201);
+        });
+}
+
+// Guarded real Delete Action fixture, not a public Groups API route.
+if (in_array($mode, ['groups-delete-action', 'groups-delete-action-fault'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class, RequireActivitiesCapability::class.':activities.groups.delete'])
+        ->delete('/api/v1/__fixture-groups-delete/{group}', static function (string $group, DeleteActivityGroupAction $action) use ($mode) {
+            if ($mode === 'groups-delete-action-fault') {
+                DB::connection()->beforeExecuting(static function (string $sql): void {
+                    if (str_starts_with(strtolower(str_replace(chr(96), '', $sql)), 'delete from activity_group_schedules ')) {
+                        throw new RuntimeException('Synthetic group schedule deletion failure.');
+                    }
+                });
+            }
+            $id = filter_var($group, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($id === false, 404);
+            $action->execute(request(), $id);
+
+            return ApiResponse::success(message: ApiResponse::text('activities.group_deleted'));
+        })->where('group', '[1-9][0-9]*');
+}
+
+// Guarded real Update Action fixture, not a public Groups API route.
+if (in_array($mode, ['groups-update-action', 'groups-update-action-fault'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class, RequireActivitiesCapability::class.':activities.groups.update'])
+        ->put('/api/v1/__fixture-groups-update/{group}', static function (string $group, UpdateActivityGroupRequest $request, UpdateActivityGroupAction $action) use ($mode) {
+            if ($mode === 'groups-update-action-fault') {
+                DB::connection()->beforeExecuting(static function (string $sql): void {
+                    if (str_starts_with(strtolower(str_replace(chr(96), '', $sql)), 'insert into activity_class_trainers ')) {
+                        throw new RuntimeException('Synthetic group update assignment write failure.');
+                    }
+                });
+            }
+            $id = filter_var($group, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($id === false, 404);
+            $action->execute(request(), $id, $request->fields());
+
+            return ApiResponse::success(message: ApiResponse::text('activities.group_updated'));
+        })->where('group', '[1-9][0-9]*');
+}
+
+// Groups coordinator probe; no production route or fake dependency.
+if (in_array($mode, ['groups-boundary-write', 'groups-boundary-rollback', 'groups-boundary-revoke', 'groups-boundary-session', 'groups-boundary-ack', 'groups-boundary-deadlock-code'], true)) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')) {
+        http_response_code(503);
+        exit;
+    }
+    Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])
+        ->post('/api/v1/__fixture-groups-mutation/{operation}', [GroupsMutationProbe::class, 'handle'])
+        ->whereIn('operation', ['store', 'update', 'delete']);
 }
 
 // Isolated test-only route: prove ordinary API query events remain visible
@@ -730,6 +829,13 @@ $usersSnapshot = 0;
 $rolesReads = 0;
 $rolesTargetReads = 0;
 $activityReads = 0;
+$groupReads = 0;
+$groupWrites = 0;
+$classWrites = 0;
+$classTrainerWrites = 0;
+$groupReadyChecks = 0;
+$readinessShapeReads = 0;
+$authorityShapeReads = 0;
 $activityTargetReads = 0;
 $activityWrites = 0;
 $activityPageLimit = '';
@@ -750,7 +856,7 @@ $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$readinessShapeReads, &$authorityShapeReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -820,6 +926,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         $contractReads++;
         if ($request->is('api/v1/selects')) {
             $selectReads++;
+            $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
         }
     }
     if (preg_match('/\A(?:insert into|update|delete from) employment_contracts\b/', $sql) === 1) {
@@ -837,6 +944,35 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     $customerUpdate = str_starts_with($sql, 'update customers set ');
     if ($customerInsert || $customerUpdate || str_starts_with($sql, 'delete from customers ')) {
         $customerWrites++;
+    }
+    // Shape-only Groups counters; no names, bindings or private data.
+    if (str_starts_with($sql, 'select') && preg_match('/\bfrom activity_(?:groups|group_trainers|group_schedules|classes|class_trainers)\b/', $sql) === 1) {
+        $groupReads++;
+        if ($request->is('api/v1/selects') && str_starts_with($sql, 'select g.id, g.name, a.name as activity_name from activity_groups as g')) {
+            $selectReads++;
+            $selectHasLimit = $selectHasLimit || preg_match('/\blimit\b/', $sql) === 1;
+        }
+    }
+    if (preg_match('/\A(?:insert into|update|delete from) activity_(?:groups|group_trainers|group_schedules|classes|class_trainers)\b/', $sql) === 1) {
+        $groupWrites++;
+        if (preg_match('/\A(?:insert into|update|delete from) activity_classes\b/', $sql) === 1) {
+            $classWrites++;
+        }
+        if (preg_match('/\A(?:insert into|update|delete from) activity_class_trainers\b/', $sql) === 1) {
+            $classTrainerWrites++;
+        }
+    }
+    // Classify only SQL shapes, not values. Readiness includes the
+    // dependency chain, while authority covers Identity table SELECTs.
+    if (str_starts_with($sql, 'select')) {
+        if (preg_match('/\bfrom (?:migrations|identity_feature_provisions|information_schema\.[a-z_]+)\b/', $sql) === 1) {
+            $readinessShapeReads++;
+        } elseif (preg_match('/\bfrom (?:users|roles|permissions|sessions|model_has_roles|model_has_permissions|role_has_permissions)\b/', $sql) === 1) {
+            $authorityShapeReads++;
+        }
+    }
+    if (str_starts_with($sql, 'select migration from migrations where migration in (?, ?, ?, ?, ?)')) {
+        $groupReadyChecks++;
     }
     $activitySelect = str_starts_with($sql, 'select') && str_contains($sql, ' from activities');
     $activityAdmission = $activitySelect && preg_match('/\Aselect id from activities where\b/', $sql) === 1;
@@ -922,6 +1058,33 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     $roleDelete = str_starts_with($sql, 'delete from roles ');
     $roleGrant = str_starts_with($sql, 'insert into role_has_permissions ');
     $roleGeneration = $userWrite && str_contains($sql, 'auth_version');
+    if (is_string($mode) && str_starts_with($mode, 'groups-fault-')) {
+        $groupFault = match ($mode) {
+            'groups-fault-trainer-insert' => str_starts_with($sql, 'insert into activity_group_trainers '),
+            'groups-fault-schedule-insert' => str_starts_with($sql, 'insert into activity_group_schedules '),
+            'groups-fault-class-insert' => str_starts_with($sql, 'insert into activity_classes '),
+            'groups-fault-assignment-insert', 'groups-fault-native-fk' => str_starts_with($sql, 'insert into activity_class_trainers '),
+            'groups-fault-schedule-delete' => str_starts_with($sql, 'delete from activity_group_schedules '),
+            'groups-fault-native-unique' => str_starts_with($sql, 'insert into activity_groups '),
+            default => false,
+        };
+        if ($groupFault) {
+            $armed = false;
+            $request->attributes->set('_test_group_fault_site', $mode);
+            if ($mode === 'groups-fault-native-unique') {
+                // Same transaction, after duplicate check, before real
+                // Group insert. No bypass of the production unique index.
+                $statement = $connection->getPdo()->prepare('INSERT INTO activity_groups (activity_id, name, start_date) VALUES (?, ?, ?)');
+                $statement->execute([$request->input('activityId'), $request->input('name'), $request->input('startDate')]);
+
+                return;
+            }
+            if ($mode === 'groups-fault-native-fk') {
+                DB::table('activity_class_trainers')->insert(['class_id' => 0, 'employee_id' => $request->input('trainerIds.0')]);
+            }
+            throw new RuntimeException('Synthetic Groups failure: synthetic-redaction-sentinel');
+        }
+    }
     if ($roleCreate && $mode === 'roles-action-duplicate') {
         // Same real transaction: force the named MySQL unique constraint
         // AFTER the service's collation precheck, before its native insert.
@@ -989,9 +1152,13 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         'activity-hold-page' => $activityProjection && $request->is('api/v1/activities'),
         'activity-hold-detail' => $activityProjection && $request->is('api/v1/activities/*'),
         'activity-hold-insert' => $activityInsert,
-        'activity-hold-update', 'activity-performance-hold-update' => $activityUpdate,
+        'activity-hold-update' => $activityUpdate,
+        'activity-performance-hold-update' => $activityUpdate || ($request->is('api/v1/activity-groups/*') && str_starts_with($sql, 'update activity_classes set ')),
         'activity-hold-delete' => $activityDelete,
         'activity-hold-manager' => $managerLock,
+        'groups-hold-class-insert' => str_starts_with($sql, 'insert into activity_classes '),
+        'groups-hold-class-update' => str_starts_with($sql, 'update activity_classes set '),
+        'groups-hold-class-delete' => str_starts_with($sql, 'delete from activity_classes '),
         'customer-hold-insert' => $customerInsert,
         'customer-hold-update', 'customer-performance-hold-update' => $customerUpdate,
         'hold-role-insert' => $roleCreate,
@@ -1043,7 +1210,7 @@ if ($mode === 'cleanup') {
 
 // Simulate a lost acknowledgement only after a real MySQL COMMIT, without
 // changing production code, using a guarded disposable test connection.
-if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-timeout-restore', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
+if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'groups-fault-native-unique', 'groups-fault-native-fk', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-timeout-restore', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
 }
 if ($mode === 'users-performance' && $request->isMethod('POST') && $request->is('api/v1/users')) {
@@ -1056,7 +1223,7 @@ if (in_array($mode, ['roles-cache-hold-commit', 'roles-cache-hold-rollback'], tr
     $connection->setPdo(new RolesCacheBarrier($connection->getPdo(), $pause, $mode === 'roles-cache-hold-commit'));
 }
 if (in_array($mode, ['activity-performance', 'activity-performance-hold-update'], true)
-    && ($request->is('api/v1/activities', 'api/v1/activities/*') || $request->is('api/v1/roles/*'))
+    && ($request->is('api/v1/activities', 'api/v1/activities/*', 'api/v1/activity-groups', 'api/v1/activity-groups/*') || $request->is('api/v1/roles/*'))
     && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
 }
@@ -1174,6 +1341,16 @@ $response->headers->set('X-Test-Users-Snapshot', (string) $usersSnapshot);
 $response->headers->set('X-Test-Roles-Reads', (string) $rolesReads);
 $response->headers->set('X-Test-Roles-Target-Reads', (string) $rolesTargetReads);
 $response->headers->set('X-Test-Activity-Reads', (string) $activityReads);
+$response->headers->set('X-Test-Group-Reads', (string) $groupReads);
+$response->headers->set('X-Test-Group-Writes', (string) $groupWrites);
+$response->headers->set('X-Test-Class-Writes', (string) $classWrites);
+$response->headers->set('X-Test-Class-Trainer-Writes', (string) $classTrainerWrites);
+if ($request->attributes->has('_test_group_fault_site')) {
+    $response->headers->set('X-Test-Group-Fault-Site', $request->attributes->get('_test_group_fault_site'));
+}
+$response->headers->set('X-Test-Group-Ready-Checks', (string) $groupReadyChecks);
+$response->headers->set('X-Test-Readiness-Shape-Reads', (string) $readinessShapeReads);
+$response->headers->set('X-Test-Authority-Shape-Reads', (string) $authorityShapeReads);
 $response->headers->set('X-Test-Activity-Target-Reads', (string) $activityTargetReads);
 $response->headers->set('X-Test-Activity-Writes', (string) $activityWrites);
 if ($request->attributes->has('_test_activity_mysql_code')) {
@@ -1185,6 +1362,11 @@ $response->headers->set('X-Test-Activity-Page-Limit', $activityPageLimit);
 $activityOutcome = $request->attributes->get('activities_outcome');
 if (is_string($activityOutcome)) {
     $response->headers->set('X-Test-Activity-Outcome', $activityOutcome);
+}
+foreach (['calls', 'readiness', 'order', 'commits', 'wait'] as $metric) {
+    if ($request->attributes->has('_test_groups_'.$metric)) {
+        $response->headers->set('X-Test-Groups-'.ucfirst($metric), (string) $request->attributes->get('_test_groups_'.$metric));
+    }
 }
 $response->headers->set('X-Test-Roles-Generation-Writes', (string) $roleGenerationWrites);
 $response->headers->set('X-Test-Roles-Session-Deletes', (string) $roleSessionDeletes);
