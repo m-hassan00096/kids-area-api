@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T15 verified (15/42) after #309 success 7/7. T16 strict requests/T17 actual-only SQL read/detail and focused tests authored; awaiting latest CI. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T15 verified (15/42). CI #310 all 790 PHPUnit tests passed but one Pint issue blocked five jobs; T16/T17 focused tests passed. Exact whitespace-only formatter correction applied, corrected-head mandatory CI required before T16/T17 closure and T18/T19. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 formatting gate correction — 2026-12-06
+
+[CI #310](https://github.com/m-hassan00096/kids-area-api/actions/runs/47675609875) exact 60e577436850e923c9494f8943baafee50826ba0 failed five jobs at Pint; Customer/Activity Catalogue successful. Foundation 146164575726 all 790/84,874 PHPUnit passed, native exit=0 cores=0 frame_failures=0. Groups 146164575929 focused ClassesInputTest 58/220, ClassesReadTest 4/270 and F02 regression steps passed. Foundation Pint 533 files/one issue, Groups Pint 206 files/one issue; reported patch adds blank line before continue after increment in ActivityClassInput JSON lexical scan. Applied exact whitespace-only patch, no behavior or test/workflow changes. Await successful full CI for corrected exact head before T16/T17 closure or starting T18/T19. 15/42 verified, all 17 ACs Not Run. No new routes, schema/index/package/reset/real grant or production action. Draft PR #31 remains unmerged.
 
 ### F03 strict transport and actual-only SQL read checkpoint — 2026-12-06
 

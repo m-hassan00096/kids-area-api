@@ -242,6 +242,7 @@ final class ActivityClassInput
                     $i++;
                     if ($raw[$i] === '\\') {
                         $i++;
+
                         continue;
                     }
                     if ($raw[$i] === '"') {
