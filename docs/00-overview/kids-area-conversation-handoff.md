@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T12 verified (12/42) after #308 success 7/7. T13 compact tuple lookup/T14 separate missing-only insertion and guarded tests authored, T13–T15 awaiting latest CI. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T15 verified (15/42) after #309 success 7/7. T16 strict requests/T17 actual-only SQL read/detail and focused tests authored; awaiting latest CI. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 strict transport and actual-only SQL read checkpoint — 2026-12-06
+
+[CI #309](https://github.com/m-hassan00096/kids-area-api/actions/runs/47669594242), exact 35198376ff055596b6c5b1d4134725d131e0f4e8, success 7/7; Foundation 728/85,277 native exit=0 cores=0 frame_failures=0, Groups generation/identity/insertion 6/2405 and all F02 focused regressions successful. T13–T15 verified, 15/42. On Draft PR #31 authored T16 ActivityClassInput and four FormRequests: strict raw/normalized query grammar <=8 KiB, exact fields/dates/IDs/enums/paging, <=2 KiB native JSON and bounded duplicate decoded-key scan, bodyless/method/file restrictions; existing leading-zero pagination semantics retained, IDs strict. T17 ActivityClassesQuery actualIndex/detail primary read-only repeatable read with Spatie allowlist/actual trainer EXISTS, exact SQL COUNT/page before bounded hydration, ActivityClassResource actual fields. ClassesInputTest validation-only raw/FormRequest fixtures and guarded ClassesReadTest query-count/actual facts/filters/ordering/boundaries/DST/no-write tests added; mandatory focused discovery. Latest candidate CI not verified, no production routes registered (57), no new reset target/DDL/index/package/real grant. Next verify exact CI, then T18/T19 mixed projection/global pagination, T20 protected GET routes; T22/T29 native authority and write boundaries and T35/T36 measured SQL plans remain. All 17 ACs Not Run. No implementation merge or production action.
 
 ### F03 exact-head verification and missing-only primitives — 2026-12-06
 

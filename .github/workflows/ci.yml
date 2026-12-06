@@ -1022,6 +1022,25 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsInputTest::test_raw_json_form_requests_and_transport_errors' "$RUNNER_TEMP/groups-input-tests.txt"
           grep -Fq 'Tests\Feature\GroupsInputTest::test_index_raw_literals_allowlist_and_pagination' "$RUNNER_TEMP/groups-input-tests.txt"
           php artisan test --filter=GroupsInputTest
+
+      - name: Verify strict F03 calendar request grammar
+        run: |
+          vendor/bin/phpunit --list-tests --filter=ClassesInputTest > "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_encoded_query_filters_types_utc_ranges_and_overflow_safe_pagination' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_raw_query_grammar_rejects_ambiguous_keys_and_invalid_values' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_raw_and_normalized_query_bags_must_agree' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_store_uses_native_json_types_and_detects_duplicate_decoded_names' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_all_four_requests_enforce_bodyless_query_and_method_boundaries' "$RUNNER_TEMP/classes-input-tests.txt"
+          php artisan test --filter=ClassesInputTest
+
+      - name: Verify actual-only class SQL pagination and persisted detail
+        run: |
+          vendor/bin/phpunit --list-tests --filter=ClassesReadTest > "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_only_exact_sql_pagination_filters_and_minimal_detail' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_only_total_exceeds_selector_cap_and_hydrates_page_only' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_transition_aware_actual_start_filters_use_half_open_utc_bounds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_query_refuses_mixed_criteria_and_nested_snapshot' "$RUNNER_TEMP/classes-read-tests.txt"
+          php artisan test --filter=ClassesReadTest
       - name: Verify Groups calendar and actual IANA timezone transitions
         run: |
           vendor/bin/phpunit --list-tests --filter=GroupsCalendarTest > "$RUNNER_TEMP/groups-calendar-tests.txt"
@@ -1165,4 +1184,4 @@ jobs:
           grep -Fq 'GROUPS_MAX_PENDING_PERF ' "$RUNNER_TEMP/groups-performance.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-performance.log"
       - name: Verify Groups Actions API and cross-owner guard formatting
-        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/ClassesCalendarTest.php tests/Feature/ClassesPermissionDefinitionsTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsCreateActionTest.php tests/Feature/GroupsApiHttpTest.php tests/Feature/GroupsConcurrencyHttpTest.php tests/Feature/GroupsFaultHttpTest.php tests/Feature/GroupsPerformanceTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Feature/IdentityScopeTest.php Modules/Employees/app/Providers/EmployeesServiceProvider.php Modules/Employees/app/Services/Select/TrainerOptionsProvider.php Modules/Employees/app/Services/TrainerEligibility.php Modules/Employees/app/Services/EmployeeMutation.php Modules/Employees/app/Services/EmployeeConstraintErrors.php Modules/Employees/app/Actions/UpdateEmployeeAction.php Modules/Employees/app/Actions/DeleteEmployeeAction.php lang/ar/employees.php bootstrap/app.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/ClassesInputTest.php tests/Feature/ClassesReadTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/ClassesCalendarTest.php tests/Feature/ClassesPermissionDefinitionsTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsCreateActionTest.php tests/Feature/GroupsApiHttpTest.php tests/Feature/GroupsConcurrencyHttpTest.php tests/Feature/GroupsFaultHttpTest.php tests/Feature/GroupsPerformanceTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Feature/IdentityScopeTest.php Modules/Employees/app/Providers/EmployeesServiceProvider.php Modules/Employees/app/Services/Select/TrainerOptionsProvider.php Modules/Employees/app/Services/TrainerEligibility.php Modules/Employees/app/Services/EmployeeMutation.php Modules/Employees/app/Services/EmployeeConstraintErrors.php Modules/Employees/app/Actions/UpdateEmployeeAction.php Modules/Employees/app/Actions/DeleteEmployeeAction.php lang/ar/employees.php bootstrap/app.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
