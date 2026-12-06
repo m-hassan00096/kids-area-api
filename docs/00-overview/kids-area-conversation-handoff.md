@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T04 verified (4/42). Global class catalogue/seed/bootstrap/command integration authored with prior-stage regression assertions. Previous CI #306 focused calendar, definitions and Groups activation checks passed, full regression pending at inspection; integrated head not verified. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T05/T11–T12 verified (7/42). CI #305/#306 success 7/7. CI #307 failed old runtime inventory assertions; class activation/native race/fault/cache tests passed in Foundation. Corrected five stale assertions/preflights and authored T09 prerequisites/T10 capability/privacy, latest CI pending. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 CI regression correction and capability/privacy checkpoint — 2026-12-06
+
+[Draft PR #31](https://github.com/m-hassan00096/kids-area-api/pull/31): #305 and #306 completed 7/7 success; T05 baseline and T11/T12 shared calendar verified (25/79 focused, existing Groups regressions), 7/42 tasks. Reviewed actual owner Actions use shared ActivityMutation/EmployeeMutation; narrower lock proof still T23. [CI #307](https://github.com/m-hassan00096/kids-area-api/actions/runs/47648147588), head ed04b8bf, failed: Foundation 714 passed/2 failed/82,532 assertions, no native crash; new class provisioning, contention/cache, rollback/unknown commit tests actually passed. Two stale six-marker assertions and three historical preflight current-inventory checks corrected (52 current, historical definitions unchanged). Added independent RequireActivityClassesCapability; class paths protected by SensitiveQueryScope, raw input preserved, class and sync errors private/no-store. Seven class prerequisite refusal cases and focused middleware/ID/privacy tests added to existing guarded GroupsProvisioningTest with explicit CI discovery. No new route yet, no new reset/DDL/package/real grants. Direct middleware tests do not establish native live session or CSRF safety; T22/T29 still required. T06–T10 pending integrated CI, all 17 ACs Not Run. Next verify latest exact head then T13/T14 and T15; see [tasks](../../specs/activities/class-calendar-rolling-synchronization/tasks.md) for exact evidence. No implementation merge or production action.
 
 ### F03 global catalogue and activation integration — 2026-12-06
 

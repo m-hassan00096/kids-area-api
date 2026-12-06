@@ -987,6 +987,9 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_native_marker_rejection_rolls_back_eight_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_prerequisites_refuse_without_changing_existing_grants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_capabilities_are_independent_and_admitted_before_readiness_or_target' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_and_synchronize_privacy_suppress_queries_and_mark_error_responses' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           php artisan test --filter=GroupsProvisioningTest
 
       - name: Verify native class provisioning contention and shared cache

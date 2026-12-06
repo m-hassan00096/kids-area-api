@@ -3,10 +3,15 @@
 namespace Tests\Feature;
 
 use App\Exceptions\BusinessException;
+use App\Http\Middleware\ProtectSensitiveQueries;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Modules\Activities\Http\Middleware\RequireActivityClassesCapability;
 use Modules\Activities\Support\ActivityPermissions;
 use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Actions\BootstrapManagerAction;
@@ -29,6 +34,9 @@ use Modules\People\Support\CustomerPermissions;
 use Modules\People\Support\FamilyPermissions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\PermissionRegistrar;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\Support\AuthenticationCommitFault;
 
 class GroupsProvisioningTest extends IdentityDatabaseTestCase
@@ -390,6 +398,172 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         $before = $this->fingerprint();
         $this->assertFalse(app(ProvisionActivityClassesCatalogueAction::class)->execute());
         $this->assertSame($before, $this->fingerprint());
+    }
+
+    #[DataProvider('classBlockers')]
+    public function test_classes_prerequisites_refuse_without_changing_existing_grants(string $problem): void
+    {
+        [$manager, , , $founder] = $this->legacy();
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertTrue(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+        match ($problem) {
+            'missing-core-marker' => DB::table('identity_feature_provisions')->where('feature_key', EmployeesActivation::FEATURE_KEY)->delete(),
+            'missing-contract-marker' => DB::table('identity_feature_provisions')->where('feature_key', EmploymentContractsActivation::FEATURE_KEY)->delete(),
+            'missing-group-marker' => DB::table('identity_feature_provisions')->where('feature_key', ActivitiesGroupsActivation::FEATURE_KEY)->delete(),
+            'missing-definition' => Permission::findByName('activities.classes.show', 'web')->delete(),
+            'padded-marker' => DB::table('identity_feature_provisions')->insert(['feature_key' => ActivitiesClassesActivation::FEATURE_KEY.' ', 'completed_at' => now()]),
+            'direct-grant' => $founder->givePermissionTo('activities.classes.show'),
+            'last-nine' => $manager->revokePermissionTo('employees.employees.store'),
+        };
+        $before = $this->fingerprint();
+        $this->refuse($problem === 'last-nine' ? 'IDENTITY_LAST_ADMIN' : 'IDENTITY_SEED_REQUIRED', fn () => app(ProvisionActivityClassesCatalogueAction::class)->execute());
+        $this->assertSame($before, $this->fingerprint());
+        $this->assertSame([], array_values(array_intersect(ActivityPermissions::classKeys(), $this->keys($manager))));
+    }
+
+    public static function classBlockers(): array
+    {
+        return array_map(static fn (string $value): array => [$value], ['missing-core-marker', 'missing-contract-marker', 'missing-group-marker', 'missing-definition', 'padded-marker', 'direct-grant', 'last-nine']);
+    }
+
+    public function test_classes_capabilities_are_independent_and_admitted_before_readiness_or_target(): void
+    {
+        [$manager] = $this->legacy();
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertTrue(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+        $middleware = app(RequireActivityClassesCapability::class);
+        $connection = DB::connection();
+        $logging = $connection->logging();
+        $connection->enableQueryLog();
+        try {
+            $count = count($connection->getQueryLog());
+            foreach (ActivityPermissions::classKeys() as $capability) {
+                $request = $this->classBoundaryRequest($capability, '1');
+                $request->attributes->set('staff_context', ['role' => ['name' => 'manager'], 'permissions' => array_values(array_diff(ActivityPermissions::classKeys(), [$capability]))]);
+                $this->refuseHttp(403, fn () => $middleware->handle($request, static fn () => new Response, $capability));
+                $this->assertCount($count, $connection->getQueryLog());
+                $this->assertFalse($request->attributes->has('activity_classes_target_id'));
+                $this->assertFalse($request->attributes->has('activity_groups_target_id'));
+            }
+            $request = $this->classBoundaryRequest('activities.classes.index', '1');
+            $this->refuseHttp(403, fn () => $middleware->handle($request, static fn () => new Response, 'activities.classes.index'));
+            $request->attributes->set('staff_context', ['permissions' => ['activities.classes.cancel']]);
+            $this->refuseHttp(403, fn () => $middleware->handle($request, static fn () => new Response, 'activities.classes.cancel'));
+            $override = Request::create('/api/v1/activity-classes', 'POST', server: ['HTTP_X_HTTP_METHOD_OVERRIDE' => 'PUT']);
+            $override->attributes->set('staff_context', ['permissions' => ['activities.classes.store']]);
+            $this->refuseHttp(422, fn () => $middleware->handle($override, static fn () => new Response, 'activities.classes.store'));
+            $this->assertCount($count, $connection->getQueryLog());
+        } finally {
+            if (! $logging) {
+                $connection->disableQueryLog();
+            }
+        }
+
+        $request = $this->classBoundaryRequest('activities.classes.show', '1');
+        $request->attributes->set('staff_context', ['permissions' => ['activities.classes.show']]);
+        $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $middleware->handle($request, static fn () => new Response, 'activities.classes.show'));
+        $this->assertFalse($request->attributes->has('activity_classes_target_id'));
+        $this->assertTrue(app(ProvisionActivityClassesCatalogueAction::class)->execute());
+        foreach (ActivityPermissions::classKeys() as $capability) {
+            $request = $this->classBoundaryRequest($capability, (string) PHP_INT_MAX);
+            $request->attributes->set('staff_context', ['permissions' => [$capability]]);
+            $response = $middleware->handle($request, static fn () => new Response('admitted'), $capability);
+            $this->assertSame('admitted', $response->getContent());
+            $this->assertSame($capability === 'activities.classes.show' ? PHP_INT_MAX : null, $request->attributes->get('activity_classes_target_id'));
+            $this->assertSame($capability === 'activities.classes.synchronize' ? PHP_INT_MAX : null, $request->attributes->get('activity_groups_target_id'));
+        }
+
+        foreach (['activities.classes.show', 'activities.classes.synchronize'] as $capability) {
+            foreach (['0', '01', '-1', 'abc', (string) PHP_INT_MAX.'0'] as $bad) {
+                $request = $this->classBoundaryRequest($capability, $bad);
+                $request->attributes->set('staff_context', ['permissions' => [$capability]]);
+                $this->refuseHttp(404, fn () => $middleware->handle($request, static fn () => new Response, $capability));
+            }
+        }
+        $this->assertSame(0, DB::table('activity_classes')->count());
+        $this->assertSame(0, DB::table('activity_groups')->count());
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertContains('activities.classes.store', $this->keys($manager));
+    }
+
+    public function test_classes_and_synchronize_privacy_suppress_queries_and_mark_error_responses(): void
+    {
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $connection = DB::connection();
+        $dispatcher = $connection->getEventDispatcher();
+        $logging = $connection->logging();
+        $connection->enableQueryLog();
+        try {
+            $before = count($connection->getQueryLog());
+            foreach (['/api/v1/activity-classes', '/api/v1/activity-classes/1', '/api/v1/activity-groups/1/synchronize'] as $path) {
+                $request = Request::create($path);
+                $response = app(ProtectSensitiveQueries::class)->handle($request, function () use ($connection): Response {
+                    $this->assertFalse($connection->logging());
+                    $this->assertNull($connection->getEventDispatcher());
+                    $connection->table('permissions')->where('name', 'activities.classes.index')->first();
+
+                    return new Response;
+                });
+                $this->assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
+                $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+                $this->assertTrue($connection->logging());
+                $this->assertSame($dispatcher, $connection->getEventDispatcher());
+                $this->assertCount($before, $connection->getQueryLog());
+
+                try {
+                    app(ProtectSensitiveQueries::class)->handle($request, function () use ($connection): Response {
+                        $this->assertFalse($connection->logging());
+                        $this->assertNull($connection->getEventDispatcher());
+                        $connection->table('permissions')->where('name', 'activities.classes.show')->first();
+                        throw new HttpException(403);
+                    });
+                    $this->fail('Expected protected error.');
+                } catch (HttpException $failure) {
+                    $this->assertSame(403, $failure->getStatusCode());
+                    $this->assertTrue($connection->logging());
+                    $this->assertSame($dispatcher, $connection->getEventDispatcher());
+                    $this->assertCount($before, $connection->getQueryLog());
+                }
+
+                foreach ([401, 403, 404, 409, 422, 503] as $status) {
+                    $error = app(ExceptionHandler::class)->render($request, new HttpException($status));
+                    $this->assertSame($status, $error->getStatusCode());
+                    $this->assertStringContainsString('private', (string) $error->headers->get('Cache-Control'));
+                    $this->assertStringContainsString('no-store', (string) $error->headers->get('Cache-Control'));
+                    $this->assertNotNull($error->headers->get('X-Request-ID'));
+                }
+            }
+        } finally {
+            if (! $logging) {
+                $connection->disableQueryLog();
+            }
+        }
+    }
+
+    private function classBoundaryRequest(string $capability, string $parameter): Request
+    {
+        $uri = match ($capability) {
+            'activities.classes.show' => 'api/v1/activity-classes/{class}',
+            'activities.classes.synchronize' => 'api/v1/activity-groups/{group}/synchronize',
+            default => 'api/v1/activity-classes',
+        };
+        $method = in_array($capability, ['activities.classes.index', 'activities.classes.show'], true) ? 'GET' : 'POST';
+        $request = Request::create('/'.str_replace(['{class}', '{group}'], $parameter, $uri), $method);
+        $route = new Route([$method], $uri, static fn () => null);
+        $route->bind($request);
+        $request->setRouteResolver(static fn () => $route);
+
+        return $request;
+    }
+
+    private function refuseHttp(int $status, callable $operation): void
+    {
+        try {
+            $operation();
+            $this->fail('Expected safe capability or target refusal.');
+        } catch (HttpExceptionInterface $failure) {
+            $this->assertSame($status, $failure->getStatusCode());
+        }
     }
 
     private function legacy(bool $withFounder = true): array

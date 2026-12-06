@@ -211,7 +211,7 @@ class FamilyProvisioningTest extends IdentityDatabaseTestCase
         $this->assertSame($before, $this->snapshot());
         $this->assertSame(0, DB::table('identity_feature_provisions')->count());
         app(SeedIdentityCatalogueAction::class)->execute();
-        $this->assertSame(6, DB::table('identity_feature_provisions')->count());
+        $this->assertSame(7, DB::table('identity_feature_provisions')->count());
     }
 
     public function test_lost_commit_acknowledgement_is_uncertain_and_never_replays_first_grant(): void
