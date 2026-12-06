@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Activities\Support\ActivityPermissions;
 use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Actions\BootstrapManagerAction;
+use Modules\Identity\Actions\ProvisionActivityClassesCatalogueAction;
 use Modules\Identity\Actions\ProvisionActivityGroupsCatalogueAction;
 use Modules\Identity\Actions\ProvisionEmploymentContractsCatalogueAction;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
@@ -61,13 +62,13 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
             'activities.groups.update', 'activities.groups.delete',
         ], ActivityPermissions::groupKeys());
         $this->assertSame(['activities.groups.index', 'activities.groups.show'], ActivityPermissions::GROUP_RECEPTION);
-        $this->assertCount(48, PermissionCatalogue::keys());
+        $this->assertCount(52, PermissionCatalogue::keys());
         $this->assertEquals(PermissionCatalogue::definitions(), Permission::pluck('alias_name', 'name')->all());
         $manager = Role::findByName('manager', 'web');
         $reception = Role::findByName('reception', 'web');
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->keys($manager));
-        $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION], $this->keys($reception));
-        $this->assertSame(['activities.catalogue.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
+        $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION, ...ActivityPermissions::CLASS_RECEPTION], $this->keys($reception));
+        $this->assertSame(['activities.catalogue.v1', 'activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());
         $this->assertSame(0, DB::table('employment_contracts')->count());
         foreach (self::TABLES as $table) {
@@ -78,6 +79,8 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         $this->assertTrue(app(ActivitiesGroupsActivation::class)->readyForRead());
         $before = $this->fingerprint();
         $this->assertFalse(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+        $this->assertTrue(app(ActivitiesClassesActivation::class)->readyForRead());
+        $this->assertFalse(app(ProvisionActivityClassesCatalogueAction::class)->execute());
         $this->assertSame($before, $this->fingerprint());
         $founder = $this->bootstrap();
         $this->assertSame(1, (int) $founder->id);
@@ -98,7 +101,7 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         $customBefore = $this->keys($custom);
         $this->assertSame(43, Permission::count());
         app(SeedIdentityCatalogueAction::class)->execute();
-        $this->assertSame(48, Permission::count());
+        $this->assertSame(52, Permission::count());
         $this->assertSame($managerBefore, $this->keys($manager));
         $this->assertSame($receptionBefore, $this->keys($reception));
         $this->assertSame($customBefore, $this->keys($custom));
@@ -131,6 +134,40 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         $this->assertSame($marker, $this->marker());
         $this->assertFalse(app(IdentityAccess::class)->allows($founder->id, 'activities.groups.update'));
         $this->assertFalse(app(IdentityAccess::class)->allows($receptionStaff->id, 'activities.groups.show'));
+
+        // F02 activation must not grant any F03 permission. Exercise the
+        // separate reviewed command on the same guarded legacy fixture.
+        $classes = app(ActivitiesClassesActivation::class);
+        $this->assertFalse($classes->readyForRead());
+        $this->assertSame([], array_values(array_intersect(ActivityPermissions::classKeys(), $this->keys($manager))));
+        $this->assertSame([], array_values(array_intersect(ActivityPermissions::classKeys(), $this->keys($reception))));
+        $managerBefore = $this->keys($manager);
+        $receptionBefore = $this->keys($reception);
+        $definitions = Permission::orderBy('id')->get(['id', 'name', 'alias_name'])->toArray();
+        $before = $this->fingerprint();
+        $this->assertSame(1, Artisan::call('identity:provision-activity-classes-catalogue'));
+        $this->assertSame($before, $this->fingerprint());
+        $this->assertSame(0, Artisan::call('identity:provision-activity-classes-catalogue', ['--confirm-reviewed-upgrade' => true]), Artisan::output());
+        $this->assertTrue($classes->readyForRead());
+        $this->assertEqualsCanonicalizing([...$managerBefore, ...ActivityPermissions::classKeys()], $this->keys($manager));
+        $this->assertEqualsCanonicalizing([...$receptionBefore, ...ActivityPermissions::CLASS_RECEPTION], $this->keys($reception));
+        $this->assertSame($customBefore, $this->keys($custom));
+        $this->assertSame($definitions, Permission::orderBy('id')->get(['id', 'name', 'alias_name'])->toArray());
+        $this->assertSame(9, count(EmployeesActivation::targetEssential()));
+        $this->assertSame([], array_intersect(EmployeesActivation::targetEssential(), ActivityPermissions::classKeys()));
+        foreach (ActivityPermissions::classKeys() as $key) {
+            $this->assertTrue(app(IdentityAccess::class)->allows($founder->id, $key));
+            $this->assertTrue(app(IdentityAccess::class)->allows($receptionStaff->id, $key));
+            $this->assertFalse(app(IdentityAccess::class)->allows($staff->id, $key));
+        }
+        $manager->fresh()->revokePermissionTo('activities.classes.store');
+        $reception->fresh()->revokePermissionTo('activities.classes.synchronize');
+        $before = $this->fingerprint();
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertFalse(app(ProvisionActivityClassesCatalogueAction::class)->execute());
+        $this->assertSame($before, $this->fingerprint());
+        $this->assertFalse(app(IdentityAccess::class)->allows($founder->id, 'activities.classes.store'));
+        $this->assertFalse(app(IdentityAccess::class)->allows($receptionStaff->id, 'activities.classes.synchronize'));
     }
 
     public function test_reviewed_unbootstrapped_contract_upgrade_preserves_prior_gate_and_enables_bootstrap(): void
@@ -148,6 +185,10 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         }
         $this->assertSame(0, User::count());
         $this->assertTrue(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+        $this->assertEqualsCanonicalizing(array_diff(PermissionCatalogue::keys(), ActivityPermissions::classKeys()), $this->keys($manager));
+        $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $this->bootstrap());
+        $this->assertSame(0, User::count());
+        $this->assertTrue(app(ProvisionActivityClassesCatalogueAction::class)->execute());
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->keys($manager));
         $this->assertSame(1, (int) $this->bootstrap()->id);
     }
@@ -185,13 +226,10 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
             $classes->assertPrerequisites();
             $this->assertFalse($classes->completed());
             $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $classes->requireCompleted());
-
-            // Synthetic marker only to exercise the independent readiness
-            // gate in this existing guarded schema-transition fixture.
-            DB::table('identity_feature_provisions')->insert([
-                'feature_key' => ActivitiesClassesActivation::FEATURE_KEY,
-                'completed_at' => now(),
-            ]);
+        });
+        $this->assertTrue(app(ProvisionActivityClassesCatalogueAction::class)->execute());
+        DB::transaction(function () use ($classes): void {
+            app(IdentityMutex::class)->lock();
             $this->assertTrue($classes->completed());
         });
         $this->assertTrue($classes->readyForRead());
@@ -204,6 +242,7 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $activation->readyForRead());
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $this->dependencySchema());
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+        $this->refuse('IDENTITY_SEED_REQUIRED', fn () => app(ProvisionActivityClassesCatalogueAction::class)->execute());
         app(EmploymentContractsActivation::class)->requireReadyForRead();
     }
 

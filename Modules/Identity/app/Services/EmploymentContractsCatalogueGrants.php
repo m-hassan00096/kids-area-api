@@ -66,7 +66,7 @@ final class EmploymentContractsCatalogueGrants
         }
 
         if ($fresh) {
-            // Earlier fresh-only provisioning grants the full 43-key catalogue
+            // Earlier fresh-only provisioning grants the full current catalogue
             // in this same transaction, not through a separate upgrade.
             $this->assertFresh($users, $employees, $managerBefore, $validIds);
             if (DB::table('employment_contracts')->lockForUpdate()->first(['id']) !== null) {
@@ -77,7 +77,7 @@ final class EmploymentContractsCatalogueGrants
             if ($users->isEmpty()) {
                 // Reviewed F01 installation may be provisioned before founder
                 // bootstrap. Require all original defaults and no business rows.
-                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys()], true))
+                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys(), ...ActivityPermissions::classKeys()], true))
                     ->pluck('id')->map(fn ($id) => (int) $id)->all();
                 if ($employees->isNotEmpty() || array_diff($coreIds, $managerBefore) !== []
                     || DB::table('employment_contracts')->lockForUpdate()->first(['id']) !== null) {

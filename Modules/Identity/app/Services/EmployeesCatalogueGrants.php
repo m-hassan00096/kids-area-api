@@ -60,7 +60,7 @@ final class EmployeesCatalogueGrants
             }
             if ($users->isEmpty()) {
                 // F01 readiness is independent of the later contract defaults.
-                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys()], true))
+                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys(), ...ActivityPermissions::classKeys()], true))
                     ->pluck('id')->map(fn ($id) => (int) $id)->all();
                 $this->assertFresh($users, $employees, array_values(array_intersect($managerBefore, $coreIds)), $coreIds);
             } else {

@@ -20,7 +20,7 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         app(SeedIdentityCatalogueAction::class)->execute();
 
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
-        $this->assertSame(48, Permission::count());
+        $this->assertSame(52, Permission::count());
         $this->assertSame(21, DB::table('migrations')->count());
         $this->assertCount(9, EmployeesActivation::targetEssential());
         $this->assertCount(57, Route::getRoutes());

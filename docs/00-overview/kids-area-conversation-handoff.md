@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; implementation draft PR #31, T01–T04 verified (4/42). Calendar focused CI #305 step passed, full regression pending at inspection; module-owned F03 permission/activation building blocks authored without catalogue/seed/bootstrap/command cutover. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T04 verified (4/42). Global class catalogue/seed/bootstrap/command integration authored with prior-stage regression assertions. Previous CI #306 focused calendar, definitions and Groups activation checks passed, full regression pending at inspection; integrated head not verified. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 global catalogue and activation integration — 2026-12-06
+
+On [Draft PR #31](https://github.com/m-hassan00096/kids-area-api/pull/31), previous head 57800ecaea2ae769612dbd2711c116c42bfc26be [CI #306](https://github.com/m-hassan00096/kids-area-api/actions/runs/47647716738) focused calendar, class definitions and Groups activation steps passed (job 146076402769); full checks pending at inspection. #305 six module jobs passed/Foundation running. Integrated four class definitions (52 aggregate, old order preserved), fresh seed after Groups, class marker required at bootstrap, registered explicit class provisioning command, updated previous founder-less prior-key checks without granting future features at prior stages. Updated existing fresh/legacy tests, exact Roles/Select/auth inventory and actual guarded Groups upgrade fixture with F03 command confirmation, 4/4 additive delta, preserved aliases/IDs/custom grants and repeat no regrant. No new reset path/DDL, real installation grants, routes or dependencies. All 42 tasks except T01–T04 remain pending verified evidence; all 17 ACs Not Run. Verify new exact-head CI and finish class-specific native fault/commit/cache/contention tests and middleware/privacy before routes. Preserve earlier evidence. No implementation merge or production action.
 
 ### F03 permission/activation building blocks — 2026-12-06
 
