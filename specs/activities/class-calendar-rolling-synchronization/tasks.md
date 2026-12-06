@@ -90,14 +90,14 @@
 
 | Task | Depends on | Work / evidence required |
 |---|---|---|
-| [ ] T39 | T38 | Review complete diff and all 17 ACs below against actual evidence; check no unapproved runtime/schema/dependency/permission or F04 work, safe privacy/logs and release watchpoints; update tasks and single handoff with exact refs and actual results. Leave any unsupported AC Not Run/Failed and keep Draft. |
-| [ ] T40 | T39 | Verify current final head mandatory CI (including docs-only evidence changes if any), mark implementation PR Ready for Review only when all required checks/ACs pass; report exact head, test counts, metrics, limitations and explicit merge decision request. No repeated status-only commit loop; cite exact verified evidence. |
+| [ ] T39 | T38 | Review the complete diff and technical evidence for all 17 ACs; check no unapproved runtime/schema/dependency/permission or F04 work, safe privacy/logs and release watchpoints; update tasks and single handoff with exact refs and actual results. Any missing or failed technical evidence blocks readiness. Do not require a future merge or merge-tree verification to complete this pre-merge review; AC17 remains open for the merge gate. |
+| [ ] T40 | T39 | Verify current final head mandatory CI (including docs-only evidence changes if any); mark implementation PR Ready for Review only when AC01–AC16 and the pre-merge technical portion of AC17 have verified passing evidence. AC17 remains pending explicit merge approval and merged-tree verification; it is not a failed or waived test. Report exact head, test counts, metrics, limitations and explicit merge decision request. No repeated status-only commit loop; cite exact verified evidence. |
 | [ ] T41 | T40 | Obtain explicit implementation merge approval; merge only into develop using verified expected head, only if all required checks remain green. No automatic merge, main or production action. |
-| [ ] T42 | T41 | Verify actual merged PR/commit parents/tree against reviewed head and zero unexpected diff; record final closure and handoff. Keep deployment, host compatibility, daily hosting-managed backups/tested restoration, actual mixed-user load/lock and controlled permission activation as separate release gates; no post-merge CI claim unless actually observed. |
+| [ ] T42 | T41 | Verify actual merged PR/commit parents/tree against reviewed head and zero unexpected diff; close AC17 only when its pre-merge evidence plus T41/T42 merge evidence are verified; record final 42-task/17-AC closure and handoff. Keep deployment, host compatibility, daily hosting-managed backups/tested restoration, actual mixed-user load/lock and controlled permission activation as separate release gates; no post-merge CI claim unless actually observed. |
 
 ## Acceptance criteria traceability — all Not Run
 
-Every listed task is a required evidence source for the indicated criterion (T38–T40 apply to all). Preserve the spec's full wording; a partial focused test is not a composite AC pass.
+Every listed task is a required evidence source for the indicated criterion. T38 is the shared technical verification gate; T39 reviews the technical evidence before T40 final-head readiness verification (these review gates do not require their own future completion as inputs). AC01–AC16 close on verified final pre-merge evidence. AC17 includes pre-merge technical evidence plus explicit merge and merged-tree verification at T41–T42; it remains open until T42. Ready for Review requires all pre-merge evidence, not future merge evidence. Preserve the spec's full wording; a partial focused test is not a composite AC pass.
 
 | Criterion | Task evidence | Status |
 |---|---|---|
