@@ -1,13 +1,17 @@
 # Kids Area - Conversation Handoff
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
-> Purpose: Resume Activities F03 technical plan review after written specification and verified F02 closure.
-> Status: F02 40/40 tasks and 18/18 ACs closed via PR #29/CI #300. F03 spec and proposed technical plan authored on draft PR #30; exact TP-R01–R08/transport/limits review and ordered tasks next. All 17 F03 ACs Not Run. No implementation, merge or production authorization. Section 0 current.
+> Purpose: Resume Activities F03 documentation and ordered task review after verified F02 closure.
+> Status: F02 40/40 tasks and 18/18 ACs closed via PR #29/CI #300. F03 spec, proposed technical plan and 42-task checklist authored on draft PR #30; 0/42 verified, exact TP-R01–R08/transport/limits and task review next. All 17 F03 ACs Not Run. No implementation, merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F03 technical plan review (2026-12-06)
+## 0. CURRENT NEXT STEP — Activities F03 documentation and task review (2026-12-06)
+
+### F03 ordered tasks submitted — 2026-12-06
+
+User instructed continuation from the written technical plan. Live PR #30 open/draft, plan head 71fddac16e0a158ea4b9031c9a3f32eadd7a712d, prior CI #302 observed six module jobs passed and Foundation still running. New [tasks.md](../../specs/activities/class-calendar-rolling-synchronization/tasks.md) contains 42 dependency-ordered tasks and explicit mapping to all 17 ACs: A review/baseline, B permission/activation, C shared calendar and insert-only primitives, D calendar reads, E single materialization and rolling sync, F native safety, G performance/regressions/CI, H review/merge/closure. 0/42 verified; all ACs Not Run. All transport, boundedness and narrow lock decisions remain proposed pending explicit review; no schema/index/package/runtime/CI workflow edits, no new test or protected reset, no merge/implementation/production authorization. Next: review spec/plan/tasks, confirm reset scope if new destructive setup needed, inspect exact docs-head mandatory CI; explicit docs merge approval then separate implementation authorization. Keep draft PR #30. Earlier plan checkpoint below is historical.
 
 ### F03 technical plan submitted — 2026-12-06
 
