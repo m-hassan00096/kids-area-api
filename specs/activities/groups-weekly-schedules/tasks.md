@@ -1,6 +1,6 @@
 # Activities F02 — Groups & Weekly Schedules | Tasks
 
-> **Status:** 39/40 checked at reviewed implementation SHA 7501c40 (T01–T39); CI #299 7/7, full 683/81,751, all 18 pre-merge ACs verified. Documentation-only reconciliation requires its resulting exact-head CI; record final green in PR review, not another status commit. T40 explicitly unauthorized; no merge/production.
+> **Status:** F02 merged and verified via PR #29 at develop 4e9bed0; 40/40 tasks, 18/18 ACs closed, exact CI #300 7/7. Final T40 closure recorded below; no production authorization. Historical pre-merge evidence preserved.
 > **Sources:** [spec.md](spec.md), [plan.md](plan.md) (TP01–TP12 and TP-R01–R09), [Activities](../../../docs/03-modules/activities.md), [Employees](../../../docs/03-modules/employees.md), [AI Workflow](../../../docs/02-standards/ai-workflow-rules.md), other standards linked from plan.
 > **Verified baseline:** develop `fa9c304b5169984828dde8b9a07f9394ff86b81c`; [PR #27](https://github.com/m-hassan00096/kids-area-api/pull/27) merged from `9925992bb637f374f9048c177daec86edf74d69c`, [CI 46758320896](https://github.com/m-hassan00096/kids-area-api/actions/runs/46758320896) 6/6 successful, identical tree `c9c0fb6e9c5e5dba01cdc019cdd9ce90a0ffac4b`. PR #28 reconciled from prior head `171a8db66ea1b1a4f9de4f8b91f78cecfb9f6158`; initial spec-head CI 46875596536 passed; prior task-head CI 46881079725 in progress at inspection. New exact-head CI pending. These are baseline/docs checks only.
 
@@ -90,7 +90,7 @@
 | [x] T37 | T36 | Measure synthetic progressive 20/100, 100/250, 200/500 activities/groups and 5k/25k/100k classes where feasible. Include skew, pending configs, 1/10 trainers, 1/50 slots, max reconciliation/bulk cases. EXPLAIN/ANALYZE actual queries, list <=3 domain SELECTs (empty 1), detail <=4, each provider one query; count authority/readiness separately. Record samples/median/P95 only when supported, payload/peak/RSS, lock wait/hold/commit and actual concurrency. Investigate deviations; no speculative infrastructure or host SLA. |
 | [x] T38 | T37 | Run mandatory exact-head full PHPUnit, focused suites, real MySQL/forward/HTTP/concurrency/fault/performance gates, Composer validate/platform/audit, Pint, cached/uncached route scope and existing guarded CI; preserve native crash diagnostics and all required checks. Record actual run/job URLs, commands/counts and exact implementation SHA. No green claim on queued/failed/unrun mandatory checks. |
 | [x] T39 | T38 | Review final implementation diff and every AC against real evidence; inventory 21/57/48/20/nine essentials, update tasks/plan if reviewed corrections needed and single living handoff, declare Ready for Review only after mandatory exact-head verification. If docs reconciliation creates a new head, verify it; record final green status in PR review, not recursive status-only commits. Document deferred owner integrations and real host/backup/restore gates. |
-| [ ] T40 | T39 | Obtain explicit implementation PR merge approval, recheck reviewed exact head/base/CI, merge to develop only, verify resulting tree equals reviewed tree (or investigate differences). Record verified closure, next separate feature F03 review and no production authorization. |
+| [x] T40 | T39 | Obtain explicit implementation PR merge approval, recheck reviewed exact head/base/CI, merge to develop only, verify resulting tree equals reviewed tree (or investigate differences). Record verified closure, next separate feature F03 review and no production authorization. |
 
 ## Administrative checkpoint — 2026-12-02
 
@@ -281,9 +281,13 @@ Repeated T37 measurements on #299 (20 samples per principal read, PHP 8.2.36/MyS
 
 **Final documentation reconciliation:** only `tasks.md` and the single living handoff are updated by this commit; it intentionally does not change production code, tests, dependencies, migrations, permissions or workflow. Per T39, verify the resulting new exact head in the existing mandatory CI before declaring Ready for Review or merging. Record final green status and exact SHA/base in a PR comment/review rather than making recursive status-only commits. If CI fails or base/head changes, reconcile the actual failure/diff and reverify; no bypass. Keep PR draft until the mandatory new-head gate is green. T40 requires separate explicit user approval, recheck exact head/base/CI, merge only to develop, verify resulting tree, record closure and start separate F03 review. No production deployment or activation.
 
+### F02 final T40 closure — 2026-12-05 (Africa/Cairo)
+
+User explicitly authorized merge when the final CI gate passed. [CI #300](https://github.com/m-hassan00096/kids-area-api/actions/runs/47448739635) exact reviewed head `009d0968753f35ae728e45731e78e0cbab4bb356`, 7/7 successful. [Foundation](https://github.com/m-hassan00096/kids-area-api/actions/runs/47448739635/job/145444782845): 683 tests / 81,898 assertions, native test_exit=0 cores=0 frame_failures=0, Pint 516 files, locked Composer audit no advisories. [Groups](https://github.com/m-hassan00096/kids-area-api/actions/runs/47448739635/job/145444782778): API 5/811, concurrency 5/861, faults 5/280, performance 3/6,545, prior focused checks and Pint 189 files successful. PR #29 marked ready and merged into develop `4e9bed0746e7ab6fbbdce80e0af319d93df0497b`. Verified exact merge parents previous develop `33d5fb29eaac9e5bd29278bc56c2273cb9e52f12` and tested head; reviewed and merged tree identical `d9871dfacd0e68666c33216ab0ce6031e0f8ca73`; Git comparison zero changed files. [Definitive T40 closure](https://github.com/m-hassan00096/kids-area-api/pull/29#issuecomment-7437252421). **40/40 tasks and 18/18 ACs closed** for F02. No separate post-merge CI or production deployment claimed. Real host/backup/restore/mixed-user constraints and F03/F04/deferred owner integrations remain separate. This later documentation-only reconciliation records the actual historical closure and does not alter the merged implementation.
+
 ## AC traceability
 
-All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-executed). Task IDs below identify required focused evidence, not extra acceptance conditions or a substitute for complete AC review. All 18 criteria are reviewed against actual #299 evidence at implementation SHA 7501c40. The evidence links and limitations above apply to each. The documentation-only descendant must pass its own exact-head mandatory CI before Ready for Review/merge. AC18's explicit T40 authorization is still required; pre-merge acceptance is not a merge.
+All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-executed). Task IDs below identify required focused evidence, not extra acceptance conditions or a substitute for complete AC review. All 18 criteria are reviewed against actual #299 evidence at implementation SHA 7501c40. The evidence links and limitations above apply to each. The documentation-only descendant passed exact-head CI #300 and T40 was explicitly authorized and verified via identical merged tree, as recorded above.
 
 | AC | Required task evidence | State at 7501c40 | Actual evidence (see #299 and PR review) |
 |---|---|---|---|
@@ -304,18 +308,18 @@ All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-ex
 | F02-AC15 | T16,T28–T32,T36,T37 | Pass | GroupsApiHttpTest; GroupsInputTest; GroupsPerformanceTest; regression gates |
 | F02-AC16 | T05–T10,T12,T25–T27,T32 | Pass | GroupsSchemaTest; GroupsForwardMigrationTest; GroupsProvisioningTest; IdentityScopeTest; exact diff |
 | F02-AC17 | T20,T22,T28,T31,T33,T34,T37 | Pass | GroupsPerformanceTest; #299 logs (3 workloads, 6,556 assertions); limits disclosed |
-| F02-AC18 | T05,T14,T32–T40 | Pass (pre-merge; T40 gated) | All seven #299 jobs; full Foundation; final diff/PR review; explicit T40 merge gate retained |
+| F02-AC18 | T05,T14,T32–T40 | Pass (T40 verified) | All seven #299 and #300 jobs; full Foundation; final diff/PR review; explicit approved merge and identical tree verified in PR #29 |
 
 ## Current blockers and risk gates
 
 | Gate | Status / required action |
 |---|---|
 | Documentation approval and merge order | T01–T03 verified; #27 and #28 explicitly merged, exact trees verified. |
-| Implementation authorization | Implementation authorized and verified; #299 exact implementation-head green. Documentation-only head requires CI; no final feature merge authorization. |
+| Implementation authorization | Implementation and T40 merge explicitly authorized and verified; exact #300 green, merged tree identical. No production authorization. |
 | DDL and compatibility | T06–T10 verified in guarded MySQL including real FK/CHECK, collation and populated forward preservation; real host/backup/restore still pending. |
 | Effective date and identity edge cases | Reviewed against approved spec; fixed-clock helper/service temporal evidence and registered start/day/add/remove/protected history revision passed #299. Real F04 exception-owner integration remains deferred. |
 | Contract/Employee and activity dependencies | Real owner guards implemented and verified in native lifecycle, activation, concurrency and fault suites; deferred owner integration remains separate. |
-| Performance and bounds | T37 measured all three scales and maximum reconciliation/pending cases. Global Manager lock up to 1.183s in single synthetic large delete; actual mixed-user/host validation remains a release gate. No production SLA or automatic redesign. |
+| Performance and bounds | T37 measured all three scales and maximum reconciliation/pending cases. Global Manager lock up to 1.498s in #299 single synthetic large delete; actual mixed-user/host validation remains a release gate. No production SLA or automatic redesign. |
 | Native PHP test profile | Prior native SIGSEGV component unresolved; existing guarded test-only profile is mitigation. No production compatibility or root-cause claim. |
 | Later modules | Actual individual exception history, cancellation/substitution, independent sync, bookings/subscriptions/attendance/payroll/financial integrity require their own feature gates. Not implemented or accepted in F02. |
 | Production release | Separate explicit authorization and actual host compatibility/backup/restore/controlled activation evidence required. |
@@ -324,4 +328,4 @@ All ACs are from the existing [spec.md §9](spec.md#9-acceptance-criteria-not-ex
 
 T01–T39 verified at applicable gates, all 18 ACs passed with actual exact-head evidence, five real new tables and protected cross-module references, no old-table structural change or new dependency, correct 57/48/20/nine inventory if unchanged from verified baseline, mandatory CI green and limitations disclosed. Ready for Review is not merged; T40 closes only after separate explicit merge approval and resulting tree verification. Do not mark complete from written plans/tests or CI status alone.
 
-**Current state:** T01–T39 checked (39/40), 18/18 pre-merge ACs verified at reviewed implementation 7501c40 via #299 and final review. This documentation-only descendant needs exact-head CI; record its result on the PR and keep T40 unchecked until explicit merge approval and tree verification. No merge or deployment.
+**Current state:** F02 closed 40/40 tasks and 18/18 ACs. PR #29 explicitly merged into develop 4e9bed0, identical tree to exact reviewed #300 head, no production operations. F03 is a separate spec/plan/tasks review.

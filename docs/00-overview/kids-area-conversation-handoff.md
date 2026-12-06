@@ -1,13 +1,27 @@
 # Kids Area - Conversation Handoff
 
-> Snapshot: 2026-12-05 (Africa/Cairo)
-> Purpose: Resume Activities F02 Groups & Weekly Schedules after approved task review and verified Employees closure.
-> Status: T01–T39 verified at reviewed implementation 7501c40 via CI #299 (7/7, full 683/81,751); 18/18 pre-merge ACs reviewed. Documentation-only descendant requires exact-head CI; final result in PR review (no recursive status commit). T40 explicit approval required. No merge/production authorization. Section 0 current.
+> Snapshot: 2026-12-06 (Africa/Cairo)
+> Purpose: Resume Activities F03 Class Calendar & Rolling Synchronization specification review after verified F02 closure.
+> Status: F02 40/40 tasks, 18/18 ACs closed; PR #29 explicitly merged into develop 4e9bed0, CI #300 7/7, identical reviewed/merged tree. F03-D01–D08 direction reviewed and user authorized continuation; written F03 spec for review, plan/tasks and all F03 tests Not Run. Documentation PR only; no new merge, implementation or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F02 final documentation reconciliation and merge gate (2026-12-05)
+## 0. CURRENT NEXT STEP — Activities F03 specification review (2026-12-06)
+
+### F02 final T40 closure — 2026-12-05 (Africa/Cairo)
+
+User explicitly authorized merge when the final CI gate passed. [CI #300](https://github.com/m-hassan00096/kids-area-api/actions/runs/47448739635) exact reviewed head `009d0968753f35ae728e45731e78e0cbab4bb356`, 7/7 successful. [Foundation](https://github.com/m-hassan00096/kids-area-api/actions/runs/47448739635/job/145444782845): 683 tests / 81,898 assertions, native test_exit=0 cores=0 frame_failures=0, Pint 516 files, locked Composer audit no advisories. [Groups](https://github.com/m-hassan00096/kids-area-api/actions/runs/47448739635/job/145444782778): API 5/811, concurrency 5/861, faults 5/280, performance 3/6,545, prior focused checks and Pint 189 files successful. PR #29 marked ready and merged into develop `4e9bed0746e7ab6fbbdce80e0af319d93df0497b`. Verified exact merge parents previous develop `33d5fb29eaac9e5bd29278bc56c2273cb9e52f12` and tested head; reviewed and merged tree identical `d9871dfacd0e68666c33216ab0ce6031e0f8ca73`; Git comparison zero changed files. [Definitive T40 closure](https://github.com/m-hassan00096/kids-area-api/pull/29#issuecomment-7437252421). **40/40 tasks and 18/18 ACs closed** for F02. No separate post-merge CI or production deployment claimed. Real host/backup/restore/mixed-user constraints and F03/F04/deferred owner integrations remain separate. This later documentation-only reconciliation records the actual historical closure and does not alter the merged implementation.
+
+### F03 business direction and written spec — 2026-12-06
+
+User reviewed the eight proposed F03 decisions and instructed autonomous continuation ("كمل انت يلا"). The scope direction is recorded in [Activities reference](../03-modules/activities.md) and [F03 spec](../../specs/activities/class-calendar-rolling-synchronization/spec.md), exact transport refinements proposed for written spec review: required inclusive date filters <=31 local days; combined actual/expected resource, null id/status for missing; consistent read-only projection with original-week identity suppression even outside date/filter; one-group atomic missing-only future 60-day synchronization, no past backfill; single ordinary groupId/slotKey/occurrenceWeek materialization with idempotent existing-ID acknowledgement; actual/expected filtering and global totals, explicit workload limit to finalize/measure in plan; four independent capabilities, one-time additive grants; expected 21 migrations/61 routes/52 definitions/20 selectors/nine essentials, no new schema/package proposed. 17 acceptance criteria Not Run. Do not claim written requirements are implemented. Concrete range/paging/order/response refinements and proposed error codes require spec/plan review.
+
+Source inspection at exact merged develop: F02 ClassGenerationService::candidates is future rolling horizon only, ::nominal resolves earliest original-week occurrence, existing ::plan is update/delete-capable and unsuitable for naive missing-only sync. ActivityMutation allowlists prior writes and returns void; plan review for result/authority/readiness extension. GroupMutationContext loads history-related employee/config facts; bounded work needs measurement without unsafe lock narrowing. Actual uq_ac_occurrence and uq_act_class_employee, ix_ac_group_start/ix_ac_start_status/ix_act_employee_class exist. Read-only snapshot pattern in ActivityGroupsQuery. No F03 routes/files existed at baseline. F02 maximum Manager hold ~1.5s measured #299; real host/backup/restore/mixed-user release gate remains separate.
+
+Next: review written F03 spec, then separately review technical plan (identity merge/suppression/pagination and bounded history work, current activation/mutation/result contract and proof, exact limits/error and benchmark plan), then tasks. Keep documentation changes on dedicated docs branch; explicitly approve docs merge and implementation separately. No code, schema, grants, packages, F03 tests or production changes. Earlier F02 entries retained as historical observations; closure above supersedes their pending statements.
+
+## Historical F02 final documentation reconciliation and merge gate (2026-12-05)
 
 ### T38/T39 final implementation review — 2026-12-05 (Africa/Cairo)
 
