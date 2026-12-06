@@ -1,13 +1,23 @@
 # Kids Area - Conversation Handoff
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
-> Purpose: Resume Activities F03 Class Calendar & Rolling Synchronization specification review after verified F02 closure.
-> Status: F02 40/40 tasks, 18/18 ACs closed; PR #29 explicitly merged into develop 4e9bed0, CI #300 7/7, identical reviewed/merged tree. F03-D01–D08 direction reviewed and user authorized continuation; written F03 spec for review, plan/tasks and all F03 tests Not Run. Documentation PR only; no new merge, implementation or production authorization. Section 0 current.
+> Purpose: Resume Activities F03 technical plan review after written specification and verified F02 closure.
+> Status: F02 40/40 tasks and 18/18 ACs closed via PR #29/CI #300. F03 spec and proposed technical plan authored on draft PR #30; exact TP-R01–R08/transport/limits review and ordered tasks next. All 17 F03 ACs Not Run. No implementation, merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F03 specification review (2026-12-06)
+## 0. CURRENT NEXT STEP — Activities F03 technical plan review (2026-12-06)
+
+### F03 technical plan submitted — 2026-12-06
+
+User instructed continuation after F03 specification. Reviewed live draft PR #30 spec head 721ec52fcbb5f3eafc5fa4b73613c8d7ed373abd, unchanged develop 4e9bed0; CI #301 initially six module jobs successful and Foundation full PHPUnit running. New [plan.md](../../specs/activities/class-calendar-rolling-synchronization/plan.md) proposes TP01–TP12 / TP-R01–R08; spec links it and remains review-stage. Actual source inspected: F02 generation nominal/candidates/plan/loadLocked/persistLocked, GroupCalendar, GroupMutationContext, ScheduleConflictService, finite TrainerEligibility::snapshotLocked, ActivityMutation current void/result and exact lock/error boundary, Groups read snapshot, real F02 indexes, Identity activation/grant/seed/bootstrap and prior exact-key assumptions, strict input and privacy middleware. No F03 code/schema or tests executed.
+
+Technical proposals: actual-only SQL count/page/links <=3 domain SELECTs (detail <=2); capped combined/missing-only compact-reference merge and global sort/total/page after unfiltered-by-display tuple suppression, one primary read-only RR snapshot, hydrate <=100 page rows. Local UTC range computed from transition segments, full original-week lookaround and shared nominal selection. Proposed mixed caps 31 days/6 weeks, 500 groups, 6k/12k scoped schedule/member versions, 20k nominal and combined refs, 500 tuple chunks, 36k version-week and 400k member-date checks, explicit 409/no clipping. Write one group at a time, F03 insertion-only context under existing Manager/authority/parent/group/sorted Employee locks, current clock after locks, finite relevant candidate dates/contracts/conflicts and no historical backfill or existing rewrite; proposed 1k keys/10k new links, scoped 1k/500 versions, 6k contracts/20k conflict result bounds and 500 chunks. Narrow lock scope and caps require source proof, real native tests and review; no unapproved mutex redesign. Four class permissions, existing identity marker/provisioning pattern, exact fresh/prior grant compatibility, target 21/61/52/20/nine. Actual EXPLAIN/ANALYZE, real MySQL/HTTP/CSRF, concurrency/fault/perf, full regression, guarded test profile. Candidate eighth guarded CI job, 96 MiB managed peak measurement target, no production SLA. Real F02 #299 max manager hold ~1.5s remains release risk. No new dependency/schema/index proposed until measured evidence and explicit review.
+
+Next review spec and plan (especially raw transport, projection caps and narrower insert-only lock proof), prepare ordered tasks.md and AC mapping, then exact documentation-head CI/explicit docs merge and separate implementation authorization. Keep PR #30 draft; no runtime modifications. Earlier notes below are historical.
+
+## F02 closure and F03 specification checkpoint (2026-12-06)
 
 ### F02 final T40 closure — 2026-12-05 (Africa/Cairo)
 
