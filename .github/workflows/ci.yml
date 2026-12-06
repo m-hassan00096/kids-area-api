@@ -985,7 +985,16 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_activation_transition_matrix_preserves_prior_features_and_fails_closed' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_native_marker_rejection_rolls_back_seven_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_native_marker_rejection_rolls_back_eight_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           php artisan test --filter=GroupsProvisioningTest
+
+      - name: Verify native class provisioning contention and shared cache
+        run: |
+          vendor/bin/phpunit --list-tests --filter='overlapping_classes_provision_and_seed|classes_shared_native_permission_cache' > "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_classes_provision_and_seed_serialize_once' "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_classes_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          php artisan test --filter='overlapping_classes_provision_and_seed|classes_shared_native_permission_cache'
       - name: Verify Groups mutation boundary through guarded native HTTP
         env:
           KIDS_TEST_HTTP_REPORT_PROFILE: '1'

@@ -331,6 +331,67 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         $this->assertSame($before, $this->fingerprint());
     }
 
+    public function test_classes_native_marker_rejection_rolls_back_eight_grants_and_cache(): void
+    {
+        [$manager] = $this->legacy();
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertTrue(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+        $before = $this->fingerprint();
+        app(PermissionRegistrar::class)->getPermissions();
+        $connection = DB::connection();
+        $wait = (int) $connection->selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS value')->value;
+        $armed = true;
+        $connection->beforeExecuting(function (string $query, array $bindings) use ($connection, &$armed): void {
+            $sql = strtolower(str_replace(chr(96), '', $query));
+            if (! $armed || ! str_starts_with($sql, 'insert into identity_feature_provisions')
+                || ! in_array(ActivitiesClassesActivation::FEATURE_KEY, $bindings, true)) {
+                return;
+            }
+            $armed = false;
+            $pdo = $connection->getPdo();
+            $this->assertTrue($pdo->inTransaction());
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM role_has_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.name LIKE ?');
+            $stmt->execute(['activities.classes.%']);
+            $this->assertSame(8, (int) $stmt->fetchColumn());
+            $stmt = $pdo->prepare('INSERT INTO identity_feature_provisions(feature_key, completed_at) VALUES (?, ?)');
+            $stmt->execute([ActivitiesClassesActivation::FEATURE_KEY, '2026-11-30 00:00:00']);
+        });
+        try {
+            app(ProvisionActivityClassesCatalogueAction::class)->execute();
+            $this->fail('Expected native duplicate marker rejection.');
+        } catch (QueryException $failure) {
+            $this->assertSame(1062, (int) ($failure->errorInfo[1] ?? 0));
+        }
+        $this->assertFalse($armed);
+        $this->assertSame($before, $this->fingerprint());
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertSame($wait, (int) DB::selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS value')->value);
+        $this->assertNull(DB::table('identity_feature_provisions')->where('feature_key', ActivitiesClassesActivation::FEATURE_KEY)->first());
+        $this->assertNotContains('activities.classes.show', $this->keys($manager));
+        $this->assertTrue(app(ProvisionActivityClassesCatalogueAction::class)->execute());
+    }
+
+    public function test_classes_lost_commit_acknowledgement_is_uncertain_and_never_regrants(): void
+    {
+        [$manager] = $this->legacy();
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertTrue(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+        $connection = DB::connection();
+        $oldId = (int) $connection->selectOne('SELECT CONNECTION_ID() AS id')->id;
+        $fault = new AuthenticationCommitFault($connection->getPdo(), $connection);
+        $connection->setPdo($fault);
+        $this->refuse('IDENTITY_CLASSES_PROVISION_UNCERTAIN', fn () => app(ProvisionActivityClassesCatalogueAction::class)->execute());
+        $this->assertSame(1, $fault->commits);
+        $this->assertNull($connection->getRawPdo());
+        $this->assertNotSame($oldId, (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
+        $this->assertNotNull(DB::table('identity_feature_provisions')->where('feature_key', ActivitiesClassesActivation::FEATURE_KEY)->first());
+        $this->assertEqualsCanonicalizing(ActivityPermissions::classKeys(), array_values(array_intersect(ActivityPermissions::classKeys(), $this->keys($manager))));
+        $manager->fresh()->revokePermissionTo('activities.classes.synchronize');
+        $before = $this->fingerprint();
+        $this->assertFalse(app(ProvisionActivityClassesCatalogueAction::class)->execute());
+        $this->assertSame($before, $this->fingerprint());
+    }
+
     private function legacy(bool $withFounder = true): array
     {
         $manager = Role::create(['name' => 'manager', 'guard_name' => 'web', 'is_active' => true]);
