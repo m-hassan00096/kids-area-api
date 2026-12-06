@@ -24,6 +24,25 @@ final class ActivityPermissions
 
     public const GROUP_RECEPTION = ['activities.groups.index', 'activities.groups.show'];
 
+    public const CLASS_CATALOGUE = [
+        'activities.classes.index' => 'عرض قائمة حصص الأنشطة',
+        'activities.classes.show' => 'عرض تفاصيل حصة النشاط',
+        'activities.classes.store' => 'تسجيل حصة نشاط مجدولة',
+        'activities.classes.synchronize' => 'مزامنة حصص مجموعة النشاط',
+    ];
+
+    public const CLASS_RECEPTION = [
+        'activities.classes.index',
+        'activities.classes.show',
+        'activities.classes.store',
+        'activities.classes.synchronize',
+    ];
+
+    public static function classKeys(): array
+    {
+        return array_keys(self::CLASS_CATALOGUE);
+    }
+
     public static function groupKeys(): array
     {
         return array_keys(self::GROUP_CATALOGUE);

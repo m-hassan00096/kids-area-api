@@ -16,6 +16,7 @@ use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
+use Modules\Identity\Services\ActivitiesClassesActivation;
 use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\EmployeesActivation;
 use Modules\Identity\Services\EmploymentContractsActivation;
@@ -155,6 +156,9 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
     {
         $this->legacy();
         $activation = app(ActivitiesGroupsActivation::class);
+        $classes = app(ActivitiesClassesActivation::class);
+        $this->assertFalse($classes->readyForRead());
+        $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $classes->requireReadyForRead());
         // Guarded disposable MySQL only: remove in reverse FK order.
         foreach (array_reverse(self::TABLES) as $table) {
             Schema::drop($table);
@@ -175,7 +179,28 @@ class GroupsProvisioningTest extends IdentityDatabaseTestCase
         $activation->requireReadyForRead();
         $this->assertTrue($activation->readyForRead());
         $this->assertTrue($this->dependencySchema());
+        $this->assertFalse($classes->readyForRead());
+        DB::transaction(function () use ($classes): void {
+            app(IdentityMutex::class)->lock();
+            $classes->assertPrerequisites();
+            $this->assertFalse($classes->completed());
+            $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $classes->requireCompleted());
+
+            // Synthetic marker only to exercise the independent readiness
+            // gate in this existing guarded schema-transition fixture.
+            DB::table('identity_feature_provisions')->insert([
+                'feature_key' => ActivitiesClassesActivation::FEATURE_KEY,
+                'completed_at' => now(),
+            ]);
+            $this->assertTrue($classes->completed());
+        });
+        $this->assertTrue($classes->readyForRead());
         DB::statement('ALTER TABLE activity_groups DROP CHECK chk_ag_capacity');
+        $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $classes->readyForRead());
+        DB::transaction(function () use ($classes): void {
+            app(IdentityMutex::class)->lock();
+            $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $classes->requireCompleted());
+        });
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $activation->readyForRead());
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $this->dependencySchema());
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => app(ProvisionActivityGroupsCatalogueAction::class)->execute());

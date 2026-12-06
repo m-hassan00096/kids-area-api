@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 documentation PR #30 merged and tree verified; implementation branch created and first pure calendar checkpoint authored. T01–T03 verified (3/42), T04/T05 and T11/T12 pending; all 17 F03 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; implementation draft PR #31, T01–T04 verified (4/42). Calendar focused CI #305 step passed, full regression pending at inspection; module-owned F03 permission/activation building blocks authored without catalogue/seed/bootstrap/command cutover. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 permission/activation building blocks — 2026-12-06
+
+Draft [PR #31](https://github.com/m-hassan00096/kids-area-api/pull/31) verified on first implementation head c2043bc4fcd1721e5dc0c0a20a67f5af82170156, [CI #305](https://github.com/m-hassan00096/kids-area-api/actions/runs/47647270480) in progress, focused calendar step successful in Groups job 146074969572. T04 closed, 4/42 verified. Reviewed exact F03 plan/tasks and existing Groups/Employees/Contracts grant services, seed/bootstrap, scope, staged founder-less fixtures. Authored module class definitions, ActivitiesClassesActivation (reuses Groups readiness), independent grant service, reviewed provision Action/Command and Arabic diagnostics; class catalogue aggregate and seed/bootstrap/command registration intentionally unchanged until coherent cutover with prior-stage tests. No grant, new DDL/reset, route or package. Pure definitions test and existing guarded Groups provisioning transition matrix extended for missing/synthetic class marker and prerequisite failure. Synthetic marker is readiness evidence only. T05/T06–T10/T11–T12 remain pending verified evidence, all 17 ACs Not Run. Next: exact-head CI, global catalogue/activation integration and affected historical fixture assertions, full native provisioning tests then capability/privacy and calendar. No new protected setup, implementation merge or production action.
 
 ### Documentation merged and first implementation checkpoint
 
