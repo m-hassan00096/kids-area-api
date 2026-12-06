@@ -346,6 +346,117 @@ final class ClassesReadTest extends IdentityDatabaseTestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public function test_schedule_scope_sentinel_rejects_6001_versions_and_narrow_scope_succeeds(): void
+    {
+        [$activity, $group, , $trainers] = $this->fixture();
+        $this->member($group, $trainers[0], '2027-01-03', null);
+        $this->projectionGroups($activity, 120, 50);
+        $this->assertSame(6001, DB::table('activity_group_schedules')->count());
+        $base = self::RANGE.'&filter[isMaterialized]=0';
+        $this->calendarConflict(fn () => $this->mixed($base), 'CLASS_CALENDAR_LIMIT');
+        $this->assertSame(0, DB::transactionLevel());
+        [$narrow, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[groupId]='.$group), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(1, $narrow['pagination']['total']);
+        $this->assertSame(0, DB::table('activity_classes')->count());
+    }
+
+    public function test_membership_scope_sentinel_rejects_12001_versions_and_narrow_scope_succeeds(): void
+    {
+        [$activity, $group, , $trainers] = $this->fixture();
+        $this->member($group, $trainers[0], '2027-01-03', null);
+        $ids = $this->projectionGroups($activity, 400, 1);
+        $job = DB::table('jobs')->insertGetId(['name' => 'Synthetic membership scope job']);
+        for ($i = 2; $i < 10; $i++) {
+            $trainers[] = DB::table('employees')->insertGetId([
+                'job_id' => $job, 'name' => 'Synthetic scope trainer '.$i, 'attendance_type' => 2,
+            ]);
+        }
+        $memberships = [];
+        foreach ($ids as $id) {
+            foreach ($trainers as $trainer) {
+                foreach ([['2027-01-03', '2027-01-10'], ['2027-01-10', '2027-01-17'], ['2027-01-17', null]] as [$from, $to]) {
+                    $memberships[] = ['group_id' => $id, 'employee_id' => $trainer, 'effective_from' => $from, 'effective_to' => $to];
+                }
+            }
+        }
+        foreach (array_chunk($memberships, 500) as $chunk) {
+            DB::table('activity_group_trainers')->insert($chunk);
+        }
+        unset($memberships);
+        $this->assertSame(12001, DB::table('activity_group_trainers')->count());
+        $base = 'filter[dateFrom]=2027-01-03&filter[dateTo]=2027-01-30&filter[isMaterialized]=0';
+        $this->calendarConflict(fn () => $this->mixed($base), 'CLASS_CALENDAR_LIMIT');
+        $this->assertSame(0, DB::transactionLevel());
+        [$narrow, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[groupId]='.$group), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(4, $narrow['pagination']['total']);
+        $this->assertSame(0, DB::table('activity_classes')->count());
+    }
+
+    public function test_nominal_identity_sentinel_refuses_before_suppression_and_hydration(): void
+    {
+        [$activity, $group, , $trainers] = $this->fixture();
+        $this->member($group, $trainers[0], '2027-01-03', null);
+        $ids = $this->projectionGroups($activity, 201, 25);
+        $memberships = [];
+        foreach ($ids as $id) {
+            $memberships[] = ['group_id' => $id, 'employee_id' => $trainers[0], 'effective_from' => '2027-01-03'];
+        }
+        DB::table('activity_group_trainers')->insert($memberships);
+        $this->assertSame(5026, DB::table('activity_group_schedules')->count());
+        // Four full original weeks, 5,026 slots: 20,104 nominal identities,
+        // with all group/schedule/membership sentinel limits still in range.
+        $base = 'filter[dateFrom]=2027-01-03&filter[dateTo]=2027-01-30&filter[isMaterialized]=0';
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+        $before = count($connection->getQueryLog());
+        try {
+            $this->calendarConflict(fn () => $this->mixed($base), 'CLASS_CALENDAR_LIMIT');
+            $sql = array_map(static fn (array $query): string => strtolower($query['query']), array_slice($connection->getQueryLog(), $before));
+            $this->assertCount(4, $sql);
+            foreach ($sql as $statement) {
+                $this->assertStringNotContainsString('activity_classes', $statement);
+                $this->assertStringNotContainsString('employees', $statement);
+            }
+        } finally {
+            $connection->disableQueryLog();
+            $connection->flushQueryLog();
+        }
+        $this->assertSame(0, DB::transactionLevel());
+        [$narrow, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[groupId]='.$group), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(4, $narrow['pagination']['total']);
+        $this->assertSame(0, DB::table('activity_classes')->count());
+    }
+
+    /** Bounded synthetic scope fixture; only used after the inherited CI guard. */
+    private function projectionGroups(int $activity, int $count, int $slotsPerGroup): array
+    {
+        $groups = [];
+        for ($i = 0; $i < $count; $i++) {
+            $groups[] = ['activity_id' => $activity, 'name' => 'Synthetic expanded scope '.$i, 'start_date' => '2027-01-03'];
+        }
+        DB::table('activity_groups')->insert($groups);
+        $ids = DB::table('activity_groups')->where('name', 'like', 'Synthetic expanded scope %')->orderBy('id')->pluck('id')->all();
+        $this->assertCount($count, $ids);
+        $slots = [];
+        foreach ($ids as $id) {
+            for ($i = 0; $i < $slotsPerGroup; $i++) {
+                $slots[] = [
+                    'group_id' => $id, 'slot_key' => (string) Str::uuid(), 'day_of_week' => intdiv($i, 8),
+                    'start_time' => sprintf('%02d:00:00', 8 + $i % 8), 'end_time' => sprintf('%02d:00:00', 9 + $i % 8),
+                    'effective_from' => '2027-01-03',
+                ];
+            }
+        }
+        foreach (array_chunk($slots, 500) as $chunk) {
+            DB::table('activity_group_schedules')->insert($chunk);
+        }
+
+        return $ids;
+    }
+
     public function test_calendar_budget_limits_are_inclusive_and_fail_at_plus_one(): void
     {
         $limits = [

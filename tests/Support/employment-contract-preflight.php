@@ -125,7 +125,7 @@ requireContractPreflight(count(PermissionCatalogue::keys()) === 52
     && count(array_diff(PermissionCatalogue::keys(), EmployeesPermissions::contractKeys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 37
     && count(EmployeesPermissions::contractKeys()) === 6 && count($providers) === 20
     && isset($providers['compensationTypes'], $providers['contractStatuses'], $providers['groups'], $providers['activeGroups'], $providers['trainers'])
-    && count($app->make('router')->getRoutes()) === 57, 'Unexpected current F03 runtime inventory.');
+    && count($app->make('router')->getRoutes()) === 59, 'Unexpected current F03 runtime inventory.');
 $snapshot = static function () use ($db, $baselineTables): array {
     $state = [];
     foreach ($baselineTables as $table) {
@@ -142,7 +142,7 @@ $before = $snapshot();
 foreach ($baselineTables as $table) {
     requireContractPreflight($before[$table]['count'] === ($table === 'migrations' ? 15 : 0), 'Unexpected baseline rows.');
 }
-emitContractPreflight('CONTRACT_PREFLIGHT_BASELINE', ['migrations' => $expectedMigrations, 'tables' => $baselineTables, 'historicalRoutes' => 46, 'routes' => 57, 'definitions' => 37, 'currentDefinitions' => 52, 'historicalProviders' => 15, 'providers' => 20]);
+emitContractPreflight('CONTRACT_PREFLIGHT_BASELINE', ['migrations' => $expectedMigrations, 'tables' => $baselineTables, 'historicalRoutes' => 46, 'routes' => 59, 'definitions' => 37, 'currentDefinitions' => 52, 'historicalProviders' => 15, 'providers' => 20]);
 
 // Reviewed candidate DDL only; not a registered migration.
 $db->statement(<<<'SQL'

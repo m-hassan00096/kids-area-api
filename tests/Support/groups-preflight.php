@@ -126,7 +126,7 @@ requireGroupsPreflight(count(PermissionCatalogue::keys()) === 52
     && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::classKeys())) === 48
     && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43 && count($providers) === 20
     && isset($providers['groups'], $providers['activeGroups'], $providers['trainers'])
-    && count(EmployeesActivation::targetEssential()) === 9 && count($app->make('router')->getRoutes()) === 57, 'Unexpected groups baseline runtime inventory.');
+    && count(EmployeesActivation::targetEssential()) === 9 && count($app->make('router')->getRoutes()) === 59, 'Unexpected groups baseline runtime inventory.');
 $snapshot = static function () use ($db, $baselineTables): array {
     $state = [];
     foreach ($baselineTables as $table) {
@@ -143,7 +143,7 @@ $before = $snapshot();
 foreach ($baselineTables as $table) {
     requireGroupsPreflight($before[$table]['count'] === ($table === 'migrations' ? 16 : 0), 'Unexpected baseline rows.');
 }
-emitGroupsPreflight('GROUPS_PREFLIGHT_BASELINE', ['migrations' => count($expectedMigrations), 'tables' => count($baselineTables), 'historicalRoutes' => 52, 'routes' => 57, 'definitions' => 43, 'currentDefinitions' => 52, 'historicalProviders' => 17, 'providers' => 20, 'essentials' => 9]);
+emitGroupsPreflight('GROUPS_PREFLIGHT_BASELINE', ['migrations' => count($expectedMigrations), 'tables' => count($baselineTables), 'historicalRoutes' => 52, 'routes' => 59, 'definitions' => 43, 'currentDefinitions' => 52, 'historicalProviders' => 17, 'providers' => 20, 'essentials' => 9]);
 
 // Exact candidate CREATEs from reviewed plan.md; not registered migrations.
 emitGroupsPreflight('GROUPS_PREFLIGHT_CREATE', ['table' => 'activity_groups']);

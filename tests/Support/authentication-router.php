@@ -830,6 +830,7 @@ $rolesReads = 0;
 $rolesTargetReads = 0;
 $activityReads = 0;
 $groupReads = 0;
+$classNameReads = 0;
 $groupWrites = 0;
 $classWrites = 0;
 $classTrainerWrites = 0;
@@ -856,7 +857,7 @@ $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$readinessShapeReads, &$authorityShapeReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$classNameReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$readinessShapeReads, &$authorityShapeReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -944,6 +945,12 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     $customerUpdate = str_starts_with($sql, 'update customers set ');
     if ($customerInsert || $customerUpdate || str_starts_with($sql, 'delete from customers ')) {
         $customerWrites++;
+    }
+    // Shape-only F03 expected-page hydration counter; other domain SELECTs
+    // already enter the shared Groups counters. Keep auth/readiness separate.
+    if ($request->is('api/v1/activity-classes', 'api/v1/activity-classes/*')
+        && str_starts_with($sql, 'select id, name from employees where id in (')) {
+        $classNameReads++;
     }
     // Shape-only Groups counters; no names, bindings or private data.
     if (str_starts_with($sql, 'select') && preg_match('/\bfrom activity_(?:groups|group_trainers|group_schedules|classes|class_trainers)\b/', $sql) === 1) {
@@ -1342,6 +1349,7 @@ $response->headers->set('X-Test-Roles-Reads', (string) $rolesReads);
 $response->headers->set('X-Test-Roles-Target-Reads', (string) $rolesTargetReads);
 $response->headers->set('X-Test-Activity-Reads', (string) $activityReads);
 $response->headers->set('X-Test-Group-Reads', (string) $groupReads);
+$response->headers->set('X-Test-Class-Domain-Reads', (string) ($groupReads + $classNameReads));
 $response->headers->set('X-Test-Group-Writes', (string) $groupWrites);
 $response->headers->set('X-Test-Class-Writes', (string) $classWrites);
 $response->headers->set('X-Test-Class-Trainer-Writes', (string) $classTrainerWrites);
@@ -1456,6 +1464,9 @@ if ($inspect) {
     $employeeVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs|employment_contracts)\b/i', $query[0]) === 1)
         || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?(employees|jobs|employment_contracts)\b/i', $query['query']) === 1);
     $response->headers->set('X-Test-Employees-Sensitive-Query-Visible', $employeeVisible ? '1' : '0');
+    $classVisible = collect($queries)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?activity_(?:groups|group_schedules|group_trainers|classes|class_trainers)\b/i', $query[0]) === 1)
+        || collect($queryLog)->contains(fn ($query) => preg_match('/\b(?:from|into|update)\s+\x60?activity_(?:groups|group_schedules|group_trainers|classes|class_trainers)\b/i', $query['query']) === 1);
+    $response->headers->set('X-Test-Classes-Sensitive-Query-Visible', $classVisible ? '1' : '0');
     $response->headers->set('X-Test-Employees-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Employees lock timeout restoration failed.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Restore-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Family lock timeout restoration failed.') ? '1' : '0');
     $response->headers->set('X-Test-Family-Cleanup-Warning', collect($logs)->contains(fn ($log) => $log[0] === 'Child photo lifecycle retained file.') ? '1' : '0');

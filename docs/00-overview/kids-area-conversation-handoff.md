@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T17 verified (17/42) after CI #311 success 7/7. T18/T19 bounded expected projection/global pagination and guarded tests authored; exact new head CI pending. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T19 verified (19/42) after CI #312 success 7/7. T20 protected GET routes/controller and T21 native/physical scope sentinel tests authored; latest CI pending. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 protected native calendar read APIs checkpoint — 2026-12-06
+
+[CI #312](https://github.com/m-hassan00096/kids-area-api/actions/runs/47690430758), exact 3e2e3e25c8da12c034534dc7f733e7ca113706d7, success 7/7; Foundation 797/85,815 native exit=0 cores=0 frame_failures=0, Groups ClassesInput59/224 ClassesRead10/724 and all F02 regressions/Pint passed. T18/T19 verified, 19/42. On Draft PR #31 authored T20 thin ActivityClassesController and exactly two protected GET routes with prepared request/query/resource, independent class capability, stateful Sanctum/staff chain and safe scalar target. Current inventory 59 routes expected, prior historical baselines preserved; no POST routes yet. T21 three guarded native ClassesApiHttpTest cases for exact mixed/actual/detail envelope/flags/pagination, no-write/no-store/SQL privacy and shape-only SELECT counts, independent roles and stale session/readiness/transport refusals, native cap/narrow success. Extended existing read tests for physical 6,001 schedule, 12,001 membership and >20k nominal identity caps. Uses only approved guarded synthetic CI fixture infrastructure; explicit native crash/discovery/Pint coverage in existing Groups job. No new reset target, migration/index/package/Select/real grants or deployment. Latest exact-head CI not verified; T20/T21 remain open, all 17 ACs Not Run. Next verify exact CI then T22–T25 transaction and owner lock/eligibility/conflict proof, followed by missing-only POSTs. T29 full session/CSRF, T33 concurrent snapshot and T35/T36 performance gates remain. No implementation merge or production action.
 
 ### F03 mixed and expected-only calendar projection checkpoint — 2026-12-06
 

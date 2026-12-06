@@ -1,0 +1,320 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Modules\Activities\Http\Middleware\RequireActivityClassesCapability;
+use Modules\Identity\Http\Middleware\RequireStaffSession;
+use Modules\Identity\Http\Middleware\RequireStatefulBrowser;
+use Modules\Identity\Models\Role;
+use Modules\Identity\Services\ActivitiesClassesActivation;
+use Tests\Support\ActivityHttpFixtures;
+use Tests\Support\AuthenticationHttpResponse;
+
+final class ClassesApiHttpTest extends AuthenticationHttpTestCase
+{
+    use ActivityHttpFixtures;
+
+    private const URL = '/api/v1/activity-classes';
+
+    private const RANGE = 'filter%5BdateFrom%5D=2027-01-03&filter%5BdateTo%5D=2027-01-09';
+
+    private const INSPECT = ['headers' => ['X-Identity-Test-Inspect' => '1']];
+
+    public function test_registered_calendar_pages_actual_and_expected_rows_without_domain_writes_or_private_data(): void
+    {
+        $actor = $this->user('Classes.Read.Reception', 'reception');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($actor->username)->status);
+        [$activity, $group, $other, $trainers, $schedule, $slot] = $this->fixture();
+        $moved = $this->ordinary($group, $schedule, $slot, '2027-05-01 06:00:00');
+        $monday = $this->slot($group, 1);
+        $wednesday = $this->slot($group, 3);
+        $otherMonday = $this->slot($other, 1);
+        $this->membership($group, $trainers[0], '2027-01-03', '2027-01-05');
+        $this->membership($group, $trainers[1], '2027-01-05');
+        $this->membership($other, $trainers[0], '2027-01-03');
+
+        $early = $this->exceptional($other, '2027-01-03 05:00:00', 1);
+        $tie = $this->exceptional($group, '2027-01-04 06:00:00', 0);
+        foreach ([$moved, $early, $tie] as $id) {
+            DB::table('activity_class_trainers')->insert(['class_id' => $id, 'employee_id' => $trainers[1]]);
+        }
+        $before = $this->snapshot();
+        $base = self::URL.'?'.self::RANGE;
+
+        $response = $browser->request('GET', $base, options: self::INSPECT);
+        $all = $this->data($response, 8);
+        $this->assertSame(['total' => 5, 'currentPage' => 1, 'perPage' => 15, 'lastPage' => 1], $all['pagination']);
+        $this->assertSame([$early, $tie, null, null, null], array_column($all['items'], 'id'));
+        $this->assertSame([null, null, $monday, $otherMonday, $wednesday], array_column($all['items'], 'slotKey'));
+        $this->assertSame([
+            'id' => null,
+            'activity' => ['id' => $activity, 'name' => 'Synthetic disabled calendar activity'],
+            'group' => ['id' => $group, 'name' => 'Synthetic disabled calendar group'],
+            'trainers' => [['id' => $trainers[0], 'name' => 'Synthetic trainer A']],
+            'startsAt' => '2027-01-04T06:00:00Z',
+            'endsAt' => '2027-01-04T07:00:00Z',
+            'status' => null, 'isExceptional' => false, 'isMaterialized' => false,
+            'slotKey' => $monday, 'occurrenceWeek' => '2027-01-03',
+        ], $all['items'][2]);
+        $this->assertSame([['id' => $trainers[1], 'name' => 'Synthetic trainer B']], $all['items'][4]['trainers']);
+        $this->assertTrue($all['items'][1]['isExceptional']);
+        $this->assertTrue($all['items'][1]['isMaterialized']);
+        $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+        $this->assertSame('0', $response->header('X-Test-Employees-Sensitive-Query-Visible'));
+        foreach (['scheduleId', 'schedule_id', 'employee_id', 'phone', 'email', 'salary', 'monthlyPrice', 'hourlyRate', '12345.67', '45678.90', 'createdAt', 'updatedAt', 'created_at', 'userId', 'contractId'] as $private) {
+            $this->assertStringNotContainsString($private, $response->body);
+        }
+
+        $items = [];
+        foreach ([1, 2, 3] as $page) {
+            $response = $browser->request('GET', $base.'&perPage=2&page='.$page);
+            $data = $this->data($response);
+            $this->assertLessThanOrEqual(8, (int) $response->header('X-Test-Class-Domain-Reads'));
+            $this->assertSame(['total' => 5, 'currentPage' => $page, 'perPage' => 2, 'lastPage' => 3], $data['pagination']);
+            array_push($items, ...$data['items']);
+        }
+        $this->assertSame($all['items'], $items);
+        $this->assertSame(array_slice($items, 2), $this->data($browser->request('GET', $base.'&filter%5BisMaterialized%5D=0'), 5)['items']);
+        $this->assertSame(array_slice($items, 0, 2), $this->data($browser->request('GET', $base.'&filter%5BisMaterialized%5D=1'), 3)['items']);
+        $this->assertSame(array_slice($items, 2, 2), $this->data($browser->request('GET', $base.'&filter%5BtrainerId%5D='.$trainers[0]), 6)['items']);
+        $this->assertSame([$items[0], $items[1], $items[4]], $this->data($browser->request('GET', $base.'&filter%5BtrainerId%5D='.$trainers[1]))['items']);
+        $this->assertSame([$items[0]], $this->data($browser->request('GET', $base.'&filter%5Bstatus%5D=1'), 3)['items']);
+        $this->assertSame([], $this->data($browser->request('GET', $base.'&filter%5Bstatus%5D=0&filter%5BisMaterialized%5D=0'), 0)['items']);
+        $this->assertSame([], $this->data($browser->request('GET', $base.'&filter%5BisMaterialized%5D=1&filter%5BgroupId%5D='.PHP_INT_MAX), 1)['items']);
+        $this->assertSame([], $this->data($browser->request('GET', $base.'&page='.PHP_INT_MAX), 5)['items']);
+
+        $this->assertSame($items[0], $this->data($browser->request('GET', self::URL.'/'.$early), 2));
+        $cancelled = $this->data($browser->request('GET', self::URL.'/'.$moved, options: self::INSPECT), 2);
+        $this->assertSame(2, $cancelled['status']);
+        $this->assertSame($slot, $cancelled['slotKey']);
+        $this->assertSame('2027-01-03', $cancelled['occurrenceWeek']);
+        $this->assertSame('2027-05-01T06:00:00Z', $cancelled['startsAt']);
+        $this->assertSame([['id' => $trainers[1], 'name' => 'Synthetic trainer B']], $cancelled['trainers']);
+
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_registered_reads_enforce_independent_capabilities_live_sessions_readiness_and_exact_transport(): void
+    {
+        $server = $this->server();
+        $manager = $this->browser($server);
+        $actor = $this->user('Classes.Access.Manager');
+        $this->assertSame(200, $manager->login($actor->username)->status);
+        [, $group, , $trainers, $schedule, $slot] = $this->fixture();
+        $this->membership($group, $trainers[0], '2027-01-03');
+        $id = $this->ordinary($group, $schedule, $slot, '2027-01-03 06:00:00');
+        $base = self::URL.'?'.self::RANGE;
+        $detail = self::URL.'/'.$id;
+        $before = $this->snapshot();
+        $anonymous = $this->browser($server);
+        $this->error($anonymous->request('GET', $base), 401, 0);
+        $this->error($anonymous->request('GET', $detail), 401, 0);
+        $this->error($manager->request('GET', $base, options: ['headers' => ['Origin' => 'https://untrusted.example.test']]), 403, 0);
+        foreach (['index', 'show', 'store', 'synchronize'] as $capability) {
+            $role = Role::create(['name' => 'Classes only '.$capability, 'guard_name' => 'web']);
+            $role->givePermissionTo('activities.classes.'.$capability);
+            $staff = $this->user('Classes.Only.'.$capability, $role->name);
+            $browser = $this->browser($server);
+            $this->assertSame(200, $browser->login($staff->username)->status);
+            foreach (['index' => $base, 'show' => $detail] as $required => $path) {
+                $response = $browser->request('GET', $path);
+                if ($required === $capability) {
+                    $this->data($response);
+                } else {
+                    $this->error($response, 403, 0);
+                    $this->assertSame('0', $response->header('X-Test-Group-Ready-Checks'));
+                }
+            }
+            $this->error($browser->request('GET', self::URL.'/999999'), $capability === 'show' ? 404 : 403, $capability === 'show' ? 1 : 0);
+            $role->revokePermissionTo('activities.classes.'.$capability);
+            $this->error($browser->request('GET', $base), 403, 0);
+            DB::table('users')->where('id', $staff->id)->increment('auth_version');
+            $this->error($browser->request('GET', $detail), 401, 0);
+        }
+
+        foreach ([
+            self::URL, $base.'&page=1&%70age=2', $base.'&filter%5BgroupId%5D%5B%5D=1',
+            $base.'&filter%5BtrainerId%5D=1%2C2', $base.'&filter%5Bstatus%5D=01', $base.'&sort=id',
+            self::URL.'?filter%5BdateFrom%5D=2027-01-01&filter%5BdateTo%5D=2027-02-01',
+            $base.'&filter%5BgroupId%5D=01', $base.'&page='.PHP_INT_MAX.'0', $detail.'?include=group',
+        ] as $path) {
+            $this->error($manager->request('GET', $path), 422, 0);
+        }
+        $this->error($manager->request('GET', $base, options: ['raw' => '{}']), 422, 0);
+        $this->error($manager->request('GET', $detail, options: ['raw' => '{}']), 422, 0);
+        $this->error($manager->request('GET', $base, options: ['headers' => ['X-HTTP-Method-Override' => 'GET']]), 422, 0);
+        foreach (['0', '01', '-1', 'abc', PHP_INT_MAX.'0'] as $invalid) {
+            $this->error($manager->request('GET', self::URL.'/'.$invalid), 404, 0);
+        }
+
+        $marker = DB::table('identity_feature_provisions')->where('feature_key', ActivitiesClassesActivation::FEATURE_KEY)->sole();
+        DB::table('identity_feature_provisions')->where('feature_key', ActivitiesClassesActivation::FEATURE_KEY)->delete();
+        try {
+            foreach ([$base, self::URL.'/999999'] as $path) {
+                $response = $manager->request('GET', $path, options: self::INSPECT);
+                $this->error($response, 409, 0);
+                $this->assertSame('IDENTITY_SEED_REQUIRED', $response->json()['errors']['code']);
+                $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+            }
+        } finally {
+            DB::table('identity_feature_provisions')->insert((array) $marker);
+        }
+        $this->data($manager->request('GET', $detail), 2);
+        $this->assertSame($before, $this->snapshot());
+
+        $expected = [
+            'api/v1/activity-classes' => 'activities.classes.index',
+            'api/v1/activity-classes/{class}' => 'activities.classes.show',
+        ];
+        foreach (Route::getRoutes() as $route) {
+            if (! str_starts_with($route->uri(), 'api/v1/activity-classes')) {
+                continue;
+            }
+            $this->assertArrayHasKey($route->uri(), $expected);
+            $this->assertSame(['GET', 'HEAD'], $route->methods());
+            foreach ([RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class, RequireActivityClassesCapability::class.':'.$expected[$route->uri()]] as $middleware) {
+                $this->assertContains($middleware, $route->gatherMiddleware());
+            }
+            unset($expected[$route->uri()]);
+        }
+        $this->assertSame([], $expected);
+    }
+
+    public function test_registered_calendar_limit_is_explicit_and_narrowing_preserves_exact_total(): void
+    {
+        $actor = $this->user('Classes.Limit.Reception', 'reception');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($actor->username)->status);
+        [$activity, $group, , $trainers] = $this->fixture();
+        $this->membership($group, $trainers[0], '2027-01-03');
+        $groups = [];
+        for ($i = 0; $i < 500; $i++) {
+            $groups[] = ['activity_id' => $activity, 'name' => 'Synthetic native limit '.$i, 'start_date' => '2027-01-03'];
+        }
+        DB::table('activity_groups')->insert($groups);
+        $slots = [];
+        foreach (DB::table('activity_groups')->where('name', 'like', 'Synthetic native limit %')->pluck('id') as $id) {
+            $slots[] = [
+                'group_id' => $id, 'slot_key' => (string) Str::uuid(), 'day_of_week' => 0,
+                'start_time' => '08:00:00', 'end_time' => '09:00:00', 'effective_from' => '2027-01-03',
+            ];
+        }
+        DB::table('activity_group_schedules')->insert($slots);
+
+        $base = self::URL.'?'.self::RANGE.'&filter%5BisMaterialized%5D=0';
+        $before = $this->snapshot();
+        $response = $browser->request('GET', $base, options: self::INSPECT);
+        $this->error($response, 409, 1);
+        $this->assertSame('CLASS_CALENDAR_LIMIT', $response->json()['errors']['code']);
+        $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+        $narrow = $this->data($browser->request('GET', $base.'&filter%5BgroupId%5D='.$group), 5);
+        $this->assertSame(['total' => 1, 'currentPage' => 1, 'perPage' => 15, 'lastPage' => 1], $narrow['pagination']);
+        $this->assertNull($narrow['items'][0]['id']);
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    private function fixture(): array
+    {
+        $activity = $this->activityFixture('Synthetic disabled calendar activity', [
+            'supports_subscription' => true, 'monthly_price' => '12345.67', 'hourly_rate' => '45678.90', 'is_active' => false,
+        ]);
+        $group = DB::table('activity_groups')->insertGetId([
+            'activity_id' => $activity->id, 'name' => 'Synthetic disabled calendar group', 'start_date' => '2027-01-03', 'is_active' => false,
+        ]);
+        $other = DB::table('activity_groups')->insertGetId([
+            'activity_id' => $activity->id, 'name' => 'Synthetic expired calendar group', 'start_date' => '2027-01-03', 'end_date' => '2027-01-04', 'is_active' => false,
+        ]);
+        $job = DB::table('jobs')->insertGetId(['name' => 'Synthetic calendar job']);
+        $trainers = [];
+        foreach (['A', 'B'] as $label) {
+            $trainers[] = DB::table('employees')->insertGetId([
+                'job_id' => $job, 'name' => 'Synthetic trainer '.$label, 'attendance_type' => 2, 'is_active' => false,
+            ]);
+        }
+        $slot = $this->slot($group, 0);
+        $schedule = (int) DB::table('activity_group_schedules')->where('group_id', $group)->where('slot_key', $slot)->value('id');
+
+        return [(int) $activity->id, $group, $other, $trainers, $schedule, $slot];
+    }
+
+    private function ordinary(int $group, int $schedule, string $slot, string $start): int
+    {
+        return DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'schedule_id' => $schedule, 'slot_key' => $slot, 'occurrence_week' => '2027-01-03',
+            'starts_at' => $start, 'ends_at' => substr($start, 0, 10).' 07:00:00', 'status' => 2,
+        ]);
+    }
+
+    private function exceptional(int $group, string $start, int $status): int
+    {
+        return DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'starts_at' => $start, 'ends_at' => substr($start, 0, 10).' 07:00:00', 'status' => $status, 'is_exceptional' => true,
+        ]);
+    }
+
+    private function slot(int $group, int $day): string
+    {
+        $slot = (string) Str::uuid();
+        $start = $day === 3 ? '10:00:00' : '08:00:00';
+        $end = $day === 3 ? '11:00:00' : '09:00:00';
+        DB::table('activity_group_schedules')->insert([
+            'group_id' => $group, 'slot_key' => $slot, 'day_of_week' => $day,
+            'start_time' => $start, 'end_time' => $end, 'effective_from' => '2027-01-03',
+        ]);
+
+        return $slot;
+    }
+
+    private function membership(int $group, int $trainer, string $from, ?string $to = null): void
+    {
+        DB::table('activity_group_trainers')->insert([
+            'group_id' => $group, 'employee_id' => $trainer, 'effective_from' => $from, 'effective_to' => $to,
+        ]);
+    }
+
+    private function data(AuthenticationHttpResponse $response, ?int $reads = null): array
+    {
+        $this->assertSame(200, $response->status, $response->body);
+        $this->assertSame(['success', 'message', 'data'], array_keys($response->json()));
+        $this->assertTrue($response->json()['success']);
+        $this->assertSame('', $response->json()['message']);
+        $this->boundary($response, $reads);
+
+        return $response->json()['data'];
+    }
+
+    private function error(AuthenticationHttpResponse $response, int $status, int $reads): void
+    {
+        $this->assertSame($status, $response->status, $response->body);
+        $this->assertSame(['success', 'message', 'errors'], array_keys($response->json()));
+        $this->assertFalse($response->json()['success']);
+        $this->assertStringNotContainsString('SQLSTATE', $response->body);
+        $this->boundary($response, $reads);
+    }
+
+    private function boundary(AuthenticationHttpResponse $response, ?int $reads): void
+    {
+        $this->assertStringContainsString('private', $response->header('Cache-Control') ?? '');
+        $this->assertStringContainsString('no-store', $response->header('Cache-Control') ?? '');
+        $this->assertNotNull($response->header('X-Request-ID'));
+        $this->assertSame('0', $response->header('X-Test-Group-Writes'));
+        $this->assertSame('0', $response->header('X-Test-Activity-Writes'));
+        if ($reads !== null) {
+            $this->assertSame((string) $reads, $response->header('X-Test-Class-Domain-Reads'));
+        }
+    }
+
+    private function snapshot(): array
+    {
+        $result = [];
+        foreach (['activities', 'activity_groups', 'activity_group_schedules', 'activity_group_trainers', 'activity_classes', 'activity_class_trainers', 'employees', 'employment_contracts', 'permissions', 'identity_feature_provisions'] as $table) {
+            $result[$table] = DB::table($table)->orderBy($table === 'identity_feature_provisions' ? 'feature_key' : 'id')->get()->toJson();
+        }
+
+        return $result;
+    }
+}

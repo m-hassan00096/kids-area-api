@@ -2,8 +2,10 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Activities\Http\Controllers\ActivitiesController;
+use Modules\Activities\Http\Controllers\ActivityClassesController;
 use Modules\Activities\Http\Controllers\ActivityGroupsController;
 use Modules\Activities\Http\Middleware\RequireActivitiesCapability;
+use Modules\Activities\Http\Middleware\RequireActivityClassesCapability;
 use Modules\Activities\Http\Middleware\RequireActivityGroupsCapability;
 use Modules\Identity\Http\Middleware\RequireStaffSession;
 use Modules\Identity\Http\Middleware\RequireStatefulBrowser;
@@ -30,4 +32,9 @@ Route::middleware([RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSe
         ->middleware(RequireActivityGroupsCapability::class.':activities.groups.update');
     Route::delete('activity-groups/{group}', [ActivityGroupsController::class, 'destroy'])->where('group', '[1-9][0-9]*')
         ->middleware(RequireActivityGroupsCapability::class.':activities.groups.delete');
+
+    Route::get('activity-classes', [ActivityClassesController::class, 'index'])
+        ->middleware(RequireActivityClassesCapability::class.':activities.classes.index');
+    Route::get('activity-classes/{class}', [ActivityClassesController::class, 'show'])->where('class', '[1-9][0-9]*')
+        ->middleware(RequireActivityClassesCapability::class.':activities.classes.show');
 });
