@@ -618,7 +618,7 @@ jobs:
           php artisan test --filter=IdentityScopeTest
           php artisan route:clear
           diff -u "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
-          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==57) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 57\n";' "$RUNNER_TEMP/employees-routes-before.json"
+          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==59) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 59\n";' "$RUNNER_TEMP/employees-routes-before.json"
       - name: Verify actual Employees schema and populated historical forward migration
         run: |
           set -o pipefail

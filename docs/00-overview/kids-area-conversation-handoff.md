@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T19 verified (19/42) after CI #312 success 7/7. T20 protected GET routes/controller and T21 native/physical scope sentinel tests authored; latest CI pending. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T19 verified (19/42). CI #313 all 803 PHPUnit tests passed and T20/T21 focused/native checks passed; Employees mandatory route-cache count expected stale 57 vs 59. Exact count corrected; await corrected-head CI before T20/T21 closure and T22/T23. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 read API route-cache inventory correction — 2026-12-06
+
+[CI #313](https://github.com/m-hassan00096/kids-area-api/actions/runs/47695640389), exact c7e6072255040d0b6a9b5b625181f525e07051cf, six jobs successful; Employees 146227851738 failed only at explicit cached route manifest count (57 expected vs 59 registered). Guarded preflight and 8/281 baseline tests, cached IdentityScope 1/113 passed; prior manifest diff passed. Updated the exact count and evidence label to 59 in ci.yml; preserved signature comparison, historical baselines and all guards. Foundation 146227851410 passed 803/86,502 native exit=0 cores=0 frame_failures=0; Groups 146227851713 ClassesInput59/224, ClassesRead13/850, native ClassesApiHttp3/748 and focused regressions passed. T20/T21 technically evidenced, but corrected-head mandatory CI required before closing; 19/42 verified, all 17 ACs Not Run. Next verify corrected CI then T22/T23. No production code, schema/index/package/Select/reset target change, merge or deployment.
 
 ### F03 protected native calendar read APIs checkpoint — 2026-12-06
 
