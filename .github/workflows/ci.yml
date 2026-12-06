@@ -1031,6 +1031,7 @@ jobs:
           grep -Fq 'Tests\Feature\ClassesInputTest::test_raw_and_normalized_query_bags_must_agree' "$RUNNER_TEMP/classes-input-tests.txt"
           grep -Fq 'Tests\Feature\ClassesInputTest::test_store_uses_native_json_types_and_detects_duplicate_decoded_names' "$RUNNER_TEMP/classes-input-tests.txt"
           grep -Fq 'Tests\Feature\ClassesInputTest::test_all_four_requests_enforce_bodyless_query_and_method_boundaries' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_projection_requires_representable_original_week_context_only_for_mixed_reads' "$RUNNER_TEMP/classes-input-tests.txt"
           php artisan test --filter=ClassesInputTest
 
       - name: Verify actual-only class SQL pagination and persisted detail
@@ -1040,6 +1041,12 @@ jobs:
           grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_only_total_exceeds_selector_cap_and_hydrates_page_only' "$RUNNER_TEMP/classes-read-tests.txt"
           grep -Fq 'Tests\Feature\ClassesReadTest::test_transition_aware_actual_start_filters_use_half_open_utc_bounds' "$RUNNER_TEMP/classes-read-tests.txt"
           grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_query_refuses_mixed_criteria_and_nested_snapshot' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_mixed_calendar_suppresses_moved_cancelled_identity_and_pages_global_order' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_uses_full_original_week_and_retained_historical_configuration' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_invalid_local_time_fails_unless_identity_already_persisted' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_group_sentinel_rejects_broad_scope_and_narrow_request_succeeds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_and_combined_reference_sentinels_never_cap_actual_only_total' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_calendar_budget_limits_are_inclusive_and_fail_at_plus_one' "$RUNNER_TEMP/classes-read-tests.txt"
           php artisan test --filter=ClassesReadTest
       - name: Verify Groups calendar and actual IANA timezone transitions
         run: |

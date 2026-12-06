@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 use Modules\Activities\Http\Resources\ActivityClassResource;
 use Modules\Activities\Models\ActivityClass;
+use Modules\Activities\Services\ClassCalendarProjection;
+use Modules\Activities\Support\ClassCalendarBudget as Budget;
+use Modules\Activities\Support\ClassCalendarIdentity;
+use Modules\Activities\Support\GroupCalendar;
 use RuntimeException;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -22,6 +26,149 @@ final class ActivityClassesQuery
         'activity_classes.ends_at', 'activity_classes.status', 'activity_classes.is_exceptional',
         'activity_classes.slot_key', 'activity_classes.occurrence_week',
     ];
+
+    public function __construct(private readonly ClassCalendarProjection $projection) {}
+
+    public function index(array $criteria, Request $request): array
+    {
+        if ($criteria['status'] !== null || $criteria['isMaterialized'] === true) {
+            return $this->actualIndex($criteria, $request);
+        }
+
+        return $this->snapshot(function () use ($criteria, $request): array {
+            $clock = GroupCalendar::capture();
+            $references = $criteria['isMaterialized'] === false ? [] : $this->actualReferences($criteria);
+            $projection = $this->projection->project($criteria, $clock, count($references));
+            $references = array_merge($references, $projection['references']);
+            unset($projection['references']);
+            $total = count($references);
+            Budget::check($total, Budget::REFERENCES);
+            $page = $criteria['page'];
+            $perPage = $criteria['perPage'];
+            $lastPage = max(1, intdiv($total, $perPage) + (int) ($total % $perPage !== 0));
+            if ($total === 0 || $page > $lastPage) {
+                return $this->page([], $total, $page, $perPage);
+            }
+
+            // The sources were never independently paginated. Fixed total
+            // ordering is authoritative, including cross-kind ties.
+            usort($references, self::compareReferences(...));
+            $selected = array_slice($references, ($page - 1) * $perPage, $perPage);
+            unset($references);
+
+            return $this->page($this->hydrateMixed($selected, $projection, $request), $total, $page, $perPage);
+        });
+    }
+
+    private static function compareReferences(array $a, array $b): int
+    {
+        $order = strcmp($a['startsAt'], $b['startsAt']) ?: ($a['groupId'] <=> $b['groupId']);
+        if ($order !== 0) {
+            return $order;
+        }
+        $order = ($a['id'] === null) <=> ($b['id'] === null);
+        if ($order !== 0) {
+            return $order;
+        }
+        if ($a['id'] !== null) {
+            return $a['id'] <=> $b['id'];
+        }
+
+        return strcmp($a['slotKey'], $b['slotKey']) ?: strcmp($a['occurrenceWeek'], $b['occurrenceWeek']);
+    }
+
+    private function actualReferences(array $criteria): array
+    {
+        $rows = $this->filteredActual($criteria)->limit(Budget::REFERENCES + 1)->toBase()
+            ->get(['activity_classes.id', 'activity_classes.group_id', 'activity_classes.starts_at']);
+        Budget::check($rows->count(), Budget::REFERENCES);
+        $references = [];
+        foreach ($rows as $row) {
+            $id = ClassCalendarIdentity::positiveId($row->id);
+            if (isset($references[$id])) {
+                throw new RuntimeException('Duplicate actual calendar reference.');
+            }
+            $references[$id] = [
+                'id' => $id, 'groupId' => ClassCalendarIdentity::positiveId($row->group_id), 'startsAt' => $row->starts_at,
+            ];
+        }
+
+        return array_values($references);
+    }
+
+    private function hydrateMixed(array $selected, array $projection, Request $request): array
+    {
+        $actualRefs = [];
+        $nameIds = [];
+        foreach ($selected as $ref) {
+            if ($ref['id'] !== null) {
+                $actualRefs[$ref['id']] = $ref;
+            } else {
+                $ids = $projection['trainers'][$ref['groupId']][$ref['date']] ?? throw new RuntimeException('Missing expected trainer projection.');
+                foreach ($ids as $id) {
+                    $nameIds[$id] = $id;
+                }
+            }
+        }
+        $actual = [];
+        if ($actualRefs !== []) {
+            $rows = $this->baseActual()->whereIn('activity_classes.id', array_keys($actualRefs))->toBase()->get(self::COLUMNS);
+            if ($rows->count() !== count($actualRefs)) {
+                throw new RuntimeException('Actual calendar hydration count mismatch.');
+            }
+            foreach ($rows as $row) {
+                $ref = $actualRefs[ClassCalendarIdentity::positiveId($row->id)] ?? throw new RuntimeException('Unexpected actual calendar row.');
+                if ($ref['groupId'] !== ClassCalendarIdentity::positiveId($row->group_id) || $ref['startsAt'] !== $row->starts_at) {
+                    throw new RuntimeException('Actual calendar reference changed inside snapshot.');
+                }
+            }
+            foreach ($this->hydrateActual($rows->all(), $request) as $item) {
+                $actual[$item['id']] = $item;
+            }
+        }
+        $names = [];
+        sort($nameIds, SORT_NUMERIC);
+        foreach (array_chunk($nameIds, Budget::CHUNK) as $chunk) {
+            $rows = DB::connection()->table('employees')->useWritePdo()->whereIn('id', $chunk)->get(['id', 'name']);
+            foreach ($rows as $row) {
+                $id = ClassCalendarIdentity::positiveId($row->id);
+                if (! in_array($id, $chunk, true) || isset($names[$id])) {
+                    throw new RuntimeException('Unexpected expected trainer name.');
+                }
+                $names[$id] = ['id' => $id, 'name' => $row->name];
+            }
+        }
+        if (count($names) !== count($nameIds)) {
+            throw new RuntimeException('Missing expected trainer name.');
+        }
+
+        $items = [];
+        foreach ($selected as $ref) {
+            if ($ref['id'] !== null) {
+                $items[] = $actual[$ref['id']] ?? throw new RuntimeException('Missing actual calendar page row.');
+
+                continue;
+            }
+
+            $group = $projection['groups'][$ref['groupId']] ?? throw new RuntimeException('Missing expected calendar group.');
+            $trainers = [];
+            foreach ($projection['trainers'][$ref['groupId']][$ref['date']] as $id) {
+                $trainers[] = $names[$id] ?? throw new RuntimeException('Missing expected calendar trainer.');
+            }
+            $items[] = (new ActivityClassResource([
+                'class' => (object) [
+                    'id' => null, 'group_id' => $ref['groupId'], 'group_name' => $group->group_name,
+                    'activity_id' => $group->activity_id, 'activity_name' => $group->activity_name,
+                    'starts_at' => $ref['startsAt'], 'ends_at' => $ref['endsAt'],
+                    'status' => null, 'is_exceptional' => false,
+                    'slot_key' => $ref['slotKey'], 'occurrence_week' => $ref['occurrenceWeek'],
+                ],
+                'trainers' => $trainers,
+            ]))->resolve($request);
+        }
+
+        return $items;
+    }
 
     /**
      * Caller has admitted the independent read capability and readiness,
@@ -131,7 +278,7 @@ final class ActivityClassesQuery
 
         $trainers = [];
         foreach ($rows as $row) {
-            $id = ActivityClassResource::positiveId($row->id);
+            $id = ClassCalendarIdentity::positiveId($row->id);
             if (isset($trainers[$id])) {
                 throw new RuntimeException('Duplicate actual class page reference.');
             }
@@ -142,8 +289,8 @@ final class ActivityClassesQuery
             ->whereIn('t.class_id', array_keys($trainers))
             ->orderBy('t.class_id')->orderBy('t.employee_id')->get(['t.class_id', 't.employee_id', 'e.name']);
         foreach ($assignments as $assignment) {
-            $classId = ActivityClassResource::positiveId($assignment->class_id);
-            $employeeId = ActivityClassResource::positiveId($assignment->employee_id);
+            $classId = ClassCalendarIdentity::positiveId($assignment->class_id);
+            $employeeId = ClassCalendarIdentity::positiveId($assignment->employee_id);
             if (! isset($trainers[$classId]) || isset($trainers[$classId][$employeeId])) {
                 throw new RuntimeException('Unexpected actual trainer assignment.');
             }
@@ -154,7 +301,7 @@ final class ActivityClassesQuery
         foreach ($rows as $row) {
             $items[] = (new ActivityClassResource([
                 'class' => $row,
-                'trainers' => array_values($trainers[ActivityClassResource::positiveId($row->id)]),
+                'trainers' => array_values($trainers[ClassCalendarIdentity::positiveId($row->id)]),
             ]))->resolve($request);
         }
 

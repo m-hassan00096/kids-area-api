@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\BusinessException;
 use DateTimeImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -9,6 +10,7 @@ use Illuminate\Support\Str;
 use LogicException;
 use Modules\Activities\Queries\ActivityClassesQuery;
 use Modules\Activities\Support\ActivityClassInput;
+use Modules\Activities\Support\ClassCalendarBudget;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -172,6 +174,234 @@ final class ClassesReadTest extends IdentityDatabaseTestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
+    public function test_mixed_calendar_suppresses_moved_cancelled_identity_and_pages_global_order(): void
+    {
+        [$activity, $group, $other, $trainers, $schedule, $slot] = $this->fixture();
+        $moved = $this->ordinary($group, $schedule, $slot, '2027-01-03', '2027-05-01 06:00:00', 2);
+        $monday = $this->addSlot($group, 1, '08:00:00', '09:00:00', '2027-01-03');
+        $wednesday = $this->addSlot($group, 3, '10:00:00', '11:00:00', '2027-01-03');
+        $otherMonday = $this->addSlot($other, 1, '08:00:00', '09:00:00', '2027-01-03');
+        DB::table('activity_groups')->where('id', $other)->update(['end_date' => '2027-01-04', 'is_active' => false]);
+        $this->member($group, $trainers[0], '2027-01-03', '2027-01-05');
+        $this->member($group, $trainers[1], '2027-01-05', null);
+        $this->member($other, $trainers[0], '2027-01-03', null);
+
+        $early = $this->exceptional($other, '2027-01-03 05:00:00', 1);
+        $tie = $this->exceptional($group, '2027-01-04 06:00:00', 0);
+        foreach ([$moved, $early, $tie] as $id) {
+            DB::table('activity_class_trainers')->insert(['class_id' => $id, 'employee_id' => $trainers[1]]);
+        }
+        $beforeClasses = DB::table('activity_classes')->orderBy('id')->get()->toArray();
+        $beforeTrainers = DB::table('activity_class_trainers')->orderBy('id')->get()->toArray();
+
+        $base = self::RANGE;
+        [$all, $sql] = $this->observed(fn () => $this->mixed($base), mixed: true);
+        $this->assertCount(8, $sql);
+        $this->assertSame(['total' => 5, 'currentPage' => 1, 'perPage' => 15, 'lastPage' => 1], $all['pagination']);
+        $this->assertSame([$early, $tie, null, null, null], array_column($all['items'], 'id'));
+        $this->assertSame([null, null, $monday, $otherMonday, $wednesday], array_column($all['items'], 'slotKey'));
+        $this->assertSame([
+            'id' => null,
+            'activity' => ['id' => $activity, 'name' => 'Synthetic inactive calendar activity'],
+            'group' => ['id' => $group, 'name' => 'Synthetic inactive calendar group'],
+            'trainers' => [['id' => $trainers[0], 'name' => 'Synthetic calendar trainer A']],
+            'startsAt' => '2027-01-04T06:00:00Z',
+            'endsAt' => '2027-01-04T07:00:00Z',
+            'status' => null, 'isExceptional' => false, 'isMaterialized' => false,
+            'slotKey' => $monday, 'occurrenceWeek' => '2027-01-03',
+        ], $all['items'][2]);
+        $this->assertSame($trainers[1], $all['items'][4]['trainers'][0]['id']);
+        $this->assertStringContainsString('limit 20001', $sql[0]);
+        $this->assertStringContainsString('limit 501', $sql[1]);
+        $this->assertStringContainsString('limit 6001', $sql[2]);
+        $this->assertStringContainsString('limit 12001', $sql[3]);
+        $this->assertStringContainsString('occurrence_week', $sql[4]);
+        $this->assertStringNotContainsString('starts_at', $sql[4]);
+        $this->assertStringNotContainsString('status', $sql[4]);
+
+        $pages = [];
+        foreach ([1, 2, 3] as $page) {
+            [$data, $sql] = $this->observed(fn () => $this->mixed($base.'&perPage=2&page='.$page), mixed: true);
+            $this->assertLessThanOrEqual(8, count($sql));
+            $this->assertSame(['total' => 5, 'currentPage' => $page, 'perPage' => 2, 'lastPage' => 3], $data['pagination']);
+            array_push($pages, ...$data['items']);
+        }
+        $this->assertSame($all['items'], $pages);
+        [$beyond, $sql] = $this->observed(fn () => $this->mixed($base.'&page='.PHP_INT_MAX), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(5, $beyond['pagination']['total']);
+        $this->assertSame([], $beyond['items']);
+
+        [$expected, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[isMaterialized]=0'), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(array_slice($all['items'], 2), $expected['items']);
+        [$trainerA, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[trainerId]='.$trainers[0]), mixed: true);
+        $this->assertCount(6, $sql);
+        $this->assertSame(array_slice($all['items'], 2, 2), $trainerA['items']);
+        [$trainerB, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[trainerId]='.$trainers[1]), mixed: true);
+        $this->assertLessThanOrEqual(8, count($sql));
+        $this->assertSame([$all['items'][0], $all['items'][1], $all['items'][4]], $trainerB['items']);
+        [$status, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[status]=1'));
+        $this->assertCount(3, $sql);
+        $this->assertSame([$all['items'][0]], $status['items']);
+        $this->assertEquals($beforeClasses, DB::table('activity_classes')->orderBy('id')->get()->toArray());
+        $this->assertEquals($beforeTrainers, DB::table('activity_class_trainers')->orderBy('id')->get()->toArray());
+    }
+
+    public function test_projection_uses_full_original_week_and_retained_historical_configuration(): void
+    {
+        [, $group, , $trainers, $schedule, $slot] = $this->fixture();
+        DB::table('activity_groups')->where('id', $group)->update(['start_date' => '2025-01-05', 'end_date' => '2025-01-12']);
+        DB::table('activity_group_schedules')->where('id', $schedule)->update([
+            'effective_from' => '2025-01-05', 'effective_to' => '2025-01-09',
+        ]);
+        DB::table('activity_group_schedules')->insert([
+            'group_id' => $group, 'slot_key' => $slot, 'day_of_week' => 5,
+            'start_time' => '10:00:00', 'end_time' => '11:00:00', 'effective_from' => '2025-01-09',
+        ]);
+        $this->member($group, $trainers[0], '2025-01-05', '2025-01-09');
+        $this->member($group, $trainers[1], '2025-01-09', null);
+
+        $filter = '&filter[isMaterialized]=0&filter[groupId]='.$group;
+        [$later, $sql] = $this->observed(fn () => $this->mixed('filter[dateFrom]=2025-01-10&filter[dateTo]=2025-01-10'.$filter), mixed: true);
+        $this->assertCount(3, $sql);
+        $this->assertSame([], $later['items']);
+        [$past, $sql] = $this->observed(fn () => $this->mixed('filter[dateFrom]=2025-01-05&filter[dateTo]=2025-01-12'.$filter), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(1, $past['pagination']['total']);
+        $this->assertSame($slot, $past['items'][0]['slotKey']);
+        $this->assertSame('2025-01-05T06:00:00Z', $past['items'][0]['startsAt']);
+        $this->assertSame($trainers[0], $past['items'][0]['trainers'][0]['id']);
+        $this->assertSame(0, DB::table('activity_classes')->count());
+    }
+
+    public function test_projection_invalid_local_time_fails_unless_identity_already_persisted(): void
+    {
+        [, $group, , $trainers, $schedule, $slot] = $this->fixture();
+        DB::table('activity_groups')->where('id', $group)->update(['start_date' => '2026-04-01']);
+        DB::table('activity_group_schedules')->where('id', $schedule)->update([
+            'day_of_week' => 5, 'start_time' => '00:15:00', 'end_time' => '00:45:00',
+            'effective_from' => '2026-04-01',
+        ]);
+        $this->member($group, $trainers[0], '2026-04-01', null);
+        $filter = 'filter[dateFrom]=2026-04-24&filter[dateTo]=2026-04-24&filter[isMaterialized]=0&filter[groupId]='.$group;
+        $this->calendarConflict(fn () => $this->mixed($filter), 'GROUP_LOCAL_TIME_CONFLICT');
+        $this->assertSame(0, DB::transactionLevel());
+        $this->ordinary($group, $schedule, $slot, '2026-04-19', '2026-05-01 06:00:00', 2);
+        [$data, $sql] = $this->observed(fn () => $this->mixed($filter), mixed: true);
+        $this->assertCount(4, $sql);
+        $this->assertSame([], $data['items']);
+        $this->assertSame(1, DB::table('activity_classes')->count());
+    }
+
+    public function test_projection_group_sentinel_rejects_broad_scope_and_narrow_request_succeeds(): void
+    {
+        [$activity, $group, , $trainers] = $this->fixture();
+        $this->member($group, $trainers[0], '2027-01-03', null);
+        $groups = [];
+        for ($i = 0; $i < ClassCalendarBudget::GROUPS; $i++) {
+            $groups[] = ['activity_id' => $activity, 'name' => 'Synthetic projection limit '.$i, 'start_date' => '2027-01-03'];
+        }
+        DB::table('activity_groups')->insert($groups);
+        $slots = [];
+        foreach (DB::table('activity_groups')->where('name', 'like', 'Synthetic projection limit %')->pluck('id') as $id) {
+            $slots[] = [
+                'group_id' => $id, 'slot_key' => (string) Str::uuid(), 'day_of_week' => 0,
+                'start_time' => '08:00:00', 'end_time' => '09:00:00', 'effective_from' => '2027-01-03',
+            ];
+        }
+        DB::table('activity_group_schedules')->insert($slots);
+        $base = self::RANGE.'&filter[isMaterialized]=0';
+        $this->calendarConflict(fn () => $this->mixed($base), 'CLASS_CALENDAR_LIMIT');
+        $this->assertSame(0, DB::transactionLevel());
+        [$narrow, $sql] = $this->observed(fn () => $this->mixed($base.'&filter[groupId]='.$group), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(1, $narrow['pagination']['total']);
+        $this->assertSame(0, DB::table('activity_classes')->count());
+    }
+
+    public function test_actual_and_combined_reference_sentinels_never_cap_actual_only_total(): void
+    {
+        [, $group, , $trainers] = $this->fixture();
+        $this->member($group, $trainers[0], '2027-01-03', null);
+        $row = [
+            'group_id' => $group, 'starts_at' => '2027-01-03 06:00:00',
+            'ends_at' => '2027-01-03 07:00:00', 'status' => 0, 'is_exceptional' => true,
+        ];
+        for ($i = 0; $i < ClassCalendarBudget::REFERENCES; $i += 500) {
+            DB::table('activity_classes')->insert(array_fill(0, 500, $row));
+        }
+        // Exactly 20,000 actual references plus one missing: combined cap
+        // must fail, even for a page that would not contain the missing row.
+        $this->calendarConflict(fn () => $this->mixed(self::RANGE.'&perPage=1'), 'CLASS_CALENDAR_LIMIT');
+        [$missing, $sql] = $this->observed(fn () => $this->mixed(self::RANGE.'&filter[isMaterialized]=0'), mixed: true);
+        $this->assertCount(5, $sql);
+        $this->assertSame(1, $missing['pagination']['total']);
+        DB::table('activity_classes')->insert($row);
+        $this->calendarConflict(fn () => $this->mixed(self::RANGE), 'CLASS_CALENDAR_LIMIT');
+        [$actual, $sql] = $this->observed(fn () => $this->mixed(self::RANGE.'&filter[isMaterialized]=1&perPage=100&page=201'));
+        $this->assertCount(3, $sql);
+        $this->assertSame(20001, $actual['pagination']['total']);
+        $this->assertCount(1, $actual['items']);
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_calendar_budget_limits_are_inclusive_and_fail_at_plus_one(): void
+    {
+        $limits = [
+            [ClassCalendarBudget::GROUPS, 500],
+            [ClassCalendarBudget::SCHEDULES, 6000],
+            [ClassCalendarBudget::MEMBERSHIPS, 12000],
+            [ClassCalendarBudget::VERSION_WEEK_VISITS, 36000],
+            [ClassCalendarBudget::MEMBERSHIP_CHECKS, 400000],
+            [ClassCalendarBudget::IDENTITIES, 20000],
+            [ClassCalendarBudget::REFERENCES, 20000],
+            [ClassCalendarBudget::TRAINER_REFERENCES, 200000],
+        ];
+        foreach ($limits as [$limit, $expected]) {
+            $this->assertSame($expected, $limit);
+            ClassCalendarBudget::check($limit, $limit);
+            $this->calendarConflict(fn () => ClassCalendarBudget::check($limit + 1, $limit), 'CLASS_CALENDAR_LIMIT');
+        }
+    }
+
+    private function mixed(string $raw): array
+    {
+        $request = Request::create(self::URL.'?'.$raw);
+        $request->server->set('QUERY_STRING', $raw);
+
+        return app(ActivityClassesQuery::class)->index(ActivityClassInput::index($request), $request);
+    }
+
+    private function addSlot(int $group, int $day, string $start, string $end, string $from): string
+    {
+        $slot = (string) Str::uuid();
+        DB::table('activity_group_schedules')->insert([
+            'group_id' => $group, 'slot_key' => $slot, 'day_of_week' => $day,
+            'start_time' => $start, 'end_time' => $end, 'effective_from' => $from,
+        ]);
+
+        return $slot;
+    }
+
+    private function member(int $group, int $trainer, string $from, ?string $to): void
+    {
+        DB::table('activity_group_trainers')->insert([
+            'group_id' => $group, 'employee_id' => $trainer, 'effective_from' => $from, 'effective_to' => $to,
+        ]);
+    }
+
+    private function calendarConflict(callable $operation, string $code): void
+    {
+        try {
+            $operation();
+            $this->fail('Expected calendar conflict.');
+        } catch (BusinessException $failure) {
+            $this->assertSame(409, $failure->httpStatus);
+            $this->assertSame($code, $failure->errorCode);
+        }
+    }
+
     private function fixture(): array
     {
         config(['app.business_timezone' => 'Africa/Cairo']);
@@ -227,7 +457,7 @@ final class ClassesReadTest extends IdentityDatabaseTestCase
         return app(ActivityClassesQuery::class)->actualIndex(ActivityClassInput::index($request), $request);
     }
 
-    private function observed(callable $operation): array
+    private function observed(callable $operation, bool $mixed = false): array
     {
         $connection = DB::connection();
         $connection->enableQueryLog();
@@ -239,8 +469,10 @@ final class ClassesReadTest extends IdentityDatabaseTestCase
             foreach ($sql as $statement) {
                 $this->assertStringStartsWith('select ', $statement);
                 $this->assertStringNotContainsString('for update', $statement);
-                $this->assertStringNotContainsString('activity_group_schedules', $statement);
-                $this->assertStringNotContainsString('activity_group_trainers', $statement);
+                if (! $mixed) {
+                    $this->assertStringNotContainsString('activity_group_schedules', $statement);
+                    $this->assertStringNotContainsString('activity_group_trainers', $statement);
+                }
                 $this->assertStringNotContainsString('employment_contracts', $statement);
             }
             $this->assertSame(0, DB::transactionLevel());

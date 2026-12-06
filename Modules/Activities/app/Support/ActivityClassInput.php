@@ -80,6 +80,14 @@ final class ActivityClassInput
             default => self::invalid('filter.isMaterialized'),
         };
 
+        if ($status === null && $materialized !== true) {
+            try {
+                GroupCalendar::originalWeekBounds($from, $to);
+            } catch (LogicException) {
+                self::invalid('filter.dateTo');
+            }
+        }
+
         return [
             'dateFrom' => $from,
             'dateTo' => $to,

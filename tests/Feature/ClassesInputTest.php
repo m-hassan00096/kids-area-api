@@ -116,6 +116,18 @@ final class ClassesInputTest extends TestCase
         return $cases;
     }
 
+    public function test_projection_requires_representable_original_week_context_only_for_mixed_reads(): void
+    {
+        config(['app.business_timezone' => 'UTC']);
+        $base = 'filter[dateFrom]=1000-01-01&filter[dateTo]=1000-01-01';
+        $this->reject('filter.dateTo', fn () => ActivityClassInput::index($this->rawGet($base)));
+        $this->reject('filter.dateTo', fn () => ActivityClassInput::index($this->rawGet($base.'&filter[isMaterialized]=0')));
+        $actual = ActivityClassInput::index($this->rawGet($base.'&filter[isMaterialized]=1'));
+        $this->assertSame([['from' => '1000-01-01 00:00:00', 'until' => '1000-01-02 00:00:00']], $actual['utcRanges']);
+        $status = ActivityClassInput::index($this->rawGet($base.'&filter[status]=0'));
+        $this->assertSame(0, $status['status']);
+    }
+
     public function test_raw_and_normalized_query_bags_must_agree(): void
     {
         $request = $this->rawGet(self::RANGE);
