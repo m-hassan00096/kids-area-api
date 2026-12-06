@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T05/T11–T12 verified (7/42). CI #305/#306 success 7/7. CI #307 failed old runtime inventory assertions; class activation/native race/fault/cache tests passed in Foundation. Corrected five stale assertions/preflights and authored T09 prerequisites/T10 capability/privacy, latest CI pending. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T12 verified (12/42) after #308 success 7/7. T13 compact tuple lookup/T14 separate missing-only insertion and guarded tests authored, T13–T15 awaiting latest CI. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### F03 exact-head verification and missing-only primitives — 2026-12-06
+
+[CI #308](https://github.com/m-hassan00096/kids-area-api/actions/runs/47661499954), exact ee898ca8e13ab3487ec44a8f225e2274c6c6c0ff, completed success 7/7; Foundation 725/82,085, native exit=0 cores=0 frame_failures=0; Groups 25/779 provisioning/authority/privacy, 4/158 native class provision/cache, 1/8 definitions, 25/79 calendar. Prior regression failures resolved; T06–T10 verified, 12/42. On same Draft PR #31 authored T13 ClassOccurrenceLookup exact parameterized global tuples <=500/batch, 20k read /1k locked, no display predicate or trainer hydration; T14 ClassGenerationService insertMissingLocked reuses existing extracted schedule/class/link insertion helpers without invoking destructive F02 diff, checks candidate shape/identity/schedule/trainer set/absence, verifies exact resulting IDs/facts. Three new guarded tests cover cross-tuples and moved/cancelled/exceptional rows, 501 batching/cap+1, preserved existing class/link facts and exact insert statements, late native FK rollback. No new route/reset/DDL/index/package or real grant. Verify latest exact-head CI and focused tests before closing T13/T14/T15; narrower lock proof and eligibility/conflicts still T23–T25, full HTTP/session recheck T22/T29, EXPLAIN/scale T35/T36. All 17 ACs Not Run. Next T16/T17 only after successful primitive checks. No implementation merge or production action.
 
 ### F03 CI regression correction and capability/privacy checkpoint — 2026-12-06
 

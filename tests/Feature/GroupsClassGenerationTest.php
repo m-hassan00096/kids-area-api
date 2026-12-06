@@ -7,7 +7,9 @@ use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 use Modules\Activities\Services\ClassGenerationService;
+use Modules\Activities\Services\ClassOccurrenceLookup;
 use Modules\Activities\Support\GroupCalendar;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Services\IdentityMutex;
@@ -143,6 +145,213 @@ class GroupsClassGenerationTest extends IdentityDatabaseTestCase
         $this->conflict(fn () => $service->plan($clock, $many, [], []), 'GROUP_GENERATION_LIMIT');
         $tooManyLinks = array_fill_keys(array_keys($desired), ['trainerIds' => range(1, 51)]);
         $this->conflict(fn () => $service->plan($clock, $tooManyLinks, [], []), 'GROUP_GENERATION_LIMIT');
+    }
+
+    public function test_classes_exact_global_identity_lookup_is_batched_and_independent_of_actual_facts(): void
+    {
+        [$group, $employees, $slots] = $this->fixture();
+        $other = DB::table('activity_groups')->insertGetId([
+            'activity_id' => DB::table('activity_groups')->where('id', $group)->value('activity_id'),
+            'name' => 'Synthetic other generation group',
+            'start_date' => '2027-01-03',
+        ]);
+        $otherSchedule = DB::table('activity_group_schedules')->insertGetId([
+            'group_id' => $other, 'slot_key' => $slots[0]['slotKey'], 'day_of_week' => 0,
+            'start_time' => '08:00:00', 'end_time' => '09:00:00', 'effective_from' => '2027-01-03',
+        ]);
+        $identity = ['groupId' => $group, 'slotKey' => $slots[0]['slotKey'], 'occurrenceWeek' => '2027-01-03'];
+        $otherIdentity = array_replace($identity, ['groupId' => $other]);
+        $cross = ['groupId' => $group, 'slotKey' => $slots[1]['slotKey'], 'occurrenceWeek' => '2027-01-10'];
+        $actual = DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'schedule_id' => $slots[0]['id'], 'slot_key' => $identity['slotKey'], 'occurrence_week' => $identity['occurrenceWeek'],
+            'starts_at' => '2027-05-01 10:00:00', 'ends_at' => '2027-05-01 11:00:00', 'status' => 2,
+        ]);
+        $otherActual = DB::table('activity_classes')->insertGetId([
+            'group_id' => $other, 'schedule_id' => $otherSchedule, 'slot_key' => $identity['slotKey'], 'occurrence_week' => $identity['occurrenceWeek'],
+            'starts_at' => '2027-01-03 06:00:00', 'ends_at' => '2027-01-03 07:00:00', 'status' => 1,
+        ]);
+        DB::table('activity_classes')->insert([
+            'group_id' => $group, 'schedule_id' => $slots[1]['id'], 'slot_key' => $cross['slotKey'], 'occurrence_week' => $cross['occurrenceWeek'],
+            'starts_at' => '2027-01-10 07:00:00', 'ends_at' => '2027-01-10 08:00:00', 'status' => 0,
+        ]);
+        DB::table('activity_classes')->insert([
+            'group_id' => $group, 'starts_at' => '2027-01-03 06:00:00', 'ends_at' => '2027-01-03 07:00:00', 'is_exceptional' => true,
+        ]);
+        DB::table('activity_class_trainers')->insert(['class_id' => $actual, 'employee_id' => $employees[0]]);
+        $lookup = app(ClassOccurrenceLookup::class);
+        $this->invalidCandidate(fn () => $lookup->find([$identity]));
+
+        DB::transaction(function () use ($lookup, $identity, $otherIdentity, $cross, $actual, $otherActual): void {
+            $connection = DB::connection();
+            $connection->enableQueryLog();
+            try {
+                // The cross row matches a Cartesian group/slot/week filter,
+                // but neither complete requested tuple. The moved/cancelled
+                // row must suppress its original identity regardless of dates.
+                $missing = array_replace($cross, ['occurrenceWeek' => '2027-01-03']);
+                $otherWeek = array_replace($otherIdentity, ['occurrenceWeek' => '2027-01-10']);
+                $requested = [$identity, $otherIdentity, $missing, $otherWeek];
+                for ($i = 4; $i < 501; $i++) {
+                    $requested[] = array_replace($identity, ['slotKey' => (string) Str::uuid()]);
+                }
+
+                $before = count($connection->getQueryLog());
+                $this->assertSame([], $lookup->find([]));
+                $this->assertCount($before, $connection->getQueryLog());
+                $found = $lookup->find($requested);
+                $expected = [ClassOccurrenceLookup::key($identity) => $actual, ClassOccurrenceLookup::key($otherIdentity) => $otherActual];
+                $this->assertEquals($expected, $found);
+                $queries = array_slice($connection->getQueryLog(), $before);
+                $this->assertCount(2, $queries);
+                $this->assertSame([1500, 3], array_map(static fn (array $query): int => count($query['bindings']), $queries));
+                foreach ($queries as $query) {
+                    $sql = strtolower($query['query']);
+                    $this->assertStringContainsString('activity_classes', $sql);
+                    $this->assertStringNotContainsString('activity_class_trainers', $sql);
+                    $this->assertStringNotContainsString('starts_at', $sql);
+                    $this->assertStringNotContainsString('status', $sql);
+                    $this->assertStringNotContainsString('for update', $sql);
+                }
+
+                $before = count($connection->getQueryLog());
+                $this->invalidCandidate(fn () => $lookup->find([$identity, $identity]));
+                $this->invalidCandidate(fn () => $lookup->find([$identity, $otherIdentity], locked: true));
+                $this->invalidCandidate(fn () => $lookup->find([array_replace($identity, ['occurrenceWeek' => '2027-01-04'])]));
+                $this->invalidCandidate(fn () => $lookup->find([array_replace($identity, ['slotKey' => strtoupper($identity['slotKey'])])]));
+                $this->conflict(fn () => $lookup->find(array_fill(0, 20001, $identity)), 'CLASS_CALENDAR_LIMIT');
+                $this->conflict(fn () => $lookup->find(array_fill(0, 1001, $identity), locked: true), 'GROUP_GENERATION_LIMIT');
+                $this->assertCount($before, $connection->getQueryLog());
+            } finally {
+                $connection->disableQueryLog();
+                $connection->flushQueryLog();
+            }
+        }, 1);
+
+        DB::transaction(function () use ($group, $employees, $lookup, $identity, $actual): void {
+            $this->lockOwner($group, $employees);
+            $this->assertSame([ClassOccurrenceLookup::key($identity) => $actual], $lookup->find([$identity], locked: true));
+        }, 1);
+        $this->assertSame(4, DB::table('activity_classes')->count());
+        $this->assertSame(1, DB::table('activity_class_trainers')->count());
+    }
+
+    public function test_classes_missing_only_insert_preserves_existing_facts_and_verifies_batch_ids(): void
+    {
+        [$group, $employees, $slots, $trainers] = $this->fixture();
+        $clock = GroupCalendar::at(new DateTimeImmutable('2027-01-02T08:00:00Z'), 'Africa/Cairo');
+        $service = app(ClassGenerationService::class);
+        $desired = $service->candidates($clock, '2027-01-03', null, $slots, $trainers);
+        $key = array_key_first($desired);
+        $existingCandidate = [$key => $desired[$key]];
+        $this->invalidCandidate(fn () => $service->insertMissingLocked($group, $existingCandidate, $clock));
+
+        DB::transaction(function () use ($group, $employees, $clock, $service, $desired, $key, $existingCandidate): void {
+            $this->lockOwner($group, $employees);
+            $existing = $service->insertMissingLocked($group, $existingCandidate, $clock);
+            $this->assertCount(1, $existing);
+            DB::table('activity_classes')->where('id', $existing[$key])->update([
+                'starts_at' => '2027-05-01 10:00:00', 'ends_at' => '2027-05-01 11:00:00', 'status' => 2,
+            ]);
+            $exceptional = DB::table('activity_classes')->insertGetId([
+                'group_id' => $group, 'starts_at' => '2027-05-02 10:00:00', 'ends_at' => '2027-05-02 11:00:00', 'is_exceptional' => true,
+            ]);
+            DB::table('activity_class_trainers')->insert(['class_id' => $exceptional, 'employee_id' => $employees[0]]);
+            $existingIds = [$existing[$key], $exceptional];
+            $beforeClasses = DB::table('activity_classes')->whereIn('id', $existingIds)->orderBy('id')->get()->toArray();
+            $beforeLinks = DB::table('activity_class_trainers')->whereIn('class_id', $existingIds)->orderBy('id')->get()->toArray();
+            $missing = $desired;
+            unset($missing[$key]);
+            $next = array_key_first($missing);
+            $candidate = $missing[$next];
+            $connection = DB::connection();
+            $connection->enableQueryLog();
+            try {
+                $before = count($connection->getQueryLog());
+                $this->assertSame([], $service->insertMissingLocked($group, [], $clock));
+                $this->assertCount($before, $connection->getQueryLog());
+                $this->invalidCandidate(fn () => $service->insertMissingLocked($group, [$next => $candidate + ['groupId' => $group + 1]], $clock));
+                $this->invalidCandidate(fn () => $service->insertMissingLocked($group, [$candidate, $candidate], $clock));
+                $this->invalidCandidate(fn () => $service->insertMissingLocked($group, [$next => array_replace($candidate, ['trainerIds' => [$employees[0], $employees[0]]])], $clock));
+                $this->invalidCandidate(fn () => $service->insertMissingLocked($group, [$next => array_replace($candidate, ['scheduleId' => PHP_INT_MAX])], $clock));
+                $this->invalidCandidate(fn () => $service->insertMissingLocked($group, $existingCandidate, $clock));
+                $this->conflict(fn () => $service->insertMissingLocked($group, array_fill(0, 1001, $candidate), $clock), 'GROUP_GENERATION_LIMIT');
+                foreach (array_slice($connection->getQueryLog(), $before) as $query) {
+                    $this->assertStringStartsWith('select ', strtolower($query['query']));
+                }
+
+                $before = count($connection->getQueryLog());
+                $inserted = $service->insertMissingLocked($group, $missing, $clock);
+                $this->assertCount(count($missing), $inserted);
+                $this->assertCount(count($missing), array_unique($inserted));
+                $queries = array_slice($connection->getQueryLog(), $before);
+                $writes = array_values(array_filter($queries, static fn (array $query): bool => ! str_starts_with(strtolower($query['query']), 'select ')));
+                $this->assertCount((int) ceil(count($missing) / 500) + (int) ceil(count($missing) * 10 / 500), $writes);
+                foreach ($writes as $query) {
+                    $this->assertStringStartsWith('insert into ', strtolower($query['query']));
+                    $this->assertStringNotContainsString('ignore', strtolower($query['query']));
+                    $this->assertStringNotContainsString('on duplicate', strtolower($query['query']));
+                }
+            } finally {
+                $connection->disableQueryLog();
+                $connection->flushQueryLog();
+            }
+
+            $final = $service->loadLocked($group, $missing);
+            foreach ($inserted as $identity => $id) {
+                $this->assertSame($id, $final[$identity]['id']);
+                $this->assertSame($missing[$identity]['scheduleId'], $final[$identity]['scheduleId']);
+                $this->assertSame($missing[$identity]['startsAt']->format('Y-m-d H:i:s'), $final[$identity]['startsAt']);
+                $this->assertSame(0, $final[$identity]['status']);
+                $this->assertSame($employees, array_keys($final[$identity]['trainerLinks']));
+            }
+            $this->assertEquals($beforeClasses, DB::table('activity_classes')->whereIn('id', $existingIds)->orderBy('id')->get()->toArray());
+            $this->assertEquals($beforeLinks, DB::table('activity_class_trainers')->whereIn('class_id', $existingIds)->orderBy('id')->get()->toArray());
+        }, 1);
+        $this->assertSame(count($desired) + 1, DB::table('activity_classes')->count());
+        $this->assertSame(count($desired) * 10 + 1, DB::table('activity_class_trainers')->count());
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_classes_missing_only_late_native_link_failure_rolls_back_all_batches(): void
+    {
+        [$group, $employees, $slots, $trainers] = $this->fixture();
+        $clock = GroupCalendar::at(new DateTimeImmutable('2027-01-02T08:00:00Z'), 'Africa/Cairo');
+        $service = app(ClassGenerationService::class);
+        $desired = $service->candidates($clock, '2027-01-03', null, $slots, $trainers);
+        $last = array_key_last($desired);
+        $desired[$last]['trainerIds'][9] = 999999;
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+        try {
+            try {
+                DB::transaction(function () use ($group, $employees, $service, $clock, $desired): void {
+                    $this->lockOwner($group, $employees);
+                    $service->insertMissingLocked($group, $desired, $clock);
+                }, 1);
+                $this->fail('Native late missing trainer was accepted.');
+            } catch (QueryException $failure) {
+                $this->assertSame(1452, (int) $failure->errorInfo[1]);
+            }
+            $queries = $connection->getQueryLog();
+            $successfulLinks = array_filter($queries, static fn (array $query): bool => str_starts_with(strtolower($query['query']), 'insert into `activity_class_trainers`'));
+            $this->assertGreaterThan(1, count($successfulLinks));
+        } finally {
+            $connection->disableQueryLog();
+            $connection->flushQueryLog();
+        }
+        $this->assertSame(0, DB::table('activity_classes')->count());
+        $this->assertSame(0, DB::table('activity_class_trainers')->count());
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    private function invalidCandidate(callable $operation): void
+    {
+        try {
+            $operation();
+            $this->fail('Invalid class occurrence or insertion accepted.');
+        } catch (LogicException $failure) {
+            $this->assertNotSame('', $failure->getMessage());
+        }
     }
 
     private function fixture(): array

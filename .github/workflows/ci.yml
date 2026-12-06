@@ -1079,6 +1079,10 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_horizon_split_week_and_extra_materialized_keys' "$RUNNER_TEMP/groups-generation-tests.txt"
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_bulk_generation_replay_stable_update_and_disposable_deletion' "$RUNNER_TEMP/groups-generation-tests.txt"
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_late_assignment_failure_rolls_back_all_bulk_inserts_and_bounds' "$RUNNER_TEMP/groups-generation-tests.txt"
+          vendor/bin/phpunit --list-tests --filter=GroupsClassGenerationTest > "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_exact_global_identity_lookup_is_batched_and_independent_of_actual_facts' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_insert_preserves_existing_facts_and_verifies_batch_ids' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_late_native_link_failure_rolls_back_all_batches' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
           php artisan test --filter=GroupsClassGenerationTest
       - name: Verify real Groups Actions and cross-owner guards under guarded HTTP
         env:
