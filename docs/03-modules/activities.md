@@ -1,6 +1,6 @@
 # Activities Module — Module Reference
 
-> **Status:** D01–D102 approved on 2026-11-26; module reference merged in PR #13. Catalogue F01-D01–D06 / TP01–TP13 approved; Feature 01 standalone implementation verified on `cde1c7f8673d564dfac66fbc3816854306ed397c` (CI 45909789792, 249/20062, 15/15 in-scope ACs). [Tasks and evidence](../../specs/activities/activity-catalogue/tasks.md). PR #15 explicitly merged and closed (see §12). Groups/scheduling decisions BR01–BR12 approved in discussion on 2026-12-02, with the later correction removing job-title eligibility. F02 specification, plan and tasks reviewed; documentation PR #28 awaits final exact-head CI and explicit merge approval. F02–F04 not implemented or verified. No production operations.
+> **Status:** D01–D102 module reference approved and merged PR #13; F01 Catalogue merged PR #15. BR01–BR12 F02 approved (including job-independent eligibility), F02 implemented and verified PR #29 merged at develop 4e9bed0, CI #300 7/7, 40/40 tasks and 18/18 ACs. F03-D01–D08 functional direction discussed 2026-12-06, user authorized continuation; [F03 written spec](../../specs/activities/class-calendar-rolling-synchronization/spec.md) for review, exact transport/limits/plan/tasks pending. F03/F04 not implemented. No production operations.
 > **Scope:** V1; one location; Laravel 12 modular API-first backend, MySQL 8 / InnoDB, shared hosting, Arabic-first.
 > **Canonical path:** `docs/03-modules/activities.md`.
 > **Owning module:** `Modules/Activities`.
@@ -421,7 +421,11 @@ Module reference merged via PR #13, Feature 01 docs merged via PR #14, and Featu
 | F03 — Class Calendar & Rolling Synchronization | Class list/detail/calendar, routine materialization, bounded explicit synchronization/catch-up and associated permissions. |
 | F04 — Class Exceptions & Schedule Adjustments | Explicit future cancellation/reschedule/substitute and exceptional creation, immutable identity and history; no automatic attendance, pay or charges. |
 
-[F02 spec](../../specs/activities/groups-weekly-schedules/spec.md). Separate spec → plan → tasks reviews and feature branches from develop; do not implement deferred classes, subscriptions, bookings, attendance, actual delivery evidence, payroll or money flows prematurely. Keep the feature split and the latest job-independent eligibility correction authoritative; technical details remain in their owning feature documents.
+[F02 spec](../../specs/activities/groups-weekly-schedules/spec.md). F02 verified merged PR #29, [actual closure](../../specs/activities/groups-weekly-schedules/tasks.md). F03 is next: [Class Calendar & Rolling Synchronization spec](../../specs/activities/class-calendar-rolling-synchronization/spec.md).
+
+**F03 functional direction (2026-12-06):** bounded actual/expected calendar with date/activity/group/trainer/status/materialization filters, existing status enum and unmaterialized rows with null ID/status; one-group missing-only 60-day synchronization from Groups screen, no elapsed backfill, no rewriting or resurrection of actual identities; ordinary single materialization by original group/slot/week, four independent F03 capabilities with Manager/Reception defaults, reuse existing schema/services/registry, no new packages or runtime infrastructure. Exact transport refinement, range/projection work limits and technical plan require owning feature review. F04 and later owner integrations remain separate.
+
+Separate spec → plan → tasks reviews and feature branches from develop; do not implement deferred classes, subscriptions, bookings, attendance, actual delivery evidence, payroll or money flows prematurely. Keep the feature split and the latest job-independent eligibility correction authoritative; technical details remain in their owning feature documents.
 
 ## 13. Explicit feature-level technical details still to review
 
