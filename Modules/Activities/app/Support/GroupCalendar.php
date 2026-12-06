@@ -164,6 +164,87 @@ final class GroupCalendar
         return $date >= $from && ($to === null || $date < $to);
     }
 
+    /**
+     * Inclusive local date labels mapped to disjoint UTC half-open intervals.
+     * A local midnight can be missing or ambiguous; slot resolution is not
+     * appropriate for a display range. Bounds are safe DATETIME parameters.
+     *
+     * @return list<array{from: DateTimeImmutable, until: DateTimeImmutable}>
+     */
+    public function localDateRanges(string $from, string $through): array
+    {
+        $wallStart = self::date($from);
+        $wallLast = self::date($through);
+        if ($wallLast < $wallStart || $wallStart->diff($wallLast)->days > 30) {
+            throw new LogicException('Calendar range must contain one to 31 local dates.');
+        }
+        $wallEnd = self::date(self::addDays($through, 1));
+        $start = $wallStart->getTimestamp();
+        $end = $wallEnd->getTimestamp();
+
+        // Intersect each constant-offset UTC segment with the inverse image
+        // of the local date labels in that segment's offset.
+        $envelopeStart = $start - 172800;
+        $envelopeEnd = $end + 172800;
+        $transitions = $this->zone->getTransitions($envelopeStart, $envelopeEnd);
+        if ($transitions === false || $transitions === []) {
+            throw new LogicException('Unable to determine business timezone transitions.');
+        }
+
+        $ranges = [];
+        foreach ($transitions as $index => $transition) {
+            $offset = $transition['offset'];
+            if (abs($offset) >= 172800) {
+                throw new LogicException('Timezone offset outside calendar envelope.');
+            }
+            $segmentEnd = $transitions[$index + 1]['ts'] ?? $envelopeEnd;
+            $lower = max($transition['ts'], $start - $offset);
+            $upper = min($segmentEnd, $end - $offset);
+            if ($upper <= $lower) {
+                continue;
+            }
+            $last = count($ranges) - 1;
+            if ($last >= 0 && $lower <= $ranges[$last]['until']) {
+                $ranges[$last]['until'] = max($ranges[$last]['until'], $upper);
+            } else {
+                $ranges[] = ['from' => $lower, 'until' => $upper];
+            }
+        }
+
+        // A skipped local date may contribute no interval. Do not clip an
+        // unrepresentable bound or normalize the local date silently.
+        $result = [];
+        foreach ($ranges as $range) {
+            $lower = $wallStart->setTimestamp($range['from']);
+            $upper = $wallStart->setTimestamp($range['until']);
+            self::date($lower->format('Y-m-d'));
+            self::date($upper->format('Y-m-d'));
+            $firstDate = $lower->setTimezone($this->zone)->format('Y-m-d');
+            $lastDate = $upper->modify('-1 second')->setTimezone($this->zone)->format('Y-m-d');
+            if ($firstDate < $from || $firstDate > $through || $lastDate < $from || $lastDate > $through) {
+                throw new LogicException('Calendar range failed local date round-trip.');
+            }
+            $result[] = ['from' => $lower, 'until' => $upper];
+        }
+
+        return $result;
+    }
+
+    /** Full original Sunday-through-Saturday context for a bounded F03 window. */
+    public static function originalWeekBounds(string $from, string $through): array
+    {
+        $start = self::date($from);
+        $end = self::date($through);
+        if ($end < $start || $start->diff($end)->days > 59) {
+            throw new LogicException('Original week context requires one to 60 local dates.');
+        }
+
+        return [
+            'from' => self::occurrenceWeek($from),
+            'to' => self::addDays(self::occurrenceWeek($through), 6),
+        ];
+    }
+
     public function resolve(string $date, string $time): DateTimeImmutable
     {
         self::date($date);

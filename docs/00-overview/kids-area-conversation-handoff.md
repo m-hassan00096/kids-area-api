@@ -1,13 +1,17 @@
 # Kids Area - Conversation Handoff
 
 > Snapshot: 2026-12-06 (Africa/Cairo)
-> Purpose: Resume Activities F03 documentation and ordered task review after verified F02 closure.
-> Status: F02 40/40 tasks and 18/18 ACs closed via PR #29/CI #300. F03 spec, proposed technical plan and 42-task checklist authored on draft PR #30; 0/42 verified, exact TP-R01–R08/transport/limits and task review next. All 17 F03 ACs Not Run. No implementation, merge or production authorization. Section 0 current.
+> Purpose: Resume Activities F03 implementation after verified documentation merge.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 documentation PR #30 merged and tree verified; implementation branch created and first pure calendar checkpoint authored. T01–T03 verified (3/42), T04/T05 and T11/T12 pending; all 17 F03 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F03 documentation and task review (2026-12-06)
+## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+
+### Documentation merged and first implementation checkpoint
+
+User replied "كمل" to the explicit request to merge docs PR #30 into develop and start F03; interpreted as scoped continuation, recorded in [PR review comment](https://github.com/m-hassan00096/kids-area-api/pull/30#issuecomment-7457046174). Exact docs head 40a444ae CI #304 7/7, Foundation 683/81,149 and Pint516, Groups API5/811 race5/953 fault5/286 performance3/6580. PR #30 merged develop 6efb1f35d69f03df08774c2cf1b3a67a475527cc, identical tree 9eedcf86aa6d2d037667bab5cde3b843d7c6314a, compare zero changes. Created feature/class-calendar-rolling-synchronization. T01–T03 verified. First candidate code T11/T12 pure date range/original-week context and shared nominalSlot exposure, focused ClassesCalendarTest and existing Groups CI discovery. No new DB writes/resets, routes, grants, schema/index/package. Read [tasks](../../specs/activities/class-calendar-rolling-synchronization/tasks.md) for exact baseline and checkpoint, verify current Draft PR/head CI, finish T04/T05 and then complete independent permission/activation slice; prove narrow lock scope and measured bounds before use. All F03 ACs Not Run. Earlier review notes historical. No implementation merge or production action.
 
 ### F03 documentation consistency review — 2026-12-06
 

@@ -106,7 +106,8 @@ final class ClassGenerationService
         ];
     }
 
-    private function nominalSlot(string $start, ?string $end, string $week, array $versions): ?array
+    /** Select the canonical original-week date/version without resolving times or trainers. */
+    public function nominalSlot(string $start, ?string $end, string $week, array $versions): ?array
     {
         if (GroupCalendar::weekday($week) !== 0) {
             throw new LogicException('Invalid original occurrence week.');
