@@ -1,13 +1,17 @@
 # Kids Area - Conversation Handoff
 
-> Snapshot: 2026-12-06 (Africa/Cairo)
+> Snapshot: 2026-12-07 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T19 verified (19/42). CI #313 all 803 PHPUnit tests passed and T20/T21 focused/native checks passed; Employees mandatory route-cache count expected stale 57 vs 59. Exact count corrected; await corrected-head CI before T20/T21 closure and T22/T23. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T21 verified (21/42) after CI #314 success 7/7. T22 ActivityMutation result/authority extension and first T23 owner/replay lock slice authored; pending new CI and remaining finite discovery/Employee locks/clock/rechecks. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-06)
+## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-07)
+
+### F03 materialization coordinator and initial owner/replay locks — 2026-12-07
+
+[CI #314](https://github.com/m-hassan00096/kids-area-api/actions/runs/47699891817), exact 360256500ac99e7479123e3a683c48a4d62b1bea, success 7/7; Foundation803/86,120 native exit=0 cores=0 frame_failures=0; Groups ClassesInput59/224 ClassesRead13/850 native ClassesApiHttp3/748; Employees exact route-cache manifest 59 passed. T20/T21 verified, 21/42. T22 candidate extends ActivityMutation only for classes.store/synchronize, locked current staff/session/capability then Classes readiness incl F02, callback result only after known commit, old void-compatible callers and failure/timeout path preserved. Existing guarded GroupsMutationProbe/router and boundary tests extend synthetic class inserts, result after commit, native Manager timeout, rollback/deadlock/uncertain commit, permission/session/marker refusals. T23 initial known-owner source review (see tasks for Actions and coordinators) and separate ClassMutationContext parent/group current locks plus single replay existing ID only, no Employee/contract/history read, missing discovery no early gap lock. Guarded generation test verifies exact read/lock sequence and unchanged facts. Not full T23: bounded original-week version/identity discovery, ordered relevant Employee locks, authoritative clock/midnight failure, contract and locked scope equality still to implement. T22/T23 pending latest CI, cross-owner races/faults and full write APIs later. No new runtime route (59), schema/index/package/reset/real grant/merge/deployment; all ACs Not Run. Next verify exact CI and complete T23/T24 then T25. 
 
 ### F03 read API route-cache inventory correction — 2026-12-06
 

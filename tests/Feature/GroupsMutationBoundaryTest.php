@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 use Modules\Activities\Services\ActivityMutation;
 use Modules\Identity\Models\Role;
@@ -92,7 +93,7 @@ class GroupsMutationBoundaryTest extends AuthenticationHttpTestCase
 
     public function test_group_reads_and_deferred_capabilities_are_not_mutation_operations(): void
     {
-        foreach (['activities.groups.index', 'activities.groups.show', 'activities.classes.synchronize', 'activities.groups.other'] as $key) {
+        foreach (['activities.groups.index', 'activities.groups.show', 'activities.classes.index', 'activities.classes.show', 'activities.classes.cancel', 'activities.groups.other'] as $key) {
             $called = false;
             try {
                 app(ActivityMutation::class)->execute(request(), $key, static function () use (&$called): void {
@@ -126,6 +127,95 @@ class GroupsMutationBoundaryTest extends AuthenticationHttpTestCase
             DB::rollBack();
         }
         $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_class_write_results_only_escape_after_known_commit_and_failures_never_replay(): void
+    {
+        $actor = $this->user('Classes.Boundary.Manager');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($actor->username)->status);
+        $group = $this->classFixture();
+
+        DB::beginTransaction();
+        try {
+            DB::table('roles')->where('name', 'manager')->where('guard_name', 'web')->lockForUpdate()->first();
+            $this->boundary($this->send($browser, 'class-store'), 503, 'rolled_back', 0);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertSame(0, DB::table('activity_classes')->count());
+        foreach (['class-store', 'class-sync'] as $operation) {
+            $this->boundary($this->send($browser, $operation, 'rollback'), 500, 'rolled_back', 1);
+            $this->boundary($this->send($browser, $operation, 'deadlock-code'), 503, 'rolled_back', 1);
+            $this->assertSame(0, DB::table('activity_classes')->count());
+        }
+
+        $response = $this->send($browser, 'class-store');
+        $this->boundary($response, 200, 'committed', 1);
+        $this->assertOrder($response, true);
+        $this->assertSame('1', $response->header('X-Test-Classes-Readiness'));
+        $this->assertSame(['id' => (int) DB::table('activity_classes')->sole()->id, 'created' => true], $response->json()['data']);
+        $response = $this->send($browser, 'class-sync', 'ack');
+        $this->boundary($response, 503, 'unknown', 1);
+        $this->assertSame('1', $response->header('X-Test-Groups-Commits'));
+        $this->assertSame(2, DB::table('activity_classes')->where('group_id', $group)->count());
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_class_write_live_grants_session_and_independent_activation_precede_callback(): void
+    {
+        $this->user('Classes.Boundary.Founder');
+        $staff = $this->user('Classes.Boundary.Reception', 'reception');
+        $role = Role::findByName('reception', 'web');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($staff->username)->status);
+        $group = $this->classFixture();
+        foreach (['class-store' => 'activities.classes.store', 'class-sync' => 'activities.classes.synchronize'] as $operation => $permission) {
+            $response = $this->send($browser, $operation, 'revoke');
+            $this->boundary($response, 403, 'rolled_back', 0);
+            $this->assertSame('0', $response->header('X-Test-Classes-Readiness'));
+            $this->assertSame('0', $response->header('X-Test-Groups-Readiness'));
+            $this->assertSame(200, $browser->me()->status);
+            $role->fresh()->givePermissionTo($permission);
+        }
+
+        $marker = DB::table('identity_feature_provisions')->where('feature_key', 'activities.classes.v1')->sole();
+        DB::table('identity_feature_provisions')->where('feature_key', 'activities.classes.v1')->delete();
+        try {
+            foreach (['class-store', 'class-sync'] as $operation) {
+                $response = $this->send($browser, $operation);
+                $this->boundary($response, 409, 'rolled_back', 0);
+                $this->assertSame('IDENTITY_SEED_REQUIRED', $response->json()['errors']['code']);
+                $this->assertSame('1', $response->header('X-Test-Classes-Readiness'));
+                $this->assertSame('0', $response->header('X-Test-Groups-Readiness'));
+            }
+        } finally {
+            DB::table('identity_feature_provisions')->insert((array) $marker);
+        }
+        $response = $this->send($browser, 'class-sync');
+        $this->boundary($response, 200, 'committed', 1);
+        $this->assertSame(['groupId' => $group, 'createdCount' => 1], $response->json()['data']);
+        $response = $this->send($browser, 'class-store', 'session');
+        $this->boundary($response, 401, 'rolled_back', 0);
+        $this->assertSame('0', $response->header('X-Test-Classes-Readiness'));
+        $this->assertSame('0', $response->header('X-Test-Groups-Readiness'));
+        $this->assertSame(1, DB::table('activity_classes')->count());
+    }
+
+    private function classFixture(): int
+    {
+        $parent = $this->activityFixture('Synthetic classes boundary parent', [
+            'supports_hourly' => false, 'hourly_rate' => null, 'supports_subscription' => true, 'monthly_price' => '100.00',
+        ]);
+        $group = DB::table('activity_groups')->insertGetId([
+            'activity_id' => $parent->id, 'name' => 'Synthetic classes boundary group', 'start_date' => '2027-01-03',
+        ]);
+        DB::table('activity_group_schedules')->insert([
+            'group_id' => $group, 'slot_key' => (string) Str::uuid(), 'day_of_week' => 0,
+            'start_time' => '08:00:00', 'end_time' => '09:00:00', 'effective_from' => '2027-01-03',
+        ]);
+
+        return $group;
     }
 
     private function send(AuthenticationBrowser $browser, string $operation, string $mode = 'write'): AuthenticationHttpResponse

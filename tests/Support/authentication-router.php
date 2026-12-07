@@ -497,7 +497,7 @@ if (in_array($mode, ['groups-boundary-write', 'groups-boundary-rollback', 'group
     }
     Route::middleware(['api', RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSession::class])
         ->post('/api/v1/__fixture-groups-mutation/{operation}', [GroupsMutationProbe::class, 'handle'])
-        ->whereIn('operation', ['store', 'update', 'delete']);
+        ->whereIn('operation', ['store', 'update', 'delete', 'class-store', 'class-sync']);
 }
 
 // Isolated test-only route: prove ordinary API query events remain visible
@@ -1370,6 +1370,9 @@ $response->headers->set('X-Test-Activity-Page-Limit', $activityPageLimit);
 $activityOutcome = $request->attributes->get('activities_outcome');
 if (is_string($activityOutcome)) {
     $response->headers->set('X-Test-Activity-Outcome', $activityOutcome);
+}
+if ($request->attributes->has('_test_classes_readiness')) {
+    $response->headers->set('X-Test-Classes-Readiness', (string) $request->attributes->get('_test_classes_readiness'));
 }
 foreach (['calls', 'readiness', 'order', 'commits', 'wait'] as $metric) {
     if ($request->attributes->has('_test_groups_'.$metric)) {

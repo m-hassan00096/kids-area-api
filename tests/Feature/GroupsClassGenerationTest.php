@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 use Modules\Activities\Services\ClassGenerationService;
+use Modules\Activities\Services\ClassMutationContext;
 use Modules\Activities\Services\ClassOccurrenceLookup;
 use Modules\Activities\Support\GroupCalendar;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Services\IdentityMutex;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class GroupsClassGenerationTest extends IdentityDatabaseTestCase
 {
@@ -341,6 +343,78 @@ class GroupsClassGenerationTest extends IdentityDatabaseTestCase
         }
         $this->assertSame(0, DB::table('activity_classes')->count());
         $this->assertSame(0, DB::table('activity_class_trainers')->count());
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_class_owner_and_single_replay_lock_only_existing_identity_without_employee_history(): void
+    {
+        [$group, $employees, $slots] = $this->fixture();
+        $identity = ['groupId' => $group, 'slotKey' => $slots[0]['slotKey'], 'occurrenceWeek' => '2027-01-03'];
+        $id = DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'schedule_id' => $slots[0]['id'], 'slot_key' => $identity['slotKey'],
+            'occurrence_week' => $identity['occurrenceWeek'], 'starts_at' => '2027-05-01 06:00:00',
+            'ends_at' => '2027-05-01 07:00:00', 'status' => 2,
+        ]);
+        DB::table('activity_class_trainers')->insert(['class_id' => $id, 'employee_id' => $employees[0]]);
+        $before = DB::table('activity_classes')->where('id', $id)->first();
+        $context = app(ClassMutationContext::class);
+        $this->invalidCandidate(fn () => $context->lockOwner($group));
+
+        DB::transaction(function () use ($context, $group, $identity, $id): void {
+            app(IdentityMutex::class)->lock();
+            $connection = DB::connection();
+            $connection->enableQueryLog();
+            $offset = count($connection->getQueryLog());
+            try {
+                $owner = $context->lockOwner($group);
+                $this->assertSame($group, (int) $owner->id);
+                $this->assertSame($id, $context->replayLocked($owner, $identity));
+                $queries = array_slice($connection->getQueryLog(), $offset);
+                $this->assertCount(5, $queries);
+                $sql = array_map(static fn (array $query): string => strtolower(str_replace(chr(96), '', $query['query'])), $queries);
+                $this->assertStringContainsString('from activity_groups', $sql[0]);
+                $this->assertStringNotContainsString('for update', $sql[0]);
+                $this->assertStringContainsString('from activities', $sql[1]);
+                $this->assertStringContainsString('for update', $sql[1]);
+                $this->assertStringContainsString('from activity_groups', $sql[2]);
+                $this->assertStringContainsString('for update', $sql[2]);
+                $this->assertStringContainsString('from activity_classes', $sql[3]);
+                $this->assertStringNotContainsString('for update', $sql[3]);
+                $this->assertStringContainsString('from activity_classes', $sql[4]);
+                $this->assertStringContainsString('for update', $sql[4]);
+                foreach ($sql as $statement) {
+                    $this->assertStringStartsWith('select ', $statement);
+                    foreach (['employees', 'employment_contracts', 'activity_class_trainers', 'activity_group_trainers', 'activity_group_schedules'] as $table) {
+                        $this->assertStringNotContainsString($table, $statement);
+                    }
+                }
+                $offset = count($connection->getQueryLog());
+                $this->assertNull($context->replayLocked($owner, array_replace($identity, ['occurrenceWeek' => '2027-01-10'])));
+                $queries = array_slice($connection->getQueryLog(), $offset);
+                $this->assertCount(1, $queries);
+                $this->assertStringNotContainsString('for update', strtolower($queries[0]['query']));
+
+                $offset = count($connection->getQueryLog());
+                $this->invalidCandidate(fn () => $context->replayLocked($owner, array_replace($identity, ['groupId' => $group + 1])));
+                $this->assertCount($offset, $connection->getQueryLog());
+            } finally {
+                $connection->disableQueryLog();
+                $connection->flushQueryLog();
+            }
+        }, 1);
+        $this->assertEquals($before, DB::table('activity_classes')->where('id', $id)->first());
+        $this->assertSame(1, DB::table('activity_classes')->count());
+        $this->assertSame(1, DB::table('activity_class_trainers')->count());
+
+        DB::transaction(function () use ($context): void {
+            app(IdentityMutex::class)->lock();
+            try {
+                $context->lockOwner(PHP_INT_MAX);
+                $this->fail('Missing group owner accepted.');
+            } catch (HttpExceptionInterface $failure) {
+                $this->assertSame(404, $failure->getStatusCode());
+            }
+        }, 1);
         $this->assertSame(0, DB::transactionLevel());
     }
 
