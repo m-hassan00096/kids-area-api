@@ -9,6 +9,7 @@ use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Modules\Activities\Enums\ClassStatus;
+use Modules\Activities\Support\ClassCalendarIdentity;
 use Modules\Activities\Support\GroupCalendar;
 
 final class ScheduleConflictService
@@ -212,6 +213,278 @@ final class ScheduleConflictService
             foreach ($rows as $row) {
                 $this->assertNoActualOverlap($byTrainer[(int) $row->employee_id], $row->starts_at, $row->ends_at, true);
             }
+        }
+    }
+
+    /**
+     * F03 insertion-only conflict check. The caller owns the Manager mutex,
+     * parent/group and sorted relevant Employee locks, and has completed the
+     * current configuration/identity proof. No exclusions or owner writes.
+     * Existing F02 recurring and reconciliation callers remain unchanged.
+     */
+    public function assertMissingLocked(object $group, array $candidates, GroupCalendar $clock): void
+    {
+        $this->requireTransaction();
+        if ($candidates === []) {
+            return;
+        }
+        self::missingLimit(count($candidates), 1000);
+        $groupId = ClassCalendarIdentity::positiveId($group->id);
+        $utc = new DateTimeZone('UTC');
+        $intervals = [];
+        $days = [];
+        $employees = [];
+        $links = 0;
+        $comparisons = 0;
+        foreach ($candidates as $key => $candidate) {
+            if (! $candidate['startsAt'] instanceof DateTimeImmutable || ! $candidate['endsAt'] instanceof DateTimeImmutable
+                || $candidate['endsAt'] <= $candidate['startsAt'] || ! is_string($candidate['date'])
+                || $candidate['date'] < $clock->today() || ! GroupCalendar::operatingOn($candidate['date'], $group->start_date, $group->end_date)
+                || $candidate['occurrenceWeek'] !== GroupCalendar::occurrenceWeek($candidate['date'])
+                || ! is_string($candidate['slotKey']) || ! is_int($candidate['scheduleId']) || $candidate['scheduleId'] < 1
+                || ! is_array($candidate['trainerIds']) || $candidate['trainerIds'] === [] || count($candidate['trainerIds']) > 10
+                || count(array_unique($candidate['trainerIds'])) !== count($candidate['trainerIds'])) {
+                throw new LogicException('Invalid missing class conflict candidate.');
+            }
+            $clock->requireFutureMove($candidate['startsAt']);
+            $days[$candidate['date']] = GroupCalendar::weekday($candidate['date']);
+            $links += count($candidate['trainerIds']);
+            self::missingLimit($links, 10000);
+            foreach ($candidate['trainerIds'] as $employeeId) {
+                if (! is_int($employeeId) || $employeeId < 1) {
+                    throw new LogicException('Invalid missing class trainer identity.');
+                }
+                $employees[$employeeId] = $employeeId;
+            }
+            $intervals[] = [
+                'start' => $candidate['startsAt']->setTimezone($utc)->format('Y-m-d H:i:s'),
+                'end' => $candidate['endsAt']->setTimezone($utc)->format('Y-m-d H:i:s'),
+                'trainerIds' => $candidate['trainerIds'], 'key' => $key,
+            ];
+        }
+        self::missingLimit(count($employees), 500);
+        ksort($days, SORT_STRING);
+        $from = array_key_first($days);
+        $through = array_key_last($days);
+        if (count($days) > 60 || (new DateTimeImmutable($from, $utc))->diff(new DateTimeImmutable($through, $utc))->days > 59) {
+            throw new LogicException('Missing conflict dates exceed the generation window.');
+        }
+        $weekdays = array_values(array_unique($days));
+        sort($weekdays, SORT_NUMERIC);
+        sort($employees, SORT_NUMERIC);
+        usort($intervals, static function (array $a, array $b) use (&$comparisons): int {
+            self::missingComparison($comparisons);
+
+            return $a['start'] <=> $b['start'];
+        });
+        $previousEnd = null;
+        $actualByTrainer = [];
+        foreach ($intervals as $interval) {
+            self::missingComparison($comparisons);
+            if ($previousEnd !== null && $interval['start'] < $previousEnd) {
+                self::conflict(false);
+            }
+            $previousEnd = $interval['end'];
+            foreach ($interval['trainerIds'] as $id) {
+                $actualByTrainer[$id][] = $interval;
+            }
+        }
+
+        // Current applicable same-group schedules also cover other slots
+        // whose actual occurrence already exists or is cancelled. Only the
+        // candidate's own stable slot identity is excluded from self-checks.
+        $recurringRows = 0;
+        $slots = DB::table('activity_group_schedules as s')->useWritePdo()
+            ->where('s.group_id', $groupId)->whereIn('s.day_of_week', $weekdays)
+            ->where('s.effective_from', '<=', $through)
+            ->where(fn ($q) => $q->whereNull('s.effective_to')->orWhere('s.effective_to', '>', $from))
+            ->orderBy('s.id')->limit(20001)->sharedLock()->get([
+                's.id', 's.slot_key', 's.day_of_week', 's.start_time', 's.end_time', 's.effective_from', 's.effective_to',
+            ]);
+        $recurringRows += $slots->count();
+        self::missingLimit($recurringRows, 20000);
+        $byId = $slots->keyBy('id');
+        $localByDay = [];
+        $localByTrainer = [];
+        $lastLocalEnd = [];
+        foreach ($intervals as $interval) {
+            $candidate = $candidates[$interval['key']];
+            $slot = $byId->get($candidate['scheduleId']);
+            $date = $candidate['date'];
+            if ($slot === null || $slot->slot_key !== $candidate['slotKey'] || (int) $slot->day_of_week !== $days[$date]
+                || ! GroupCalendar::effectiveOn($date, $slot->effective_from, $slot->effective_to)) {
+                throw new LogicException('Missing candidate schedule is not current.');
+            }
+            $start = substr($slot->start_time, 0, 5);
+            $end = substr($slot->end_time, 0, 5);
+            $resolved = $clock->interval($date, $start, $end);
+            if ($resolved['startsAt'] != $candidate['startsAt'] || $resolved['endsAt'] != $candidate['endsAt']) {
+                throw new LogicException('Missing candidate interval differs from current schedule.');
+            }
+            // UTC order must also be disjoint in these strictly resolved
+            // local wall times; each day and trainer subset is now sorted.
+            self::missingComparison($comparisons);
+            if (isset($lastLocalEnd[$date]) && $start < $lastLocalEnd[$date]) {
+                self::conflict(false);
+            }
+            $lastLocalEnd[$date] = $end;
+            $window = [
+                'slotKey' => $slot->slot_key, 'dayOfWeek' => $days[$date], 'startTime' => $start,
+                'endTime' => $end, 'from' => $date, 'through' => $date,
+            ];
+            $localByDay[$days[$date]][$date][] = $window;
+            foreach ($candidate['trainerIds'] as $id) {
+                $localByTrainer[$id][$days[$date]][$date][] = $window;
+            }
+        }
+        foreach ($slots as $slot) {
+            $window = self::window([
+                'dayOfWeek' => (int) $slot->day_of_week, 'startTime' => substr($slot->start_time, 0, 5),
+                'endTime' => substr($slot->end_time, 0, 5), 'effectiveFrom' => $slot->effective_from, 'effectiveTo' => $slot->effective_to,
+            ], max($from, $group->start_date), self::minimum($through, $group->end_date));
+            if ($window !== null) {
+                self::assertMissingRecurring($localByDay[$window['dayOfWeek']] ?? [], $window, $slot->slot_key, false, $comparisons);
+            }
+        }
+
+        // Match relevant Employee memberships and schedules within the date
+        // envelope, then compare only the actual candidate dates/weekdays.
+        // Disabled activities/groups remain applicable. No class status
+        // predicate can waive a recurring-template conflict.
+        foreach (array_chunk($employees, 500) as $chunk) {
+            $rows = DB::table('activity_group_trainers as t')->useWritePdo()
+                ->join('activity_groups as g', 'g.id', '=', 't.group_id')
+                ->join('activity_group_schedules as s', 's.group_id', '=', 'g.id')
+                ->whereIn('t.employee_id', $chunk)->where('g.id', '!=', $groupId)->whereIn('s.day_of_week', $weekdays)
+                ->where('g.start_date', '<=', $through)
+                ->where(fn ($q) => $q->whereNull('g.end_date')->orWhere('g.end_date', '>=', $from))
+                ->where('t.effective_from', '<=', $through)->where('s.effective_from', '<=', $through)
+                ->where(fn ($q) => $q->whereNull('t.effective_to')->orWhere('t.effective_to', '>', $from))
+                ->where(fn ($q) => $q->whereNull('s.effective_to')->orWhere('s.effective_to', '>', $from))
+                ->where(fn ($q) => $q->whereNull('t.effective_to')->orWhereColumn('s.effective_from', '<', 't.effective_to'))
+                ->where(fn ($q) => $q->whereNull('s.effective_to')->orWhereColumn('t.effective_from', '<', 's.effective_to'))
+                ->where(fn ($q) => $q->whereNull('g.end_date')->orWhereColumn('s.effective_from', '<=', 'g.end_date'))
+                ->where(fn ($q) => $q->whereNull('g.end_date')->orWhereColumn('t.effective_from', '<=', 'g.end_date'))
+                ->where(fn ($q) => $q->whereNull('s.effective_to')->orWhereColumn('g.start_date', '<', 's.effective_to'))
+                ->where(fn ($q) => $q->whereNull('t.effective_to')->orWhereColumn('g.start_date', '<', 't.effective_to'))
+                ->orderBy('g.id')->orderBy('s.id')->orderBy('t.id')
+                ->limit(20000 - $recurringRows + 1)->sharedLock()->get([
+                    't.employee_id', 't.effective_from as trainer_from', 't.effective_to as trainer_to',
+                    'g.start_date', 'g.end_date', 's.day_of_week', 's.start_time', 's.end_time',
+                    's.effective_from as slot_from', 's.effective_to as slot_to',
+                ]);
+            $recurringRows += $rows->count();
+            self::missingLimit($recurringRows, 20000);
+            foreach ($rows as $row) {
+                $buckets = $localByTrainer[(int) $row->employee_id][(int) $row->day_of_week] ?? [];
+                if ($buckets === []) {
+                    continue;
+                }
+                $window = self::window([
+                    'dayOfWeek' => (int) $row->day_of_week, 'startTime' => substr($row->start_time, 0, 5),
+                    'endTime' => substr($row->end_time, 0, 5), 'effectiveFrom' => $row->slot_from, 'effectiveTo' => $row->slot_to,
+                ], max($from, $row->start_date), self::minimum($through, $row->end_date));
+                if ($window === null) {
+                    continue;
+                }
+                $assignment = self::window(['effectiveFrom' => $row->trainer_from, 'effectiveTo' => $row->trainer_to], $window['from'], $window['through']);
+                if ($assignment !== null) {
+                    self::assertMissingRecurring($buckets, array_replace($window, $assignment), null, true, $comparisons);
+                }
+            }
+        }
+
+        // All missing intervals are sorted and mutually disjoint, hence
+        // each trainer subset has monotonically increasing ends as well.
+        // Keep true long overlaps: do NOT add a starts_at lower cutoff.
+        $first = $intervals[0]['start'];
+        $last = $intervals[array_key_last($intervals)]['end'];
+        $scope = static fn ($query) => $query->where('c.status', '!=', ClassStatus::CANCELLED->value)
+            ->where('c.starts_at', '<', $last)->where('c.ends_at', '>', $first);
+        $rows = $scope(DB::table('activity_classes as c')->useWritePdo()->where('c.group_id', $groupId))
+            ->orderBy('c.id')->limit(20001)->sharedLock()->get(['c.starts_at', 'c.ends_at']);
+        $actualRows = $rows->count();
+        self::missingLimit($actualRows, 20000);
+        foreach ($rows as $row) {
+            self::assertMissingActual($intervals, $row->starts_at, $row->ends_at, false, $comparisons);
+        }
+        foreach (array_chunk($employees, 500) as $chunk) {
+            // Same-group classes were already checked, regardless of trainer.
+            $rows = $scope(DB::table('activity_class_trainers as t')->useWritePdo()
+                ->join('activity_classes as c', 'c.id', '=', 't.class_id')->whereIn('t.employee_id', $chunk)
+                ->where('c.group_id', '!=', $groupId))
+                ->orderBy('c.id')->orderBy('t.id')->limit(20000 - $actualRows + 1)->sharedLock()
+                ->get(['t.employee_id', 'c.starts_at', 'c.ends_at']);
+            $actualRows += $rows->count();
+            self::missingLimit($actualRows, 20000);
+            foreach ($rows as $row) {
+                self::assertMissingActual($actualByTrainer[(int) $row->employee_id], $row->starts_at, $row->ends_at, true, $comparisons);
+            }
+        }
+    }
+
+    private static function assertMissingRecurring(array $buckets, array $window, ?string $selfSlot, bool $trainer, int &$comparisons): void
+    {
+        foreach ($buckets as $date => $candidates) {
+            self::missingComparison($comparisons);
+            if ($date < $window['from'] || $date > $window['through']) {
+                continue;
+            }
+            // Candidate windows are disjoint and sorted in each date
+            // bucket. Locate the first possible half-open intersection.
+            $low = 0;
+            $high = count($candidates);
+            while ($low < $high) {
+                self::missingComparison($comparisons);
+                $middle = intdiv($low + $high, 2);
+                if ($candidates[$middle]['endTime'] <= $window['startTime']) {
+                    $low = $middle + 1;
+                } else {
+                    $high = $middle;
+                }
+            }
+            for ($i = $low; isset($candidates[$i]); $i++) {
+                self::missingComparison($comparisons);
+                $candidate = $candidates[$i];
+                if ($candidate['startTime'] >= $window['endTime']) {
+                    break;
+                }
+                if ($selfSlot !== $candidate['slotKey'] && self::recurringOverlap($candidate, $window)) {
+                    self::conflict($trainer);
+                }
+            }
+        }
+    }
+
+    private static function assertMissingActual(array $intervals, string $start, string $end, bool $trainer, int &$comparisons): void
+    {
+        // Find the first candidate whose exclusive end exceeds this start.
+        $low = 0;
+        $high = count($intervals);
+        while ($low < $high) {
+            self::missingComparison($comparisons);
+            $middle = intdiv($low + $high, 2);
+            if ($intervals[$middle]['end'] <= $start) {
+                $low = $middle + 1;
+            } else {
+                $high = $middle;
+            }
+        }
+        self::missingComparison($comparisons);
+        if (isset($intervals[$low]) && $intervals[$low]['start'] < $end) {
+            self::conflict($trainer);
+        }
+    }
+
+    private static function missingComparison(int &$comparisons): void
+    {
+        self::missingLimit(++$comparisons, 2000000);
+    }
+
+    private static function missingLimit(int $count, int $maximum): void
+    {
+        if ($count > $maximum) {
+            throw new BusinessException(ApiResponse::text('activities.group_generation_limit'), 409, 'GROUP_GENERATION_LIMIT');
         }
     }
 

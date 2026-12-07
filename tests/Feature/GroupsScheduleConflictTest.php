@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
+use Modules\Activities\Services\ClassMutationContext;
 use Modules\Activities\Services\ScheduleConflictService;
 use Modules\Activities\Support\GroupCalendar;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
@@ -98,6 +99,217 @@ class GroupsScheduleConflictTest extends IdentityDatabaseTestCase
             }
             $this->assertSame(2, DB::table('activity_classes')->count());
         });
+    }
+
+    public function test_classes_missing_recurring_uses_only_candidate_dates_and_stable_slot_identity(): void
+    {
+        [$employee, $other, $crossGroup] = $this->fixture();
+        $group = $this->missingGroup($crossGroup);
+        $sunday = $this->missingSlot($group, 0, '09:00', '10:00');
+        $monday = $this->missingSlot($group, 1, '09:00', '10:00');
+        $this->missingSlot($group, 0, '10:00', '11:00');
+        $clock = GroupCalendar::at(new DateTimeImmutable('2027-06-01T05:00:00Z'), 'Africa/Cairo');
+        $service = app(ScheduleConflictService::class);
+        $this->withMissingOwner($group, [$employee, $other], function (object $owner) use ($employee, $other, $crossGroup, $group, $sunday, $monday, $clock, $service): void {
+            $first = $this->missingCandidate($sunday, '2027-06-06', [$employee], $clock);
+            $later = $this->missingCandidate($sunday, '2027-06-20', [$employee], $clock);
+            $middle = $this->missingCandidate($sunday, '2027-06-13', [$employee], $clock);
+            $service->assertMissingLocked($owner, [array_replace($first, ['trainerIds' => [$other]])], $clock);
+            $service->assertMissingLocked($owner, [$this->missingCandidate($monday, '2027-06-07', [$employee], $clock)], $clock);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [$first], $clock), 'TRAINER_SCHEDULE_CONFLICT');
+
+            // A cancelled fact does not waive the still-applicable template.
+            $crossSlot = DB::table('activity_group_schedules')->where('group_id', $crossGroup)->first();
+            DB::table('activity_classes')->insert([
+                'group_id' => $crossGroup, 'schedule_id' => $crossSlot->id, 'slot_key' => $crossSlot->slot_key,
+                'occurrence_week' => '2027-06-13', 'starts_at' => '2027-06-13 06:00:00', 'ends_at' => '2027-06-13 07:00:00', 'status' => 2,
+            ]);
+            DB::table('activity_group_trainers')->where('group_id', $crossGroup)->where('employee_id', $employee)
+                ->update(['effective_from' => '2027-06-07', 'effective_to' => '2027-06-14']);
+            $service->assertMissingLocked($owner, [$first, $later], $clock);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [$middle], $clock), 'TRAINER_SCHEDULE_CONFLICT');
+
+            // Same-group noncandidate templates are checked too; only the
+            // candidate's own stable slot identity is ignored.
+            $overlap = $this->missingSlot($group, 0, '09:30', '10:30', '2027-06-13', '2027-06-14');
+            $service->assertMissingLocked($owner, [$first, $later], $clock);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [array_replace($middle, ['trainerIds' => [$other]])], $clock), 'GROUP_SCHEDULE_CONFLICT');
+            $both = $this->missingCandidate($overlap, '2027-06-13', [$other], $clock);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [$middle, $both], $clock), 'GROUP_SCHEDULE_CONFLICT');
+            $this->assertSame(1, DB::table('activity_classes')->count());
+        });
+    }
+
+    public function test_classes_missing_actual_keeps_long_completed_moved_and_exceptional_overlaps(): void
+    {
+        [$employee, $other, $crossGroup] = $this->fixture();
+        $group = $this->missingGroup($crossGroup);
+        $slot = $this->missingSlot($group, 0, '09:00', '10:00');
+        $clock = GroupCalendar::at(new DateTimeImmutable('2027-06-01T05:00:00Z'), 'Africa/Cairo');
+        $candidate = $this->missingCandidate($slot, '2027-06-06', [$other], $clock);
+        $service = app(ScheduleConflictService::class);
+        $this->withMissingOwner($group, [$employee, $other], function (object $owner) use ($other, $crossGroup, $group, $candidate, $clock, $service): void {
+            $long = DB::table('activity_classes')->insertGetId([
+                'group_id' => $crossGroup, 'is_exceptional' => true, 'status' => 1,
+                'starts_at' => '2027-01-01 00:00:00', 'ends_at' => '2027-06-06 06:30:00',
+            ]);
+            DB::table('activity_class_trainers')->insert(['class_id' => $long, 'employee_id' => $other]);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [$candidate], $clock), 'TRAINER_SCHEDULE_CONFLICT');
+            DB::table('activity_classes')->where('id', $long)->update(['status' => 2]);
+
+            $crossSlot = DB::table('activity_group_schedules')->where('group_id', $crossGroup)->first();
+            $moved = DB::table('activity_classes')->insertGetId([
+                'group_id' => $crossGroup, 'schedule_id' => $crossSlot->id, 'slot_key' => $crossSlot->slot_key,
+                'occurrence_week' => '2027-06-13', 'starts_at' => '2027-06-06 06:30:00', 'ends_at' => '2027-06-06 07:30:00',
+            ]);
+            DB::table('activity_class_trainers')->insert(['class_id' => $moved, 'employee_id' => $other]);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [$candidate], $clock), 'TRAINER_SCHEDULE_CONFLICT');
+            DB::table('activity_classes')->where('id', $moved)->update(['starts_at' => '2027-06-06 07:00:00']);
+
+            $exception = DB::table('activity_classes')->insertGetId([
+                'group_id' => $group, 'is_exceptional' => true,
+                'starts_at' => '2027-06-06 05:00:00', 'ends_at' => '2027-06-06 06:30:00',
+            ]);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [$candidate], $clock), 'GROUP_SCHEDULE_CONFLICT');
+            DB::table('activity_classes')->where('id', $exception)->update(['ends_at' => '2027-06-06 06:00:00']);
+
+            // Check the successful, read-only four-query path and empty no-op.
+            $before = DB::table('activity_classes')->orderBy('id')->get()->all();
+            $db = DB::connection();
+            $db->enableQueryLog();
+            $db->flushQueryLog();
+            try {
+                $service->assertMissingLocked($owner, [], $clock);
+                $this->assertSame([], $db->getQueryLog());
+                $service->assertMissingLocked($owner, [$candidate], $clock);
+                $queries = $db->getQueryLog();
+            } finally {
+                $db->disableQueryLog();
+                $db->flushQueryLog();
+            }
+            $this->assertCount(4, $queries);
+            foreach ($queries as $query) {
+                $sql = strtolower(str_replace(chr(96), '', $query['query']));
+                $this->assertStringStartsWith('select ', $sql);
+                $this->assertStringContainsString('limit ', $sql);
+                $this->assertStringContainsString('lock in share mode', $sql);
+                $this->assertStringNotContainsString('is_active', $sql);
+                if (str_contains($sql, 'activity_classes')) {
+                    $this->assertStringContainsString('c.starts_at < ?', $sql);
+                    $this->assertStringContainsString('c.ends_at > ?', $sql);
+                    $this->assertStringNotContainsString('c.starts_at >=', $sql);
+                    $this->assertStringNotContainsString('c.starts_at > ', $sql);
+                    $this->assertStringNotContainsString('occurrence_week', $sql);
+                }
+            }
+            $this->assertEquals($before, DB::table('activity_classes')->orderBy('id')->get()->all());
+            $this->assertSame(2, DB::table('activity_class_trainers')->count());
+        });
+    }
+
+    public function test_classes_missing_recurring_aggregate_row_cap_and_sentinel(): void
+    {
+        [$employee, $other, $crossGroup] = $this->fixture();
+        $group = $this->missingGroup($crossGroup);
+        $slot = $this->missingSlot($group, 0, '09:00', '10:00');
+        DB::table('activity_group_trainers')->insert(['group_id' => $crossGroup, 'employee_id' => $other, 'effective_from' => '2027-06-01']);
+        DB::table('activity_group_schedules')->where('group_id', $crossGroup)->update(['start_time' => '11:00:00', 'end_time' => '12:00:00']);
+        // One local schedule + one existing cross schedule + 19,998
+        // synthetic nonoverlapping cross rows = the exact aggregate cap.
+        $rows = [];
+        for ($i = 0; $i < 19998; $i++) {
+            $rows[] = [
+                'group_id' => $crossGroup, 'slot_key' => (string) Str::uuid(), 'day_of_week' => 0,
+                'start_time' => '11:00:00', 'end_time' => '12:00:00', 'effective_from' => '2027-06-01',
+            ];
+            if (count($rows) === 500) {
+                DB::table('activity_group_schedules')->insert($rows);
+                $rows = [];
+            }
+        }
+        if ($rows !== []) {
+            DB::table('activity_group_schedules')->insert($rows);
+        }
+        $clock = GroupCalendar::at(new DateTimeImmutable('2027-06-01T05:00:00Z'), 'Africa/Cairo');
+        $candidate = $this->missingCandidate($slot, '2027-06-06', [$other], $clock);
+        $service = app(ScheduleConflictService::class);
+        $this->withMissingOwner($group, [$employee, $other], function (object $owner) use ($crossGroup, $candidate, $clock, $service): void {
+            $service->assertMissingLocked($owner, [$candidate], $clock);
+            $this->missingSlot($crossGroup, 0, '11:00', '12:00');
+            $this->conflict(fn () => $service->assertMissingLocked($owner, [$candidate], $clock), 'GROUP_GENERATION_LIMIT');
+            $this->assertSame(0, DB::table('activity_classes')->count());
+        });
+    }
+
+    public function test_classes_missing_actual_aggregate_row_cap_and_sentinel(): void
+    {
+        [$employee, $other, $crossGroup] = $this->fixture();
+        $group = $this->missingGroup($crossGroup);
+        $slot = $this->missingSlot($group, 0, '09:00', '10:00');
+        // Historical/exceptional facts in the envelope but between the
+        // candidate dates do not conflict. They still consume the row cap.
+        $row = ['group_id' => $group, 'is_exceptional' => true, 'starts_at' => '2027-06-08 06:00:00', 'ends_at' => '2027-06-08 07:00:00'];
+        for ($left = 19999; $left > 0; $left -= min(500, $left)) {
+            DB::table('activity_classes')->insert(array_fill(0, min(500, $left), $row));
+        }
+        $cross = array_replace($row, ['group_id' => $crossGroup]);
+        $id = DB::table('activity_classes')->insertGetId($cross);
+        DB::table('activity_class_trainers')->insert(['class_id' => $id, 'employee_id' => $other]);
+        $clock = GroupCalendar::at(new DateTimeImmutable('2027-06-01T05:00:00Z'), 'Africa/Cairo');
+        $candidates = [
+            $this->missingCandidate($slot, '2027-06-06', [$other], $clock),
+            $this->missingCandidate($slot, '2027-06-20', [$other], $clock),
+        ];
+        $service = app(ScheduleConflictService::class);
+        $this->withMissingOwner($group, [$employee, $other], function (object $owner) use ($other, $cross, $candidates, $clock, $service): void {
+            $service->assertMissingLocked($owner, $candidates, $clock);
+            $id = DB::table('activity_classes')->insertGetId($cross);
+            DB::table('activity_class_trainers')->insert(['class_id' => $id, 'employee_id' => $other]);
+            $this->conflict(fn () => $service->assertMissingLocked($owner, $candidates, $clock), 'GROUP_GENERATION_LIMIT');
+            $this->assertSame(20001, DB::table('activity_classes')->count());
+            $this->assertSame(2, DB::table('activity_class_trainers')->count());
+        });
+    }
+
+    private function missingGroup(int $crossGroup): int
+    {
+        return DB::table('activity_groups')->insertGetId([
+            'activity_id' => DB::table('activity_groups')->where('id', $crossGroup)->value('activity_id'),
+            'name' => 'Synthetic missing class group', 'start_date' => '2027-06-01', 'is_active' => false,
+        ]);
+    }
+
+    private function missingSlot(int $group, int $day, string $start, string $end, string $from = '2027-06-01', ?string $to = null): array
+    {
+        $key = (string) Str::uuid();
+        $id = DB::table('activity_group_schedules')->insertGetId([
+            'group_id' => $group, 'slot_key' => $key, 'day_of_week' => $day, 'start_time' => $start.':00',
+            'end_time' => $end.':00', 'effective_from' => $from, 'effective_to' => $to,
+        ]);
+
+        return ['id' => $id, 'slotKey' => $key, 'startTime' => $start, 'endTime' => $end, 'effectiveFrom' => $from];
+    }
+
+    private function missingCandidate(array $slot, string $date, array $trainers, GroupCalendar $clock): array
+    {
+        return [
+            'slotKey' => $slot['slotKey'], 'scheduleId' => $slot['id'], 'scheduleFrom' => $slot['effectiveFrom'],
+            'occurrenceWeek' => GroupCalendar::occurrenceWeek($date), 'date' => $date,
+            ...$clock->interval($date, $slot['startTime'], $slot['endTime']),
+            'trainerIds' => $trainers,
+        ];
+    }
+
+    private function withMissingOwner(int $group, array $employees, callable $operation): void
+    {
+        DB::transaction(function () use ($group, $employees, $operation): void {
+            app(IdentityMutex::class)->lock();
+            $owner = app(ClassMutationContext::class)->lockOwner($group);
+            sort($employees, SORT_NUMERIC);
+            DB::table('employees')->whereIn('id', $employees)->orderBy('id')->lockForUpdate()->get(['id']);
+            $operation($owner);
+        }, 1);
+        $this->assertSame(0, DB::transactionLevel());
     }
 
     private function fixture(): array

@@ -1103,6 +1103,10 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_weekday_intersection_and_half_open_time_boundaries' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_native_recurring_conflicts_include_disabled_and_beyond_horizon' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_actual_utc_conflicts_keep_unreplaced_and_exceptional_facts' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_recurring_uses_only_candidate_dates_and_stable_slot_identity' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_actual_keeps_long_completed_moved_and_exceptional_overlaps' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_recurring_aggregate_row_cap_and_sentinel' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_actual_aggregate_row_cap_and_sentinel' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           php artisan test --filter=GroupsScheduleConflictTest
       - name: Verify bounded class generation and native batch rollback
         run: |
