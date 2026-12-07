@@ -16,10 +16,12 @@ use Modules\Identity\Models\Role;
 use Modules\Identity\Services\ActivitiesClassesActivation;
 use Tests\Support\ActivityHttpFixtures;
 use Tests\Support\AuthenticationHttpResponse;
+use Tests\Support\AuthenticationRaceHarness;
+use Tests\Support\EmployeeHttpFixtures;
 
 final class ClassesApiHttpTest extends AuthenticationHttpTestCase
 {
-    use ActivityHttpFixtures;
+    use ActivityHttpFixtures, AuthenticationRaceHarness, EmployeeHttpFixtures;
 
     private const URL = '/api/v1/activity-classes';
 
@@ -582,6 +584,210 @@ final class ClassesApiHttpTest extends AuthenticationHttpTestCase
         $beforeReplay = $this->snapshot();
         $this->assertSame(['id' => $existing, 'created' => false], $this->writeData($browser->request('POST', self::URL, $fields), 200, 'activities.class_already_materialized'));
         $this->assertSame($beforeReplay, $this->snapshot());
+    }
+
+    public function test_registered_four_route_security_matrix_rejects_before_readiness_and_target(): void
+    {
+        $actor = $this->user('Classes.Security.Manager');
+        $server = $this->server();
+        $manager = $this->browser($server);
+        $this->assertSame(200, $manager->login($actor->username)->status);
+        $clock = GroupCalendar::at(new DateTimeImmutable('@'.intdiv($manager->timeMs, 1000)), config('app.business_timezone'));
+        $start = GroupCalendar::firstWeekday(GroupCalendar::addDays($clock->today(), 2), null, 0);
+        [$group, $trainer, $schedule, $slot] = $this->writeFixture((int) $actor->id, $start, $start);
+        $interval = $clock->interval($start, '09:00', '10:00');
+        $id = (int) DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'schedule_id' => $schedule, 'slot_key' => $slot, 'occurrence_week' => $start,
+            'starts_at' => $interval['startsAt']->format('Y-m-d H:i:s'),
+            'ends_at' => $interval['endsAt']->format('Y-m-d H:i:s'), 'status' => 2,
+        ]);
+        DB::table('activity_class_trainers')->insert(['class_id' => $id, 'employee_id' => $trainer]);
+        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => $start];
+        $sync = '/api/v1/activity-groups/'.$group.'/synchronize';
+        $routes = [
+            'index' => ['GET', self::URL.'?filter%5BdateFrom%5D='.$start.'&filter%5BdateTo%5D='.$start, null],
+            'show' => ['GET', self::URL.'/'.$id, null],
+            'store' => ['POST', self::URL, $fields],
+            'synchronize' => ['POST', $sync, null],
+        ];
+        $missing = [
+            'index' => $routes['index'],
+            'show' => ['GET', self::URL.'/'.PHP_INT_MAX, null],
+            'store' => ['POST', self::URL, array_replace($fields, ['groupId' => PHP_INT_MAX])],
+            'synchronize' => ['POST', '/api/v1/activity-groups/'.PHP_INT_MAX.'/synchronize', null],
+        ];
+        $anonymous = $this->browser($server);
+        $before = $this->snapshot();
+        foreach ($routes as [$method, $path, $body]) {
+            $this->securityError($anonymous->request($method, $path, $body, self::INSPECT), 401, 0);
+        }
+
+        $browsers = [];
+        foreach (array_keys($routes) as $granted) {
+            $role = Role::create(['name' => 'Class security '.$granted, 'guard_name' => 'web']);
+            $role->givePermissionTo('activities.classes.'.$granted);
+            $staff = $this->user('Classes.Security.'.$granted, $role->name);
+            $browser = $this->browser($server);
+            $this->assertSame(200, $browser->login($staff->username)->status);
+            $browsers[$granted] = $browser;
+            foreach ($routes as $required => [$method, $path, $body]) {
+                $response = $browser->request($method, $path, $body, self::INSPECT);
+                if ($required !== $granted) {
+                    $this->securityError($response, 403, 0);
+                    [$missingMethod, $missingPath, $missingBody] = $missing[$required];
+                    $this->securityError($browser->request($missingMethod, $missingPath, $missingBody, self::INSPECT), 403, 0);
+
+                    continue;
+                }
+                if ($required === 'store') {
+                    $this->assertSame(['id' => $id, 'created' => false], $this->writeData($response, 200, 'activities.class_already_materialized'));
+                } elseif ($required === 'synchronize') {
+                    $this->assertSame([
+                        'groupId' => $group, 'dateFrom' => $start, 'dateTo' => $start,
+                        'expectedCount' => 1, 'existingCount' => 1, 'createdCount' => 0,
+                    ], $this->writeData($response, 200, 'activities.classes_synchronized'));
+                } else {
+                    $data = $this->data($response);
+                    $this->assertSame($id, $required === 'show' ? $data['id'] : $data['items'][0]['id']);
+                }
+                $this->assertSame('0', $response->header('X-Test-Group-Writes'));
+                $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+                $this->assertSame('0', $response->header('X-Test-Employees-Sensitive-Query-Visible'));
+            }
+        }
+
+        foreach (['store', 'synchronize'] as $required) {
+            [$method, $path, $body] = $routes[$required];
+            $this->securityError($manager->request($method, $path, $body, ['csrf' => 'bad', ...self::INSPECT]), 419, 0);
+        }
+        $this->securityError($manager->request('POST', self::URL, options: ['raw' => '{"groupId":', ...self::INSPECT]), 400);
+        $this->securityError($manager->request('POST', $sync, [], self::INSPECT), 422);
+        $this->securityError($manager->request('POST', self::URL, $fields + ['status' => 0], self::INSPECT), 422);
+        foreach (['show', 'store', 'synchronize'] as $required) {
+            [$method, $path, $body] = $missing[$required];
+            $response = $manager->request($method, $path, $body, self::INSPECT);
+            $this->error($response, 404, 1);
+            $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+        }
+
+        // Missing prerequisites cannot leak target existence or allow a role
+        // with another capability through the admission boundary.
+        foreach (['activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1'] as $key) {
+            $marker = DB::table('identity_feature_provisions')->where('feature_key', $key)->sole();
+            DB::table('identity_feature_provisions')->where('feature_key', $key)->delete();
+            try {
+                foreach ($missing as $required => [$method, $path, $body]) {
+                    $response = $manager->request($method, $path, $body, self::INSPECT);
+                    $this->securityError($response, 409);
+                    $this->assertSame('IDENTITY_SEED_REQUIRED', $response->json()['errors']['code']);
+                    $wrong = $required === 'index' ? $browsers['show'] : $browsers['index'];
+                    $this->securityError($wrong->request($method, $path, $body, self::INSPECT), 403, 0);
+                }
+            } finally {
+                DB::table('identity_feature_provisions')->insert((array) $marker);
+            }
+        }
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_registered_writes_recheck_revoked_permission_role_and_employee_account_after_manager_wait(): void
+    {
+        $founder = $this->user('Classes.Wait.Manager');
+        $admin = $this->browser($this->server());
+        $server = $this->server();
+        $this->assertSame(200, $admin->login($founder->username)->status);
+        $clock = GroupCalendar::at(new DateTimeImmutable('@'.intdiv($admin->timeMs, 1000)), config('app.business_timezone'));
+        $start = GroupCalendar::firstWeekday(GroupCalendar::addDays($clock->today(), 2), null, 0);
+        [$group, , , $slot] = $this->writeFixture((int) $founder->id, $start, $start);
+        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => $start];
+        $job = $this->employeeJob('Synthetic class authority job');
+        foreach (['store', 'synchronize'] as $operation) {
+            $url = $operation === 'store' ? self::URL : '/api/v1/activity-groups/'.$group.'/synchronize';
+            $body = $operation === 'store' ? $fields : null;
+            $permission = 'activities.classes.'.$operation;
+            foreach (['revoke', 'disable-role', 'stop-employee'] as $change) {
+                $suffix = $operation.'-'.$change;
+                $role = Role::create(['name' => 'class-wait-'.$suffix, 'guard_name' => 'web']);
+                $role->givePermissionTo($permission);
+                $staff = $this->user('Classes.Wait.'.$suffix, $role->name);
+                $employee = $this->employeeRow($job, $staff->name, (int) $staff->id);
+                $browser = $this->browser($server);
+                $this->assertSame(200, $browser->login($staff->username)->status);
+                $before = $this->classOwnerFacts();
+                $generation = $staff->auth_version;
+                $owner = $change === 'stop-employee'
+                    ? $admin->prepare('PUT', '/api/v1/employees/'.$employee, $this->employeeFields($job, $staff->name) + ['isActive' => 0], $this->employeeMode('employees-real-hold-update', 'first'))
+                    : $admin->prepare('PUT', '/api/v1/roles/'.$role->id, [
+                        'name' => $change === 'revoke' ? 'class-revoked-'.$suffix : $role->name,
+                        'isActive' => $change === 'revoke', 'permissions' => $change === 'revoke' ? [] : [$permission],
+                    ], $this->employeeMode('hold-role-write', 'first'));
+                [$first, $second] = $this->race(
+                    $owner,
+                    $browser->prepare('POST', $url, $body, $this->employeeMode('observe', 'second')),
+                    'manager',
+                    'Classes waiting '.$suffix,
+                );
+                $this->assertSame(200, $first->status, $first->body);
+                $this->securityError($second, $change === 'revoke' ? 403 : 401, 1);
+                $this->assertSame('rolled_back', $second->header('X-Test-Activity-Outcome'));
+                $this->assertSame($before, $this->classOwnerFacts());
+                if ($change === 'revoke') {
+                    $this->assertSame($generation, $staff->fresh()->auth_version);
+                    $this->assertSame(200, $browser->me()->status);
+                } else {
+                    $this->assertSame($generation + 1, $staff->fresh()->auth_version);
+                    $this->assertSame(0, DB::table('sessions')->where('auth_user_id', $staff->id)->count());
+                    $this->assertSame(401, $browser->me()->status);
+                }
+            }
+        }
+    }
+
+    public function test_registered_writes_recheck_original_session_when_logout_wins_after_admission(): void
+    {
+        $actor = $this->user('Classes.Logout.Manager');
+        $browser = $this->browser($this->server());
+        $other = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($actor->username)->status);
+        $clock = GroupCalendar::at(new DateTimeImmutable('@'.intdiv($browser->timeMs, 1000)), config('app.business_timezone'));
+        $start = GroupCalendar::firstWeekday(GroupCalendar::addDays($clock->today(), 2), null, 0);
+        [$group, , , $slot] = $this->writeFixture((int) $actor->id, $start, $start);
+        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => $start];
+        foreach ([[self::URL, $fields], ['/api/v1/activity-groups/'.$group.'/synchronize', null]] as [$url, $body]) {
+            $other->cookies = $browser->cookies;
+            $before = $this->classOwnerFacts();
+            [$first, $second] = $this->race(
+                $browser->prepare('POST', $url, $body, $this->employeeMode('hold-manager', 'first')),
+                $other->prepare('POST', '/api/v1/auth/logout', options: $this->employeeMode('observe', 'second')),
+                null,
+                'Classes original session logout before recheck',
+            );
+            $this->assertSame(200, $second->status, $second->body);
+            $this->securityError($first, 401, 1);
+            $this->assertSame('rolled_back', $first->header('X-Test-Activity-Outcome'));
+            $this->assertSame($before, $this->classOwnerFacts());
+            $this->assertSame(401, $browser->me()->status);
+            $this->assertSame(200, $browser->login($actor->username)->status);
+        }
+    }
+
+    private function securityError(AuthenticationHttpResponse $response, int $status, ?int $readyChecks = null): void
+    {
+        $this->error($response, $status, 0);
+        $this->assertMatchesRegularExpression('/\p{Arabic}/u', $response->json()['message']);
+        $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+        $this->assertSame('0', $response->header('X-Test-Employees-Sensitive-Query-Visible'));
+        if ($readyChecks !== null) {
+            $this->assertSame((string) $readyChecks, $response->header('X-Test-Group-Ready-Checks'));
+        }
+    }
+
+    private function classOwnerFacts(): array
+    {
+        return array_intersect_key($this->snapshot(), array_flip([
+            'activities', 'activity_groups', 'activity_group_schedules',
+            'activity_group_trainers', 'activity_classes', 'activity_class_trainers',
+        ]));
     }
 
     private function writeFixture(int $actor, string $start, ?string $end): array
