@@ -757,6 +757,7 @@ class GroupsClassGenerationTest extends IdentityDatabaseTestCase
             DB::table('employment_contracts')->insert([
                 'employee_id' => $employees[$i], 'compensation_type' => 2, 'class_rate' => '10.00',
                 'start_date' => $date, 'end_date' => $date, 'created_by_user_id' => $actor,
+                'created_at' => now(), 'updated_at' => now(),
             ]);
         }
         $slots = [];
