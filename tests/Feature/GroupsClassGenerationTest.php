@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exceptions\BusinessException;
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,7 @@ use Modules\Activities\Services\ClassOccurrenceLookup;
 use Modules\Activities\Support\GroupCalendar;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Services\IdentityMutex;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class GroupsClassGenerationTest extends IdentityDatabaseTestCase
@@ -416,6 +418,362 @@ class GroupsClassGenerationTest extends IdentityDatabaseTestCase
             }
         }, 1);
         $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_class_missing_scope_locks_only_relevant_employees_and_finite_contracts_before_current_versions(): void
+    {
+        [$group, $employees, $slots, $existing] = $this->missingScopeFixture();
+        $connection = DB::connection();
+        $queries = [];
+        $connection->beforeExecuting(static function (string $sql, array $bindings) use (&$queries): void {
+            $queries[] = [strtolower(str_replace(chr(96), '', $sql)), $bindings];
+        });
+        CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-02T08:00:00Z'));
+        try {
+            $result = DB::transaction(function () use ($group, &$queries): array {
+                app(IdentityMutex::class)->lock();
+                $context = app(ClassMutationContext::class);
+                $owner = $context->lockOwner($group);
+                $queries = [];
+
+                return $context->prepareLocked($owner);
+            }, 1);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+
+        $this->assertNull($result['replayedId']);
+        $this->assertSame(['from' => '2027-01-03', 'to' => '2027-01-10'], $result['window']);
+        $this->assertSame(1, $result['existingCount']);
+        $this->assertCount(2, $result['candidates']);
+        $monday = $result['candidates'][$slots[1]['slotKey'].'|2027-01-03'];
+        $sunday = $result['candidates'][$slots[0]['slotKey'].'|2027-01-10'];
+        $this->assertSame('2027-01-04', $monday['date']);
+        $this->assertSame([$employees[2]], $monday['trainerIds']);
+        $this->assertSame('2027-01-10', $sunday['date']);
+        $this->assertSame([$employees[3]], $sunday['trainerIds']);
+
+        $employeeReads = [];
+        $contractReads = [];
+        $configLocks = [];
+        $identityReads = [];
+        foreach ($queries as $i => [$sql, $bindings]) {
+            $this->assertStringStartsWith('select ', $sql);
+            if (str_contains($sql, 'from employees')) {
+                $employeeReads[$i] = $bindings;
+                $this->assertStringContainsString('order by id asc', $sql);
+                $this->assertStringContainsString('for update', $sql);
+            } elseif (str_contains($sql, 'from employment_contracts')) {
+                $contractReads[$i] = $bindings;
+                $this->assertStringContainsString('limit 6001', $sql);
+                $this->assertStringContainsString('for update', $sql);
+                foreach (['monthly_salary', 'class_rate', 'compensation_type', 'created_by_user_id'] as $private) {
+                    $this->assertStringNotContainsString($private, $sql);
+                }
+            } elseif (str_contains($sql, 'from activity_group_') && str_contains($sql, 'for update')) {
+                $configLocks[] = $i;
+            } elseif (str_contains($sql, 'from activity_classes')) {
+                $identityReads[$i] = str_contains($sql, 'for update');
+            }
+        }
+        $this->assertCount(2, $employeeReads);
+        foreach ($employeeReads as $bindings) {
+            $this->assertSame([$employees[2], $employees[3]], $bindings);
+        }
+        $this->assertCount(1, $contractReads);
+        $this->assertSame([$employees[2], $employees[3], '2027-01-04', '2027-01-10'], reset($contractReads));
+        $this->assertCount(2, $configLocks);
+        $this->assertCount(2, $identityReads);
+        $this->assertFalse(reset($identityReads));
+        $this->assertTrue(end($identityReads));
+        $this->assertLessThan(min(array_keys($employeeReads)), min(array_keys($identityReads)));
+        $this->assertLessThan(min(array_keys($contractReads)), max(array_keys($employeeReads)));
+        $this->assertLessThan(min($configLocks), max(array_keys($contractReads)));
+        $this->assertLessThan(max(array_keys($identityReads)), max($configLocks));
+
+        $this->assertSame(1, DB::table('activity_classes')->count());
+        $this->assertSame(2, (int) DB::table('activity_classes')->where('id', $existing)->value('status'));
+        $this->assertSame(0, DB::transactionLevel());
+    }
+
+    public function test_class_scope_noop_and_replay_do_not_qualify_existing_or_historical_trainers(): void
+    {
+        [$group, $employees, $slots, $existing] = $this->missingScopeFixture();
+        DB::table('employees')->whereIn('id', $employees)->update(['is_active' => false]);
+        foreach ([[$slots[1], '2027-01-03', '2027-01-04'], [$slots[0], '2027-01-10', '2027-01-10']] as [$slot, $week, $date]) {
+            DB::table('activity_classes')->insert([
+                'group_id' => $group, 'schedule_id' => $slot['id'], 'slot_key' => $slot['slotKey'], 'occurrence_week' => $week,
+                'starts_at' => $date.' 06:00:00', 'ends_at' => $date.' 07:00:00',
+            ]);
+        }
+        $queries = [];
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$queries): void {
+            $queries[] = strtolower($sql);
+        });
+        CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-02T08:00:00Z'));
+        try {
+            DB::transaction(function () use ($group, $slots, $existing, &$queries): void {
+                app(IdentityMutex::class)->lock();
+                $context = app(ClassMutationContext::class);
+                $owner = $context->lockOwner($group);
+                $queries = [];
+                $sync = $context->prepareLocked($owner);
+                $this->assertSame(3, $sync['existingCount']);
+                $this->assertSame([], $sync['candidates']);
+                foreach ($queries as $sql) {
+                    $this->assertStringStartsWith('select ', $sql);
+                    foreach (['employees', 'employment_contracts', 'activity_group_trainers', 'activity_class_trainers'] as $table) {
+                        $this->assertStringNotContainsString($table, $sql);
+                    }
+                }
+                $queries = [];
+                $replay = $context->prepareLocked($owner, ['groupId' => $group, 'slotKey' => $slots[0]['slotKey'], 'occurrenceWeek' => '2027-01-03']);
+                $this->assertSame($existing, $replay['replayedId']);
+                $this->assertNull($replay['clock']);
+                $this->assertCount(2, $queries);
+                $this->conflict(fn () => $context->prepareLocked($owner, ['groupId' => $group, 'slotKey' => $slots[0]['slotKey'], 'occurrenceWeek' => '2027-01-17']), 'CLASS_OCCURRENCE_UNAVAILABLE');
+            }, 1);
+            CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-11T08:00:00Z'));
+            DB::transaction(function () use ($group, $slots, $existing, &$queries): void {
+                app(IdentityMutex::class)->lock();
+                $context = app(ClassMutationContext::class);
+                $owner = $context->lockOwner($group);
+                $queries = [];
+                $expired = $context->prepareLocked($owner);
+                $this->assertNull($expired['window']);
+                $this->assertSame(0, $expired['existingCount']);
+                $this->assertSame([], $expired['candidates']);
+                $this->assertSame([], $queries);
+                $replay = $context->prepareLocked($owner, ['groupId' => $group, 'slotKey' => $slots[0]['slotKey'], 'occurrenceWeek' => '2027-01-03']);
+                $this->assertSame($existing, $replay['replayedId']);
+            }, 1);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+        $this->assertSame(3, DB::table('activity_classes')->count());
+        $this->assertSame(0, DB::table('activity_class_trainers')->count());
+    }
+
+    public function test_class_scope_clock_and_current_configuration_drift_fail_closed(): void
+    {
+        [$group, , $slots] = $this->missingScopeFixture();
+        $mode = 'midnight';
+        $fired = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$mode, &$fired, $slots, $group): void {
+            if ($fired || ! str_contains(strtolower($sql), 'from '.chr(96).'employees'.chr(96)) || ! str_contains(strtolower($sql), 'for update')) {
+                return;
+            }
+            $fired = true;
+            if ($mode === 'midnight') {
+                CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-03T22:00:00Z'));
+            } elseif ($mode === 'identity') {
+                DB::table('activity_classes')->insert([
+                    'group_id' => $group, 'schedule_id' => $slots[1]['id'], 'slot_key' => $slots[1]['slotKey'], 'occurrence_week' => '2027-01-03',
+                    'starts_at' => '2027-01-04 06:00:00', 'ends_at' => '2027-01-04 07:00:00',
+                ]);
+            } else {
+                // Synthetic in-transaction drift, not a legitimate concurrent
+                // owner writer. The failed equality proof must roll it back.
+                DB::table('activity_group_schedules')->where('id', $slots[1]['id'])->update(['start_time' => '08:15:00']);
+            }
+        });
+        try {
+            foreach (['midnight', 'version', 'identity'] as $mode) {
+                CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-03T21:59:59Z'));
+                $fired = false;
+                try {
+                    DB::transaction(function () use ($group): void {
+                        app(IdentityMutex::class)->lock();
+                        $context = app(ClassMutationContext::class);
+                        $context->prepareLocked($context->lockOwner($group));
+                    }, 1);
+                    $this->fail('Discovery drift was accepted.');
+                } catch (BusinessException $failure) {
+                    $this->assertSame(503, $failure->httpStatus);
+                }
+                $this->assertTrue($fired);
+                $this->assertSame(0, DB::transactionLevel());
+                $this->assertSame('08:00:00', DB::table('activity_group_schedules')->where('id', $slots[1]['id'])->value('start_time'));
+                $this->assertSame(1, DB::table('activity_classes')->count());
+            }
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_class_scope_same_day_elapsed_missing_date_is_not_requalified(): void
+    {
+        [$group, $employees, $slots] = $this->missingScopeFixture();
+        DB::table('employees')->where('id', $employees[2])->update(['is_active' => false]);
+        $fired = false;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$fired): void {
+            if (! $fired && str_contains(strtolower($sql), 'from '.chr(96).'employees'.chr(96)) && str_contains(strtolower($sql), 'for update')) {
+                $fired = true;
+                CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-04T06:00:00Z'));
+            }
+        });
+        CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-04T05:59:59Z'));
+        try {
+            $result = DB::transaction(function () use ($group): array {
+                app(IdentityMutex::class)->lock();
+                $context = app(ClassMutationContext::class);
+
+                return $context->prepareLocked($context->lockOwner($group));
+            }, 1);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+        $this->assertTrue($fired);
+        $this->assertSame(['from' => '2027-01-04', 'to' => '2027-01-10'], $result['window']);
+        $this->assertSame(0, $result['existingCount']);
+        $this->assertSame([$slots[0]['slotKey'].'|2027-01-10'], array_keys($result['candidates']));
+        $this->assertSame([$employees[3]], reset($result['candidates'])['trainerIds']);
+        $this->assertSame(1, DB::table('activity_classes')->count());
+    }
+
+    public function test_class_single_missing_scope_uses_one_original_week_and_only_requested_slot(): void
+    {
+        [$group, $employees, $slots] = $this->missingScopeFixture();
+        // Another future occurrence would fail eligibility; the requested
+        // Monday is still independently available for materialization.
+        DB::table('employees')->where('id', $employees[3])->update(['is_active' => false]);
+        $queries = [];
+        DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use (&$queries): void {
+            $queries[] = [strtolower(str_replace(chr(96), '', $sql)), $bindings];
+        });
+        CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-02T08:00:00Z'));
+        try {
+            $result = DB::transaction(function () use ($group, $slots, &$queries): array {
+                app(IdentityMutex::class)->lock();
+                $context = app(ClassMutationContext::class);
+                $owner = $context->lockOwner($group);
+                $queries = [];
+
+                return $context->prepareLocked($owner, ['groupId' => $group, 'slotKey' => $slots[1]['slotKey'], 'occurrenceWeek' => '2027-01-03']);
+            }, 1);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+        $this->assertSame(0, $result['existingCount']);
+        $this->assertSame([$slots[1]['slotKey'].'|2027-01-03'], array_keys($result['candidates']));
+        $this->assertSame([$employees[2]], reset($result['candidates'])['trainerIds']);
+        $scheduleReads = [];
+        $contractReads = [];
+        foreach ($queries as [$sql, $bindings]) {
+            if (str_contains($sql, 'from activity_group_schedules')) {
+                $scheduleReads[] = $bindings;
+            }
+            if (str_contains($sql, 'from employment_contracts')) {
+                $contractReads[] = $bindings;
+            }
+        }
+        $this->assertSame(array_fill(0, 2, [$group, '2027-01-09', '2027-01-03', $slots[1]['slotKey']]), $scheduleReads);
+        $this->assertSame([[$employees[2], '2027-01-04', '2027-01-04']], $contractReads);
+        $this->assertSame(1, DB::table('activity_classes')->count());
+    }
+
+    #[DataProvider('classScopeLimits')]
+    public function test_class_missing_scope_limits_fail_before_employee_locks(string $scope): void
+    {
+        [$group, $employees] = $this->missingScopeFixture();
+        $rows = [];
+        if ($scope === 'memberships') {
+            // Three existing in-window memberships plus 498 overlapping
+            // synthetic versions exercise the sentinel before hydration.
+            for ($i = 0; $i < 498; $i++) {
+                $rows[] = ['group_id' => $group, 'employee_id' => $employees[4], 'effective_from' => GroupCalendar::addDays('2025-01-01', $i)];
+            }
+            DB::table('activity_group_trainers')->insert($rows);
+        } else {
+            // 999 extra schedules -> 1001 rows; 499 extra Sunday slots
+            // -> 1001 nominal keys across the two full original weeks.
+            for ($i = 0; $i < ($scope === 'schedules' ? 999 : 499); $i++) {
+                $rows[] = [
+                    'group_id' => $group, 'slot_key' => (string) Str::uuid(), 'day_of_week' => 0,
+                    'start_time' => '08:00:00', 'end_time' => '09:00:00', 'effective_from' => '2027-01-03',
+                ];
+            }
+            foreach (array_chunk($rows, 500) as $chunk) {
+                DB::table('activity_group_schedules')->insert($chunk);
+            }
+        }
+        $employeeLocks = 0;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$employeeLocks): void {
+            if (str_contains(strtolower($sql), 'from '.chr(96).'employees'.chr(96)) && str_contains(strtolower($sql), 'for update')) {
+                $employeeLocks++;
+            }
+        });
+        CarbonImmutable::setTestNow(new DateTimeImmutable('2027-01-02T08:00:00Z'));
+        try {
+            $this->conflict(fn () => DB::transaction(function () use ($group): void {
+                app(IdentityMutex::class)->lock();
+                $context = app(ClassMutationContext::class);
+                $context->prepareLocked($context->lockOwner($group));
+            }, 1), 'GROUP_GENERATION_LIMIT');
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+        $this->assertSame(0, $employeeLocks);
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertSame(1, DB::table('activity_classes')->count());
+        $this->assertSame(0, DB::table('activity_class_trainers')->count());
+    }
+
+    public static function classScopeLimits(): array
+    {
+        return [['schedules'], ['memberships'], ['identities']];
+    }
+
+    private function missingScopeFixture(): array
+    {
+        app(SeedIdentityCatalogueAction::class)->execute();
+        config(['app.business_timezone' => 'Africa/Cairo']);
+        $actor = DB::table('users')->insertGetId(['name' => 'Synthetic scope creator', 'username' => 'class.scope.creator', 'password' => 'synthetic-not-a-login']);
+        $job = DB::table('jobs')->insertGetId(['name' => 'Synthetic scope job']);
+        $employees = [];
+        for ($i = 0; $i < 5; $i++) {
+            $employees[] = DB::table('employees')->insertGetId([
+                'job_id' => $job, 'name' => 'Synthetic scope trainer '.$i, 'attendance_type' => 2, 'is_active' => $i === 2 || $i === 3,
+            ]);
+        }
+        $activity = DB::table('activities')->insertGetId([
+            'name' => 'Synthetic scope activity', 'supports_hourly' => false, 'supports_subscription' => true, 'monthly_price' => '100.00', 'is_active' => false,
+        ]);
+        $group = DB::table('activity_groups')->insertGetId([
+            'activity_id' => $activity, 'name' => 'Synthetic scope group', 'start_date' => '2027-01-03', 'end_date' => '2027-01-10', 'is_active' => false,
+        ]);
+        foreach ([
+            [0, '2026-01-01', '2027-01-03'],
+            [1, '2027-01-03', '2027-01-04'],
+            [2, '2027-01-04', '2027-01-10'],
+            [3, '2027-01-10', '2027-01-11'],
+            [4, '2027-01-11', null],
+        ] as [$i, $from, $to]) {
+            DB::table('activity_group_trainers')->insert([
+                'group_id' => $group, 'employee_id' => $employees[$i], 'effective_from' => $from, 'effective_to' => $to,
+            ]);
+        }
+        foreach ([[2, '2027-01-04'], [3, '2027-01-10']] as [$i, $date]) {
+            DB::table('employment_contracts')->insert([
+                'employee_id' => $employees[$i], 'compensation_type' => 2, 'class_rate' => '10.00',
+                'start_date' => $date, 'end_date' => $date, 'created_by_user_id' => $actor,
+            ]);
+        }
+        $slots = [];
+        foreach ([0, 1] as $day) {
+            $key = (string) Str::uuid();
+            $id = DB::table('activity_group_schedules')->insertGetId([
+                'group_id' => $group, 'slot_key' => $key, 'day_of_week' => $day,
+                'start_time' => '08:00:00', 'end_time' => '09:00:00', 'effective_from' => '2027-01-03',
+            ]);
+            $slots[] = $this->slot($id, $key, $day, '08:00', '09:00', '2027-01-03');
+        }
+        $existing = DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'schedule_id' => $slots[0]['id'], 'slot_key' => $slots[0]['slotKey'], 'occurrence_week' => '2027-01-03',
+            'starts_at' => '2027-05-01 06:00:00', 'ends_at' => '2027-05-01 07:00:00', 'status' => 2,
+        ]);
+
+        return [$group, $employees, $slots, $existing];
     }
 
     private function invalidCandidate(callable $operation): void

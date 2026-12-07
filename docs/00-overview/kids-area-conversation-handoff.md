@@ -2,12 +2,16 @@
 
 > Snapshot: 2026-12-07 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T21 verified (21/42) after CI #314 success 7/7. T22 ActivityMutation result/authority extension and first T23 owner/replay lock slice authored; pending new CI and remaining finite discovery/Employee locks/clock/rechecks. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; draft PR #31, T01–T22 verified (22/42) after CI #315 success 7/7. T23 finite owner discovery/Employee locks/clock/equality and T24 finite eligibility authored, latest exact CI pending. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-07)
+
+### F03 finite class mutation context and trainer coverage — 2026-12-07
+
+[CI #315](https://github.com/m-hassan00096/kids-area-api/actions/runs/47793654536), exact 6d9aec7762845e20bf051bfc307e7233485a5783, success 7/7; Foundation806/87,528 native exit=0 cores=0 frame_failures=0; Groups boundary6/346, generation7/2473. T22 verified, 22/42. T23/T24 candidate extends ClassMutationContext::prepareLocked: exact first replay, bounded full-week scope/single slot, preliminary nominal/identity discovery without missing-class gap locks, relevant missing-date membership Employee superset sorted locks, authoritative post-lock clock with changed day/backward 503 and same-day elapsed cutoff, finite missing candidates/required dates, current membership/schedule/exact identity equality after contract locks. Employee-owned requireMissingDatesLocked reuses snapshotLocked/merge/covers, finite 60-day and 6k contract-row cap+1, existing F02 unbounded method unchanged, no qualification for already present facts/no-op. Arabic CLASS_OCCURRENCE_UNAVAILABLE for stale missing. Guarded focused tests cover scoped lock order, finite queries/all pay modes, replay/no-op/expired, single, midnight/config/identity drift and same-day elapse, physical 1k/500/1k scope cap+1. Actual 6k contract scale and independent owner races still pending. New-head tests authored, not run/verified yet. T23/T24 remain unchecked; next verify CI then T25 bounded recurring and actual overlaps before real POST Actions T26/T27. No new runtime routes (59), DDL/index/package/Select/reset target/real grants, implementation merge/deployment. All 17 ACs Not Run.
 
 ### F03 materialization coordinator and initial owner/replay locks — 2026-12-07
 

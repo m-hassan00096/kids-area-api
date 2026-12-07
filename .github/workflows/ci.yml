@@ -1094,6 +1094,7 @@ jobs:
           cat "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
           grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_current_scoped_contract_coverage_without_job_account_or_pay_dependency' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
           grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_interval_merge_leap_dates_and_open_ends' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_classes_require_only_finite_missing_dates_and_bound_contract_rows' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
           php artisan test --filter=GroupsTrainerEligibilityTest
       - name: Verify GroupsScheduleConflictTest
         run: |
@@ -1115,6 +1116,12 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_insert_preserves_existing_facts_and_verifies_batch_ids' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_late_native_link_failure_rolls_back_all_batches' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_owner_and_single_replay_lock_only_existing_identity_without_employee_history' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_missing_scope_locks_only_relevant_employees_and_finite_contracts_before_current_versions' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_noop_and_replay_do_not_qualify_existing_or_historical_trainers' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_clock_and_current_configuration_drift_fail_closed' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_same_day_elapsed_missing_date_is_not_requalified' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_single_missing_scope_uses_one_original_week_and_only_requested_slot' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_missing_scope_limits_fail_before_employee_locks' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
           php artisan test --filter=GroupsClassGenerationTest
       - name: Verify real Groups Actions and cross-owner guards under guarded HTTP
         env:

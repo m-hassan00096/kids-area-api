@@ -97,6 +97,12 @@ final class ClassGenerationService
             throw new LogicException('Invalid effective trainer configuration.');
         }
 
+        return $this->candidateFromNominal($clock, $week, $selected, $ids);
+    }
+
+    /** Shared strict interval and candidate shape after canonical selection and membership resolution. */
+    public function candidateFromNominal(GroupCalendar $clock, string $week, array $selected, array $ids): array
+    {
         return [
             'slotKey' => $selected['slotKey'],
             'occurrenceWeek' => $week,

@@ -22,7 +22,7 @@ final class TrainerEligibility
      * Optional finite upper bound is for scoped coverage comparisons; use
      * an open upper bound for base eligibility (a future contract qualifies).
      */
-    public function snapshotLocked(array $employeeIds, string $from, ?string $through = null): array
+    public function snapshotLocked(array $employeeIds, string $from, ?string $through = null, ?int $maxContractRows = null): array
     {
         if (DB::transactionLevel() !== 1) {
             throw new LogicException('Trainer coverage requires the owning outer transaction.');
@@ -30,6 +30,9 @@ final class TrainerEligibility
         self::date($from);
         if ($through !== null && self::date($through) < self::date($from)) {
             throw new LogicException('Invalid trainer coverage range.');
+        }
+        if ($maxContractRows !== null && ($maxContractRows < 1 || $through === null)) {
+            throw new LogicException('Bounded trainer coverage requires a positive row limit and finite dates.');
         }
         foreach ($employeeIds as $id) {
             if (! is_int($id) || $id < 1) {
@@ -40,8 +43,9 @@ final class TrainerEligibility
         sort($employeeIds, SORT_NUMERIC);
         $db = DB::connection();
 
-        return SensitiveQueryScope::run($db, function () use ($db, $employeeIds, $from, $through): array {
+        return SensitiveQueryScope::run($db, function () use ($db, $employeeIds, $from, $through, $maxContractRows): array {
             $snapshot = [];
+            $contractRows = 0;
             foreach (array_chunk($employeeIds, 500) as $ids) {
                 $employees = $db->table('employees')->useWritePdo()->whereIn('id', $ids)
                     ->orderBy('id')->lockForUpdate()->get(['id', 'is_active', 'attendance_type']);
@@ -57,8 +61,15 @@ final class TrainerEligibility
                 if ($through !== null) {
                     $contracts->where('start_date', '<=', $through);
                 }
+                if ($maxContractRows !== null) {
+                    $contracts->limit($maxContractRows - $contractRows + 1);
+                }
                 $contracts = $contracts->orderBy('employee_id')->orderBy('start_date')->lockForUpdate()
                     ->get(['employee_id', 'start_date', 'end_date']);
+                $contractRows += $contracts->count();
+                if ($maxContractRows !== null && $contractRows > $maxContractRows) {
+                    throw new BusinessException(ApiResponse::text('activities.group_generation_limit'), 409, 'GROUP_GENERATION_LIMIT');
+                }
                 foreach ($contracts as $contract) {
                     $snapshot[(int) $contract->employee_id]['intervals'][] = [
                         'from' => $contract->start_date,
@@ -94,6 +105,62 @@ final class TrainerEligibility
                 if ($date < $today) {
                     throw new LogicException('Required trainer dates must not precede captured today.');
                 }
+                if (! self::covers($employee['intervals'], $date)) {
+                    throw new BusinessException(ApiResponse::text('employees.trainer_contract_not_covered'), 409, 'TRAINER_CONTRACT_NOT_COVERED');
+                }
+            }
+        }
+
+        return $snapshot;
+    }
+
+    /**
+     * F03 insertion only. Required dates are the actual missing class dates,
+     * not every future membership or an open-ended F02 eligibility window.
+     * The caller already holds all relevant Employee rows in ascending order.
+     */
+    public function requireMissingDatesLocked(array $requiredDates, string $today): array
+    {
+        if (DB::transactionLevel() !== 1) {
+            throw new LogicException('Trainer coverage requires the owning outer transaction.');
+        }
+        self::date($today);
+        if ($requiredDates === []) {
+            return [];
+        }
+        if (count($requiredDates) > 500) {
+            throw new BusinessException(ApiResponse::text('activities.group_generation_limit'), 409, 'GROUP_GENERATION_LIMIT');
+        }
+        $from = null;
+        $through = null;
+        $checks = 0;
+        foreach ($requiredDates as $id => $dates) {
+            if (! is_int($id) || $id < 1 || ! is_array($dates) || $dates === []) {
+                throw new LogicException('Invalid required missing trainer dates.');
+            }
+            $checks += count($dates);
+            if ($checks > 10000) {
+                throw new BusinessException(ApiResponse::text('activities.group_generation_limit'), 409, 'GROUP_GENERATION_LIMIT');
+            }
+            foreach ($dates as $date) {
+                if (! is_string($date) || self::date($date) < self::date($today)) {
+                    throw new LogicException('Required trainer dates must not precede captured today.');
+                }
+                $from = $from === null ? $date : min($from, $date);
+                $through = $through === null ? $date : max($through, $date);
+            }
+        }
+        if (self::date($from)->diff(self::date($through))->days > 59) {
+            throw new LogicException('Missing trainer coverage exceeds the finite generation window.');
+        }
+
+        $snapshot = $this->snapshotLocked(array_keys($requiredDates), $from, $through, 6000);
+        foreach ($requiredDates as $id => $dates) {
+            $employee = $snapshot[$id] ?? throw new LogicException('Missing Employee referenced by retained group membership.');
+            if (! $employee['active'] || ! $employee['classAttendance']) {
+                throw new BusinessException(ApiResponse::text('employees.trainer_not_eligible'), 409, 'TRAINER_NOT_ELIGIBLE');
+            }
+            foreach (array_unique($dates) as $date) {
                 if (! self::covers($employee['intervals'], $date)) {
                     throw new BusinessException(ApiResponse::text('employees.trainer_contract_not_covered'), 409, 'TRAINER_CONTRACT_NOT_COVERED');
                 }
