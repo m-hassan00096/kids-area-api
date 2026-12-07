@@ -202,7 +202,7 @@ if (is_string($mode) && (str_starts_with($mode, 'groups-fault-') || str_starts_w
 }
 // F03 native class-write barrier: the existing isolated CI guard is
 // mandatory, and this mode can only observe the two real POST routes.
-if ($mode === 'classes-hold-link-insert'
+if (in_array($mode, ['classes-hold-link-insert', 'classes-cross-midnight'], true)
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
         || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
         || ! $request->isMethod('POST') || ! $request->is('api/v1/activity-classes', 'api/v1/activity-groups/*/synchronize'))) {
@@ -1057,6 +1057,17 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     if (! $armed) {
         return;
     }
+    // Synthetic native clock shift after preliminary discovery, just
+    // before the real sorted Employee lock query. No wall-clock sleep.
+    if ($mode === 'classes-cross-midnight' && DB::transactionLevel() === 1
+        && str_starts_with($sql, 'select id from employees where id in (')
+        && str_contains($sql, 'order by id asc for update')) {
+        $armed = false;
+        Carbon::setTestNow(now()->addSeconds(2));
+        $request->attributes->set('_test_classes_clock_shift', true);
+
+        return;
+    }
     $managerLock = str_contains($sql, 'from roles') && str_contains($sql, 'for update');
     $marker = str_starts_with($sql, 'update sessions set auth_user_id');
     $passwordWrite = str_starts_with($sql, 'update users set') && str_contains($sql, 'password');
@@ -1362,6 +1373,9 @@ $response->headers->set('X-Test-Group-Reads', (string) $groupReads);
 $response->headers->set('X-Test-Class-Domain-Reads', (string) ($groupReads + $classNameReads));
 $response->headers->set('X-Test-Group-Writes', (string) $groupWrites);
 $response->headers->set('X-Test-Class-Writes', (string) $classWrites);
+if ($request->attributes->get('_test_classes_clock_shift') === true) {
+    $response->headers->set('X-Test-Classes-Clock-Shift', '1');
+}
 $response->headers->set('X-Test-Class-Trainer-Writes', (string) $classTrainerWrites);
 if ($request->attributes->has('_test_group_fault_site')) {
     $response->headers->set('X-Test-Group-Fault-Site', $request->attributes->get('_test_group_fault_site'));

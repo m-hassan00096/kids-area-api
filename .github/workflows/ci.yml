@@ -1188,10 +1188,14 @@ jobs:
           cat "$RUNNER_TEMP/classes-race-tests.txt"
           grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_same_identity_single_and_sync_races_in_both_acquisition_orders' "$RUNNER_TEMP/classes-race-tests.txt"
           grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_disjoint_groups_still_serialize_on_manager_and_preserve_unrelated_facts' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_class_writes_race_with_group_revision_deletion_and_catalogue_guard' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_class_writes_race_with_employee_and_contract_lifecycle_guards' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_native_class_routes_reject_synthetic_midnight_crossing_at_employee_lock_and_explicit_retry_converges' "$RUNNER_TEMP/classes-race-tests.txt"
           bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesConcurrencyHttpTest | tee "$RUNNER_TEMP/classes-race.log"
           grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-race.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-race.log"
           test "$(grep -c '^KIDS_CLASSES_RACE case=' "$RUNNER_TEMP/classes-race.log")" -eq 8
+          test "$(grep -c '^KIDS_CLASSES_OWNER_RACE case=' "$RUNNER_TEMP/classes-race.log")" -eq 36
       - name: Verify native Groups concurrent mutations
         env:
           KIDS_TEST_HTTP_REPORT_PROFILE: '1'
