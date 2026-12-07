@@ -2,12 +2,20 @@
 
 > Snapshot: 2026-12-07 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; Draft PR #31, T01–T25 verified (25/42), exact CI #318 green. CI #319 failed one validation-only fixture test; both native POST cases passed. Test-only correction and T28 additional native integration tests authored, new exact CI required; T26–T28 unchecked. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; Draft PR #31, T01–T25 verified (25/42). CI #320 failed sole DST test at login 419; validation, rolling and recurring tests passed. Future-gap fixture correction authored; exact new CI required, T26–T28 unchecked. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-07)
+
+### F03 native DST fixture correction — 2026-12-07
+
+Exact [CI #320](https://github.com/m-hassan00096/kids-area-api/actions/runs/47830971508) at 70c9f7d5dcd428395254a7ac7aa6e1ec9cd1ea0d completed failure (5/7 jobs passed). Groups job 146669459435: ClassesInputTest now 59/224 passed, ClassesApiHttpTest 7 passed/1 failed (1,164 assertions), including both POSTs, rolling sync/no backfill and foreign slot/recurring conflict tests. Foundation job 146669459382: 823 passed/1 failed, 86,815 assertions, native exit=1 cores=0 frame_failures=0. Sole failed test in both jobs was the DST native HTTP scenario at line 532: login returned 419 instead of 200 after a successful handshake; no domain operation exercised. Likely cause (source analysis, not captured cookie-header proof): backdated synthetic April 2026 clock yields expired cookie Max-Age against runner wall time, and AuthenticationPendingRequest::finish discards Max-Age=0 cookies. Existing forward-clock native rolling scenarios passed.
+
+Test-only correction: ClassesApiHttpTest selects a future Africa/Cairo midnight forward transition from PHP IANA tzdata within two years (requires a gap of at least one hour, >7 days ahead and Friday, fails rather than skips if absent), derives group start, Sunday occurrence key and moved date from that gap, and explicitly asserts future reference and presence of both session and XSRF cookies after real handshake. Retains actual login, strict 409 GROUP_LOCAL_TIME_CONFLICT for both protected POSTs, zero DML and unchanged facts, cancelled/moved single replay. Local PHP transition-selection smoke check returned gap 2027-04-30, start 2027-04-26, reference 2027-04-26T08:00:00Z; this is not an executed integration test. Existing deterministic historical DST tests remain unchanged. No authentication/session/CSRF harness modification, no production PHP change, no skipped tests or relaxed assertions, no new destructive action. Exact new-head full CI required; T26–T28 remain unchecked, T25 verified, 25/42, all 17 ACs Not Run. No merge or production authorization.
+
+Next verify exact-head CI and actual DST native write/replay evidence, then review T26–T28 and proceed with T29 only after required gates. Remain Draft.
 
 ### F03 POST verification and T28 integration checkpoint — 2026-12-07
 

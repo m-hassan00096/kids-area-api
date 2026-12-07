@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Support\ApiResponse;
 use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -525,16 +526,46 @@ final class ClassesApiHttpTest extends AuthenticationHttpTestCase
 
     public function test_registered_missing_writes_fail_closed_on_cairo_dst_gap_but_replay_existing_id(): void
     {
+        // The native HTTP harness uses real cookie Max-Age semantics.
+        // Select a future Cairo midnight gap so a synthetic past clock
+        // cannot expire freshly issued session/CSRF cookies on the runner.
+        $this->assertSame('Africa/Cairo', config('app.business_timezone'));
+        $now = time();
+        $zone = new DateTimeZone('Africa/Cairo');
+        $transitions = $zone->getTransitions($now, $now + 2 * 366 * 86400);
+        $this->assertIsArray($transitions);
+        $previousOffset = null;
+        $gapDate = null;
+        foreach ($transitions as $transition) {
+            if ($previousOffset !== null && $transition['offset'] - $previousOffset >= 3600
+                && $transition['ts'] > $now + 7 * 86400
+                && gmdate('H:i:s', $transition['ts'] + $previousOffset) === '00:00:00') {
+                $gapDate = gmdate('Y-m-d', $transition['ts'] + $previousOffset);
+                break;
+            }
+            $previousOffset = $transition['offset'];
+        }
+        $this->assertNotNull($gapDate, 'A future Cairo midnight DST gap is required, not a skipped test.');
+        $this->assertSame(5, GroupCalendar::weekday($gapDate));
+        $start = GroupCalendar::addDays($gapDate, -4);
+        $week = GroupCalendar::occurrenceWeek($gapDate);
+        $moved = GroupCalendar::addDays($gapDate, 7);
+        $reference = new DateTimeImmutable($start.'T08:00:00Z');
+        $this->assertGreaterThan($now, $reference->getTimestamp());
+
         $actor = $this->user('Classes.Dst.Manager');
         $browser = $this->browser($this->server(), false);
-        $browser->timeMs = (new DateTimeImmutable('2026-04-20T08:00:00Z'))->getTimestamp() * 1000;
+        $browser->timeMs = $reference->getTimestamp() * 1000;
         $this->assertSame(204, $browser->handshake()->status);
-        $this->assertSame(200, $browser->login($actor->username)->status);
-        [$group, $trainer, $schedule, $slot] = $this->writeFixture((int) $actor->id, '2026-04-20', '2026-04-24');
+        $this->assertArrayHasKey('XSRF-TOKEN', $browser->cookies);
+        $this->assertArrayHasKey(config('session.cookie'), $browser->cookies);
+        $login = $browser->login($actor->username);
+        $this->assertSame(200, $login->status, $login->body);
+        [$group, $trainer, $schedule, $slot] = $this->writeFixture((int) $actor->id, $start, $gapDate);
         DB::table('activity_group_schedules')->where('id', $schedule)->update([
             'day_of_week' => 5, 'start_time' => '00:15:00', 'end_time' => '00:45:00',
         ]);
-        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => '2026-04-19'];
+        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => $week];
         $before = $this->snapshot();
         foreach ([[self::URL, $fields], ['/api/v1/activity-groups/'.$group.'/synchronize', null]] as [$url, $body]) {
             $response = $browser->request('POST', $url, $body);
@@ -544,8 +575,8 @@ final class ClassesApiHttpTest extends AuthenticationHttpTestCase
             $this->assertSame($before, $this->snapshot());
         }
         $existing = (int) DB::table('activity_classes')->insertGetId([
-            'group_id' => $group, 'schedule_id' => $schedule, 'slot_key' => $slot, 'occurrence_week' => '2026-04-19',
-            'starts_at' => '2026-05-01 06:00:00', 'ends_at' => '2026-05-01 07:00:00', 'status' => 2,
+            'group_id' => $group, 'schedule_id' => $schedule, 'slot_key' => $slot, 'occurrence_week' => $week,
+            'starts_at' => $moved.' 06:00:00', 'ends_at' => $moved.' 07:00:00', 'status' => 2,
         ]);
         DB::table('activity_class_trainers')->insert(['class_id' => $existing, 'employee_id' => $trainer]);
         $beforeReplay = $this->snapshot();
