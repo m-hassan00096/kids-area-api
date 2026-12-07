@@ -37,4 +37,8 @@ Route::middleware([RequireStatefulBrowser::class, 'auth:sanctum', RequireStaffSe
         ->middleware(RequireActivityClassesCapability::class.':activities.classes.index');
     Route::get('activity-classes/{class}', [ActivityClassesController::class, 'show'])->where('class', '[1-9][0-9]*')
         ->middleware(RequireActivityClassesCapability::class.':activities.classes.show');
+    Route::post('activity-classes', [ActivityClassesController::class, 'store'])
+        ->middleware(RequireActivityClassesCapability::class.':activities.classes.store');
+    Route::post('activity-groups/{group}/synchronize', [ActivityClassesController::class, 'synchronize'])->where('group', '[1-9][0-9]*')
+        ->middleware(RequireActivityClassesCapability::class.':activities.classes.synchronize');
 });

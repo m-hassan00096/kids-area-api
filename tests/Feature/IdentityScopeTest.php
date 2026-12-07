@@ -23,7 +23,7 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         $this->assertSame(52, Permission::count());
         $this->assertSame(21, DB::table('migrations')->count());
         $this->assertCount(9, EmployeesActivation::targetEssential());
-        $this->assertCount(59, Route::getRoutes());
+        $this->assertCount(61, Route::getRoutes());
         $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
         $this->assertCount(20, $registered);
         $this->assertEqualsCanonicalizing([
@@ -95,7 +95,8 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/activities/{activity}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/activity-groups' => ['GET', 'HEAD', 'POST'],
             'api/v1/activity-groups/{group}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
-            'api/v1/activity-classes' => ['GET', 'HEAD'],
+            'api/v1/activity-classes' => ['GET', 'HEAD', 'POST'],
+            'api/v1/activity-groups/{group}/synchronize' => ['POST'],
             'api/v1/activity-classes/{class}' => ['GET', 'HEAD'],
             'api/v1/customers' => ['POST'],
             'api/v1/customers/{customer}' => ['GET', 'HEAD', 'PUT'],
