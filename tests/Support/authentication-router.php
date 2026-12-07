@@ -200,6 +200,15 @@ if (is_string($mode) && (str_starts_with($mode, 'groups-fault-') || str_starts_w
     http_response_code(503);
     exit;
 }
+// F03 native class-write barrier: the existing isolated CI guard is
+// mandatory, and this mode can only observe the two real POST routes.
+if ($mode === 'classes-hold-link-insert'
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
+        || ! $request->isMethod('POST') || ! $request->is('api/v1/activity-classes', 'api/v1/activity-groups/*/synchronize'))) {
+    http_response_code(503);
+    exit;
+}
 // Customer fault and barrier modes are confined to the existing disposable CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'customer-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
@@ -1163,6 +1172,7 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         'activity-performance-hold-update' => $activityUpdate || ($request->is('api/v1/activity-groups/*') && str_starts_with($sql, 'update activity_classes set ')),
         'activity-hold-delete' => $activityDelete,
         'activity-hold-manager' => $managerLock,
+        'classes-hold-link-insert' => str_starts_with($sql, 'insert into activity_class_trainers ') && DB::transactionLevel() === 1,
         'groups-hold-class-insert' => str_starts_with($sql, 'insert into activity_classes '),
         'groups-hold-class-update' => str_starts_with($sql, 'update activity_classes set '),
         'groups-hold-class-delete' => str_starts_with($sql, 'delete from activity_classes '),
