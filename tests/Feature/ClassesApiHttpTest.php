@@ -390,6 +390,169 @@ final class ClassesApiHttpTest extends AuthenticationHttpTestCase
         $this->assertSame($before, $this->snapshot());
     }
 
+    public function test_registered_rolling_sync_skips_elapsed_starts_and_inactivity_without_backfill(): void
+    {
+        $actor = $this->user('Classes.Rolling.Manager');
+        $server = $this->server();
+        $browser = $this->browser($server, false);
+        $browser->timeMs = (new DateTimeImmutable('2027-01-03T07:00:00Z'))->getTimestamp() * 1000;
+        $this->assertSame(204, $browser->handshake()->status);
+        $this->assertSame(200, $browser->login($actor->username)->status);
+        [$group, $trainer, $schedule, $slot] = $this->writeFixture((int) $actor->id, '2026-12-27', null);
+        $job = DB::table('employees')->where('id', $trainer)->value('job_id');
+        $trainers = [$trainer];
+        foreach ([2, 3] as $type) {
+            $employee = (int) DB::table('employees')->insertGetId([
+                'job_id' => $job, 'name' => 'Synthetic rolling trainer '.$type, 'attendance_type' => 2,
+            ]);
+            DB::table('employment_contracts')->insert([
+                'employee_id' => $employee, 'compensation_type' => $type,
+                'monthly_salary' => $type === 2 ? null : '100.00', 'class_rate' => '10.00',
+                'start_date' => '2026-12-27', 'end_date' => null, 'created_by_user_id' => $actor->id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->membership($group, $employee, '2026-12-27');
+            $trainers[] = $employee;
+        }
+        sort($trainers, SORT_NUMERIC);
+        $past = DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'schedule_id' => $schedule, 'slot_key' => $slot, 'occurrence_week' => '2026-12-27',
+            'starts_at' => '2026-12-27 07:00:00', 'ends_at' => '2026-12-27 08:00:00', 'status' => 2,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('activity_class_trainers')->insert(['class_id' => $past, 'employee_id' => $trainer, 'created_at' => now(), 'updated_at' => now()]);
+        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => '2026-12-27'];
+        $before = $this->snapshot();
+        $this->assertSame(['id' => (int) $past, 'created' => false], $this->writeData($browser->request('POST', self::URL, $fields), 200, 'activities.class_already_materialized'));
+        // Strict future: 09:00 local exactly equals the captured instant.
+        $response = $browser->request('POST', self::URL, array_replace($fields, ['occurrenceWeek' => '2027-01-03']));
+        $this->assertSame(409, $response->status, $response->body);
+        $this->assertSame('CLASS_OCCURRENCE_UNAVAILABLE', $response->json()['errors']['code']);
+        $this->assertSame($before, $this->snapshot());
+
+        $path = '/api/v1/activity-groups/'.$group.'/synchronize';
+        $firstWeeks = ['2027-01-10', '2027-01-17', '2027-01-24', '2027-01-31', '2027-02-07', '2027-02-14', '2027-02-21', '2027-02-28'];
+        $this->assertSame([
+            'groupId' => $group, 'dateFrom' => '2027-01-03', 'dateTo' => '2027-03-03',
+            'expectedCount' => 8, 'existingCount' => 0, 'createdCount' => 8,
+        ], $this->writeData($browser->request('POST', $path), 200, 'activities.classes_synchronized'));
+        $this->assertSame(['2026-12-27', ...$firstWeeks], DB::table('activity_classes')->orderBy('occurrence_week')->pluck('occurrence_week')->all());
+        $classRows = DB::table('activity_classes')->orderBy('id')->get()->all();
+        $linkRows = DB::table('activity_class_trainers')->orderBy('id')->get()->all();
+        $this->assertCount(25, $linkRows);
+        foreach ($classRows as $class) {
+            if ((int) $class->id === (int) $past) {
+                continue;
+            }
+            $this->assertSame($trainers, DB::table('activity_class_trainers')->where('class_id', $class->id)->orderBy('employee_id')->pluck('employee_id')->map(fn ($id) => (int) $id)->all());
+        }
+        $after = $this->snapshot();
+        foreach (array_diff(array_keys($before), ['activity_classes', 'activity_class_trainers']) as $table) {
+            $this->assertSame($before[$table], $after[$table], $table);
+        }
+        $this->assertSame([
+            'groupId' => $group, 'dateFrom' => '2027-01-03', 'dateTo' => '2027-03-03',
+            'expectedCount' => 8, 'existingCount' => 8, 'createdCount' => 0,
+        ], $this->writeData($browser->request('POST', $path), 200, 'activities.classes_synchronized'));
+        $this->assertSame($after, $this->snapshot());
+
+        // Advance the guarded native request clock and establish a fresh
+        // authenticated session rather than bypassing idle/absolute expiry.
+        $later = $this->browser($server, false);
+        $later->timeMs = (new DateTimeImmutable('2027-05-02T06:00:00Z'))->getTimestamp() * 1000;
+        $this->assertSame(204, $later->handshake()->status);
+        $this->assertSame(200, $later->login($actor->username)->status);
+        $response = $later->request('POST', self::URL, array_replace($fields, ['occurrenceWeek' => '2027-03-14']));
+        $this->assertSame(409, $response->status, $response->body);
+        $this->assertSame('CLASS_OCCURRENCE_UNAVAILABLE', $response->json()['errors']['code']);
+        $this->assertSame($after, $this->snapshot());
+        $this->assertSame([
+            'groupId' => $group, 'dateFrom' => '2027-05-02', 'dateTo' => '2027-06-30',
+            'expectedCount' => 8, 'existingCount' => 0, 'createdCount' => 8,
+        ], $this->writeData($later->request('POST', $path), 200, 'activities.classes_synchronized'));
+        $secondWeeks = ['2027-05-09', '2027-05-16', '2027-05-23', '2027-05-30', '2027-06-06', '2027-06-13', '2027-06-20', '2027-06-27'];
+        $this->assertSame(['2026-12-27', ...$firstWeeks, ...$secondWeeks], DB::table('activity_classes')->orderBy('occurrence_week')->pluck('occurrence_week')->all());
+        $this->assertEquals($classRows, DB::table('activity_classes')->whereIn('id', array_column($classRows, 'id'))->orderBy('id')->get()->all());
+        $this->assertEquals($linkRows, DB::table('activity_class_trainers')->whereIn('id', array_column($linkRows, 'id'))->orderBy('id')->get()->all());
+        $this->assertSame(49, DB::table('activity_class_trainers')->count());
+        $final = $this->snapshot();
+        foreach (array_diff(array_keys($after), ['activity_classes', 'activity_class_trainers']) as $table) {
+            $this->assertSame($after[$table], $final[$table], $table);
+        }
+    }
+
+    public function test_registered_missing_writes_refuse_foreign_slots_and_recurring_conflicts_atomically(): void
+    {
+        $actor = $this->user('Classes.Recurring.Manager');
+        $browser = $this->browser($this->server());
+        $this->assertSame(200, $browser->login($actor->username)->status);
+        $clock = GroupCalendar::at(new DateTimeImmutable('@'.intdiv($browser->timeMs, 1000)), config('app.business_timezone'));
+        $start = GroupCalendar::firstWeekday(GroupCalendar::addDays($clock->today(), 2), null, 0);
+        $end = GroupCalendar::addDays($start, 7);
+        [$group, $trainer, , $slot, $activity] = $this->writeFixture((int) $actor->id, $start, $end);
+        $other = (int) DB::table('activity_groups')->insertGetId([
+            'activity_id' => $activity, 'name' => 'Synthetic other recurring owner', 'start_date' => $end,
+            'end_date' => $end, 'is_active' => false,
+        ]);
+        $otherSlot = (string) Str::uuid();
+        DB::table('activity_group_schedules')->insert([
+            'group_id' => $other, 'slot_key' => $otherSlot, 'day_of_week' => 0,
+            'start_time' => '09:30:00', 'end_time' => '10:30:00', 'effective_from' => $end,
+        ]);
+        $this->membership($other, $trainer, $end);
+        $path = '/api/v1/activity-groups/'.$group.'/synchronize';
+        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => $end];
+        $before = $this->snapshot();
+        $response = $browser->request('POST', self::URL, array_replace($fields, ['slotKey' => $otherSlot]));
+        $this->assertSame(409, $response->status, $response->body);
+        $this->assertSame('CLASS_OCCURRENCE_UNAVAILABLE', $response->json()['errors']['code']);
+        foreach ([[$path, null], [self::URL, $fields]] as [$url, $body]) {
+            $response = $browser->request('POST', $url, $body);
+            $this->assertSame(409, $response->status, $response->body);
+            $this->assertSame('TRAINER_SCHEDULE_CONFLICT', $response->json()['errors']['code']);
+            $this->assertSame('0', $response->header('X-Test-Group-Writes'));
+            $this->assertSame($before, $this->snapshot());
+        }
+        // The first occurrence has no conflict despite the later template.
+        $this->assertTrue($this->writeData($browser->request('POST', self::URL, array_replace($fields, ['occurrenceWeek' => $start])), 201, 'activities.class_created')['created']);
+        $this->assertSame(1, DB::table('activity_classes')->count());
+        $after = $this->snapshot();
+        $response = $browser->request('POST', $path);
+        $this->assertSame(409, $response->status, $response->body);
+        $this->assertSame('TRAINER_SCHEDULE_CONFLICT', $response->json()['errors']['code']);
+        $this->assertSame($after, $this->snapshot());
+    }
+
+    public function test_registered_missing_writes_fail_closed_on_cairo_dst_gap_but_replay_existing_id(): void
+    {
+        $actor = $this->user('Classes.Dst.Manager');
+        $browser = $this->browser($this->server(), false);
+        $browser->timeMs = (new DateTimeImmutable('2026-04-20T08:00:00Z'))->getTimestamp() * 1000;
+        $this->assertSame(204, $browser->handshake()->status);
+        $this->assertSame(200, $browser->login($actor->username)->status);
+        [$group, $trainer, $schedule, $slot] = $this->writeFixture((int) $actor->id, '2026-04-20', '2026-04-24');
+        DB::table('activity_group_schedules')->where('id', $schedule)->update([
+            'day_of_week' => 5, 'start_time' => '00:15:00', 'end_time' => '00:45:00',
+        ]);
+        $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => '2026-04-19'];
+        $before = $this->snapshot();
+        foreach ([[self::URL, $fields], ['/api/v1/activity-groups/'.$group.'/synchronize', null]] as [$url, $body]) {
+            $response = $browser->request('POST', $url, $body);
+            $this->assertSame(409, $response->status, $response->body);
+            $this->assertSame('GROUP_LOCAL_TIME_CONFLICT', $response->json()['errors']['code']);
+            $this->assertSame('0', $response->header('X-Test-Group-Writes'));
+            $this->assertSame($before, $this->snapshot());
+        }
+        $existing = (int) DB::table('activity_classes')->insertGetId([
+            'group_id' => $group, 'schedule_id' => $schedule, 'slot_key' => $slot, 'occurrence_week' => '2026-04-19',
+            'starts_at' => '2026-05-01 06:00:00', 'ends_at' => '2026-05-01 07:00:00', 'status' => 2,
+        ]);
+        DB::table('activity_class_trainers')->insert(['class_id' => $existing, 'employee_id' => $trainer]);
+        $beforeReplay = $this->snapshot();
+        $this->assertSame(['id' => $existing, 'created' => false], $this->writeData($browser->request('POST', self::URL, $fields), 200, 'activities.class_already_materialized'));
+        $this->assertSame($beforeReplay, $this->snapshot());
+    }
+
     private function writeFixture(int $actor, string $start, ?string $end): array
     {
         $activity = $this->activityFixture('Synthetic missing class activity', [

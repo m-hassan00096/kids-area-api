@@ -34,7 +34,9 @@ final class ClassesInputTest extends TestCase
         Route::get(self::URL, static fn (ActivityClassesIndexRequest $request) => ApiResponse::success($request->criteria()));
         Route::get(self::URL.'/{class}', static fn (ActivityClassDetailRequest $request) => ApiResponse::success());
         Route::post(self::URL, static fn (MaterializeActivityClassRequest $request) => ApiResponse::success($request->fields()));
-        Route::post(self::SYNC, static fn (SynchronizeActivityClassesRequest $request) => ApiResponse::success());
+        // Replace the exact parameterized route in this validation-only app;
+        // a literal /1 route must not compete with the real route matcher.
+        Route::post('/api/v1/activity-groups/{group}/synchronize', static fn (SynchronizeActivityClassesRequest $request) => ApiResponse::success());
     }
 
     public function test_encoded_query_filters_types_utc_ranges_and_overflow_safe_pagination(): void
