@@ -38,7 +38,7 @@ final class ClassesFaultHttpTest extends AuthenticationHttpTestCase
                 $cases['classes-fault-late-link'] = [$classes, 500, 1, 2];
             }
             foreach ($cases as $mode => [$priorClasses, $priorLinks, $classAttempts, $linkAttempts]) {
-                $response = $this->post($admin, $operation, $owner, $mode);
+                $response = $this->sendClassFaultRequest($admin, $operation, $owner, $mode);
                 $this->safeFailure($response, 500, 'rolled_back');
                 $this->assertFaultSite($response, $mode, $priorClasses, $priorLinks);
                 $this->assertSame((string) $classAttempts, $response->header('X-Test-Class-Writes'));
@@ -61,7 +61,7 @@ final class ClassesFaultHttpTest extends AuthenticationHttpTestCase
                 'classes-fault-link-unique' => [1062, 'trainer-link', $classes],
                 'classes-fault-native-fk' => [1452, null, $classes],
             ] as $mode => [$code, $constraint, $priorRows]) {
-                $response = $this->post($admin, $operation, $owner, $mode);
+                $response = $this->sendClassFaultRequest($admin, $operation, $owner, $mode);
                 // The approved TP08 permits the established unexpected 500
                 // for an integrity failure which cannot prove a semantic
                 // conflict after rollback. Do not invent a new public alias
@@ -89,7 +89,7 @@ final class ClassesFaultHttpTest extends AuthenticationHttpTestCase
                 try {
                     DB::table('roles')->where('name', 'manager')->where('guard_name', 'web')->lockForUpdate()->first(['id']);
                     $started = microtime(true);
-                    $response = $this->post($admin, $operation, $owner, $mode);
+                    $response = $this->sendClassFaultRequest($admin, $operation, $owner, $mode);
                     $this->assertGreaterThanOrEqual(4.5, microtime(true) - $started);
                     $this->assertLessThan(20, microtime(true) - $started);
                     $this->safeFailure($response, 503, 'rolled_back');
@@ -132,7 +132,7 @@ final class ClassesFaultHttpTest extends AuthenticationHttpTestCase
                 $owner = $this->owner($actor, $clock, $mode.'-'.$operation);
                 $before = $this->snapshot();
                 $classes = $operation === 'single' ? 1 : 2;
-                $response = $this->post($admin, $operation, $owner, $mode);
+                $response = $this->sendClassFaultRequest($admin, $operation, $owner, $mode);
                 $unknown = $mode === 'activity-commit-ack';
                 $this->safeFailure($response, $unknown ? 503 : 500, $unknown ? 'unknown' : 'committed');
                 if ($unknown) {
@@ -152,7 +152,7 @@ final class ClassesFaultHttpTest extends AuthenticationHttpTestCase
 
                 // No implicit retry, even after a real commit with a failed
                 // HTTP result. Only a later explicit request can resolve it.
-                $retry = $this->post($admin, $operation, $owner);
+                $retry = $this->sendClassFaultRequest($admin, $operation, $owner);
                 $this->assertSuccess($retry, $operation, $owner, $id, $classes, 0);
                 $this->assertSame($after, $this->snapshot());
                 $this->assertSame(200, $admin->me()->status);
@@ -275,7 +275,7 @@ final class ClassesFaultHttpTest extends AuthenticationHttpTestCase
         ] : null;
     }
 
-    private function post(AuthenticationBrowser $admin, string $operation, array $owner, string $mode = 'observe'): AuthenticationHttpResponse
+    private function sendClassFaultRequest(AuthenticationBrowser $admin, string $operation, array $owner, string $mode = 'observe'): AuthenticationHttpResponse
     {
         return $admin->request('POST', $this->path($operation, $owner), $this->body($operation, $owner), $this->inspect($mode));
     }
@@ -324,12 +324,12 @@ final class ClassesFaultHttpTest extends AuthenticationHttpTestCase
 
     private function retryAndReplay(AuthenticationBrowser $admin, string $operation, array $owner, GroupCalendar $clock, array $before, int $classes, int $links): void
     {
-        $retry = $this->post($admin, $operation, $owner);
+        $retry = $this->sendClassFaultRequest($admin, $operation, $owner);
         $id = $this->assertFacts($owner, $clock, $classes);
         $this->assertSuccess($retry, $operation, $owner, $id, 0, $classes);
         $after = $this->snapshot();
         $this->assertPreserved($before, $after, $classes, $links);
-        $replay = $this->post($admin, $operation, $owner);
+        $replay = $this->sendClassFaultRequest($admin, $operation, $owner);
         $this->assertSuccess($replay, $operation, $owner, $id, $classes, 0);
         $this->assertSame($after, $this->snapshot());
         $this->assertSame(200, $admin->me()->status);

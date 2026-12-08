@@ -2,12 +2,20 @@
 
 > Snapshot: 2026-12-08 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; Draft PR #31, T01–T30 verified (30/42). CI #325 all 36 focused cross-owner races passed, Foundation pending at inspection; T32 native faults authored, exact new CI required. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; Draft PR #31, T01–T30 verified (30/42). CI #325 scoped T31 success, full CI not yet verified; CI #326 failed inherited test helper conflict during discovery. Helper rename authored; exact new-head CI required. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-08)
+
+### F03 T32 test discovery correction — 2026-12-08
+
+Exact [CI #326](https://github.com/m-hassan00096/kids-area-api/actions/runs/48032491879) at c8e43c46db1af23d276bac44df2a160b51203fe2 completed failure 1/7. Activity Catalogue passed; Foundation, Groups, Employees, Employment Contracts, Customer and Family failed during PHPUnit discovery. Verified all six job logs: PHP fatal access-level conflict on ClassesFaultHttpTest::post() line 278 with Illuminate Foundation Testing TestCase::post() (exit 255). The new fault tests were not executed, and no domain failure can be inferred. CI #325 scoped Groups 36/36 cross-owner and eight class races passed (5 tests/4,520 assertions); Foundation still in progress at inspection. T31 remains unchecked.
+
+Test-only correction: rename private post() helper to sendClassFaultRequest(), updating exactly seven call sites and one declaration; verify no old calls remain. No changed test assertions, fault injection behavior, production code, schema, dependencies, grants, reset targets, routes or permissions. T32 remains unchecked until exact full CI and actual fault-method evidence; T33 not started. All 17 ACs Not Run. No merge/deployment.
+
+Next verify CI #325 full result if pending, exact new-head discovery and all five actual native T32 fault methods; correct actual failures before T33. Remain Draft.
 
 ### F03 T31 concurrency evidence and T32 native fault candidate — 2026-12-08
 
