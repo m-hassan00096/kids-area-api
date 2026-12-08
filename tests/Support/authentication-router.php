@@ -210,6 +210,16 @@ if ((in_array($mode, ['classes-hold-link-insert', 'classes-cross-midnight'], tru
     http_response_code(503);
     exit;
 }
+// The read benchmark uses the real registered GETs with an explicit
+// child PHP memory guard. No changes to production runtime or other tests.
+if ($mode === 'classes-performance-read'
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
+        || ! $request->isMethod('GET') || ! $request->is('api/v1/activity-classes', 'api/v1/activity-classes/*')
+        || ini_set('memory_limit', '128M') === false || ini_get('memory_limit') !== '128M')) {
+    http_response_code(503);
+    exit;
+}
 // Read snapshot barriers may only hold a registered Classes GET in the
 // existing disposable native MySQL CI harness.
 if (is_string($mode) && str_starts_with($mode, 'classes-read-')
@@ -1385,7 +1395,8 @@ $handlerCounters = static function (PDO $pdo): array {
 
     return array_map(static fn ($value): int => (int) $value, $values);
 };
-$performancePdo = ($familyPerformance || $employeePerformance) ? $connection->getPdo() : null;
+$classesPerformance = $mode === 'classes-performance-read';
+$performancePdo = ($familyPerformance || $employeePerformance || $classesPerformance) ? $connection->getPdo() : null;
 $handlerBefore = $performancePdo === null ? [] : $handlerCounters($performancePdo);
 if ($familyPerformance && $request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians/*')
     && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
@@ -1401,13 +1412,13 @@ if (in_array($mode, ['fault-commit-ack', 'users-probe-mutation-ack', 'users-acti
     $connection->setPdo($commitFault);
 }
 
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
+if ($classesPerformance || in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     memory_reset_peak_usage();
 }
 $tracePhase('handling');
 $response = $kernel->handle($request);
 $tracePhase('handled');
-if (in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
+if ($classesPerformance || in_array($mode, ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $response->headers->set('X-Test-Php-Peak-Bytes', (string) memory_get_peak_usage(true));
     $usage = getrusage();
     if (is_array($usage) && isset($usage['ru_maxrss'])) {
@@ -1437,7 +1448,10 @@ if ($performancePdo !== null) {
     foreach ($handlerBefore as $key => $value) {
         $delta[$key] = max(0, $handlerAfter[$key] - $value);
     }
-    $performancePrefix = $employeePerformance ? 'X-Test-Employees-' : 'X-Test-Family-';
+    $performancePrefix = $classesPerformance ? 'X-Test-Classes-' : ($employeePerformance ? 'X-Test-Employees-' : 'X-Test-Family-');
+    if ($classesPerformance) {
+        $response->headers->set('X-Test-Classes-Memory-Limit', (string) ini_get('memory_limit'));
+    }
     $response->headers->set($performancePrefix.'Handler-Reads', (string) array_sum($delta));
     $transactionMs = $request->attributes->get('_test_users_transaction_ms');
     if (is_float($transactionMs)) {
