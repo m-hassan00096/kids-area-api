@@ -220,6 +220,27 @@ if ($mode === 'classes-performance-read'
     http_response_code(503);
     exit;
 }
+// Write timings are opt-in on the existing guarded native Classes POSTs.
+// Preserve the already-tested barrier and fault modes, including their sites.
+$classesWritePerformance = $request->headers->get('X-Identity-Test-Classes-Write-Performance') === '1';
+if ($classesWritePerformance) {
+    if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('DB_URL') !== ''
+        || $connection->getConfig('host') !== '127.0.0.1' || (string) $connection->getConfig('port') !== '3306'
+        || $connection->getConfig('unix_socket') || ! $request->isMethod('POST')
+        || ! $request->is('api/v1/activity-classes', 'api/v1/activity-groups/*/synchronize')
+        || ! in_array($mode, ['observe', 'classes-hold-link-insert', 'classes-fault-late-link'], true)
+        || ini_set('memory_limit', '128M') === false || ini_get('memory_limit') !== '128M') {
+        http_response_code(503);
+        exit;
+    }
+    $request->attributes->set('_test_classes_write_performance', true);
+    $connection->beforeExecuting(static function (string $query) use ($request): void {
+        $sql = strtolower(str_replace(chr(96), '', $query));
+        if (preg_match('/\A(?:update|delete from) activity_(?:classes|class_trainers)\b/', $sql) === 1) {
+            $request->attributes->set('_test_classes_noninsert_writes', 1 + (int) $request->attributes->get('_test_classes_noninsert_writes', 0));
+        }
+    });
+}
 // Read snapshot barriers may only hold a registered Classes GET in the
 // existing disposable native MySQL CI harness.
 if (is_string($mode) && str_starts_with($mode, 'classes-read-')
@@ -1395,9 +1416,13 @@ $handlerCounters = static function (PDO $pdo): array {
 
     return array_map(static fn ($value): int => (int) $value, $values);
 };
-$classesPerformance = $mode === 'classes-performance-read';
+$classesPerformance = $mode === 'classes-performance-read' || $classesWritePerformance;
 $performancePdo = ($familyPerformance || $employeePerformance || $classesPerformance) ? $connection->getPdo() : null;
 $handlerBefore = $performancePdo === null ? [] : $handlerCounters($performancePdo);
+if ($classesWritePerformance) {
+    $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
+    $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
+}
 if ($familyPerformance && $request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians/*')
     && in_array($request->getMethod(), ['POST', 'PUT', 'DELETE'], true)) {
     $connection->setPdo(new UsersMeasuredCommit($connection->getPdo()));
@@ -1427,7 +1452,7 @@ if ($classesPerformance || in_array($mode, ['users-performance', 'roles-performa
     foreach (['lock_wait_ms' => 'Lock-Wait-Ms', 'lock_span_ms' => 'Lock-Span-Ms', 'commit_ms' => 'Commit-Ms'] as $attribute => $header) {
         $value = $request->attributes->get('_test_users_'.$attribute);
         if (is_float($value)) {
-            $prefix = match ($mode) {
+            $prefix = $classesWritePerformance ? 'X-Test-Activity-' : match ($mode) {
                 'roles-performance' => 'X-Test-Roles-',
                 'activity-performance', 'activity-performance-hold-update' => 'X-Test-Activity-',
                 'customer-performance', 'customer-performance-hold-update' => 'X-Test-Customer-',
@@ -1453,6 +1478,13 @@ if ($performancePdo !== null) {
         $response->headers->set('X-Test-Classes-Memory-Limit', (string) ini_get('memory_limit'));
     }
     $response->headers->set($performancePrefix.'Handler-Reads', (string) array_sum($delta));
+    if ($classesWritePerformance) {
+        $response->headers->set('X-Test-Classes-Noninsert-Writes', (string) $request->attributes->get('_test_classes_noninsert_writes', 0));
+        $rollbackMs = $request->attributes->get('_test_classes_rollback_ms');
+        if (is_float($rollbackMs)) {
+            $response->headers->set('X-Test-Classes-Rollback-Ms', (string) round($rollbackMs, 3));
+        }
+    }
     $transactionMs = $request->attributes->get('_test_users_transaction_ms');
     if (is_float($transactionMs)) {
         $response->headers->set($performancePrefix.'Transaction-Ms', (string) round($transactionMs, 3));

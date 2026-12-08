@@ -1545,10 +1545,10 @@ jobs:
       - name: Measure native Classes reads at three approved scales
         run: |
           set -euo pipefail
-          vendor/bin/phpunit --list-tests --filter=ClassesPerformanceTest > "$RUNNER_TEMP/classes-performance-tests.txt"
+          vendor/bin/phpunit --list-tests --filter=test_measure_registered_class_reads_at_approved_scales > "$RUNNER_TEMP/classes-performance-tests.txt"
           cat "$RUNNER_TEMP/classes-performance-tests.txt"
           grep -Fq 'Tests\Feature\ClassesPerformanceTest::test_measure_registered_class_reads_at_approved_scales' "$RUNNER_TEMP/classes-performance-tests.txt"
-          bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesPerformanceTest | tee "$RUNNER_TEMP/classes-performance.log"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=test_measure_registered_class_reads_at_approved_scales | tee "$RUNNER_TEMP/classes-performance.log"
           grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-performance.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-performance.log"
           grep -Fq 'CLASSES_READ_PERF_ENV {"activities":20,"groups":100,"classes":5000' "$RUNNER_TEMP/classes-performance.log"
@@ -1560,10 +1560,32 @@ jobs:
           done
           grep '^CLASSES_READ_PERF ' "$RUNNER_TEMP/classes-performance.log" | grep -F '"case":"mixed-exact-cap"' | grep -Fq '"total":20000'
           grep '^CLASSES_READ_PERF ' "$RUNNER_TEMP/classes-performance.log" | grep -F '"case":"mixed-cap-plus-one"' | grep -Fq '"total":null'
+      - name: Measure native Classes writes at three approved scales
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=test_measure_registered_class_writes_at_approved_scales > "$RUNNER_TEMP/classes-write-tests.txt"
+          cat "$RUNNER_TEMP/classes-write-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesPerformanceTest::test_measure_registered_class_writes_at_approved_scales' "$RUNNER_TEMP/classes-write-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=test_measure_registered_class_writes_at_approved_scales | tee "$RUNNER_TEMP/classes-write.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-write.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-write.log"
+          grep -Fq 'CLASSES_WRITE_PERF_ENV {"activities":20,"groups":100,"classes":5000' "$RUNNER_TEMP/classes-write.log"
+          grep -Fq 'CLASSES_WRITE_PERF_ENV {"activities":100,"groups":250,"classes":25000' "$RUNNER_TEMP/classes-write.log"
+          grep -Fq 'CLASSES_WRITE_PERF_ENV {"activities":200,"groups":500,"classes":100000' "$RUNNER_TEMP/classes-write.log"
+          test "$(grep -c '^CLASSES_WRITE_PERF ' "$RUNNER_TEMP/classes-write.log")" -eq 21
+          test "$(grep -c '^CLASSES_WRITE_PLANS ' "$RUNNER_TEMP/classes-write.log")" -eq 6
+          test "$(grep -c '^CLASSES_WRITE_CONTENTION ' "$RUNNER_TEMP/classes-write.log")" -eq 4
+          test "$(grep -c '^CLASSES_WRITE_MEMORY ' "$RUNNER_TEMP/classes-write.log")" -eq 27
+          for case in single-new single-replay partial no-op late-rollback full mixed-versions; do
+            test "$(grep '^CLASSES_WRITE_PERF ' "$RUNNER_TEMP/classes-write.log" | grep -Fc "\"case\":\"$case\"")" -eq 3
+          done
+          for case in same-group separate-groups employee-stop contract-terminate; do
+            grep '^CLASSES_WRITE_CONTENTION ' "$RUNNER_TEMP/classes-write.log" | grep -Fq "\"case\":\"$case\""
+          done
       - name: Verify Classes source and shared test harness formatting
         run: |
           set -euo pipefail
-          vendor/bin/pint --test -v Modules/Activities Modules/Identity Modules/Employees/app/Services tests/Feature/Classes*Test.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/IdentityScopeTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+          vendor/bin/pint --test -v Modules/Activities Modules/Identity Modules/Employees/app/Services tests/Feature/Classes*Test.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/IdentityScopeTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Support/UsersMeasuredCommit.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
       - name: Summarize safe Classes verification evidence
         if: always()
         run: |

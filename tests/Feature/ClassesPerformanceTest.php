@@ -3,18 +3,27 @@
 namespace Tests\Feature;
 
 use App\Exceptions\BusinessException;
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Activities\Queries\ActivityClassesQuery;
+use Modules\Activities\Services\ClassMutationContext;
+use Modules\Activities\Services\ScheduleConflictService;
 use Modules\Activities\Support\ActivityClassInput;
 use Modules\Activities\Support\GroupCalendar;
+use Modules\Identity\Services\IdentityMutex;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AuthenticationBrowser;
+use Tests\Support\AuthenticationHttpResponse;
+use Tests\Support\AuthenticationRaceHarness;
 
 final class ClassesPerformanceTest extends AuthenticationHttpTestCase
 {
+    use AuthenticationRaceHarness;
+
     private const URL = '/api/v1/activity-classes';
 
     private bool $capture = false;
@@ -121,6 +130,451 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
         $this->assertSame(2, $domain);
         $this->emit('CLASSES_READ_PERF', $scale + ['case' => 'detail', 'total' => 1, 'domain_selects' => $domain, 'direct_ms' => $directMs, 'plans' => $plans] + $this->sample($reader, $url, $data, 20, $domain));
         $this->assertSame($before, $this->readInventory());
+    }
+
+    #[DataProvider('scales')]
+    public function test_measure_registered_class_writes_at_approved_scales(int $activities, int $groups, int $classes): void
+    {
+        $actor = $this->user('Classes.Write.Performance');
+        $admin = $this->browser($this->server());
+        $this->assertSame(200, $admin->login($actor->username)->status);
+        $clock = GroupCalendar::at(new DateTimeImmutable('@'.intdiv($admin->timeMs, 1000)), config('app.business_timezone'));
+        $anchor = GroupCalendar::firstWeekday(GroupCalendar::addDays($clock->today(), 2), null, 0);
+        $this->seedScale($activities, $groups, $classes, $clock, $anchor);
+        $scale = compact('activities', 'groups', 'classes');
+        $this->assertSame($activities, DB::table('activities')->count());
+        $this->assertSame($groups, DB::table('activity_groups')->count());
+        $this->assertSame($classes, DB::table('activity_classes')->count());
+        $baseline = $this->writeBaseline();
+        $this->emit('CLASSES_WRITE_PERF_ENV', $scale + [
+            'php' => PHP_VERSION, 'mysql' => DB::selectOne('SELECT VERSION() AS version')->version,
+            'scope' => 'exact background before additional isolated write owners; not production SLA',
+        ]);
+        DB::connection()->beforeExecuting(function (string $sql, array $bindings): void {
+            if ($this->capture && str_starts_with(strtolower($sql), 'select ')) {
+                $this->statements[] = ['sql' => $sql, 'bindings' => $bindings];
+            }
+        });
+
+        $fixed = $this->writeOwner((int) $actor->id, $clock, $anchor, 'partial', 50, 10, false, 1);
+        $this->assertCount(450, $fixed['expected']);
+        $this->writePlans($fixed, $clock, $scale, 'fixed');
+        $key = array_key_first($fixed['expected']);
+        $fields = $this->writeFields($fixed, $key);
+        $start = hrtime(true);
+        $response = $admin->request('POST', self::URL, $fields, $this->writeOptions());
+        $metrics = $this->writeMetrics($response, 201, 1, 1, 1, $this->elapsed($start));
+        $single = $this->assertWriteFacts($fixed, [$key]);
+        $id = (int) array_key_first($single['classes']);
+        $this->assertSame(['id' => $id, 'created' => true], $response->json()['data']);
+        $this->emit('CLASSES_WRITE_PERF', $scale + ['case' => 'single-new', 'created' => 1, 'links' => 10] + $metrics);
+
+        $start = hrtime(true);
+        $response = $admin->request('POST', self::URL, $fields, $this->writeOptions());
+        $metrics = $this->writeMetrics($response, 200, 0, 0, 0, $this->elapsed($start));
+        $this->assertSame(['id' => $id, 'created' => false], $response->json()['data']);
+        $this->assertSame($single, $this->writeState($fixed['group']));
+        $this->assertSame(0, $metrics['contract_selects'], 'Single replay must not repeat contract eligibility.');
+        $this->emit('CLASSES_WRITE_PERF', $scale + ['case' => 'single-replay', 'created' => 0, 'links' => 0] + $metrics);
+
+        $this->writeSync($admin, $fixed, $scale, 'partial', 1, 449);
+        $complete = $this->assertWriteFacts($fixed);
+        $this->assertSame($single['classes'], array_intersect_key($complete['classes'], $single['classes']));
+        $this->assertSame($single['links'], array_intersect_key($complete['links'], $single['links']));
+        $metrics = $this->writeSync($admin, $fixed, $scale, 'no-op', 450, 0);
+        $this->assertSame(0, $metrics['contract_selects'], 'No-op sync must not repeat contract eligibility.');
+        $this->assertSame($complete, $this->writeState($fixed['group']));
+
+        $full = $this->writeOwner((int) $actor->id, $clock, $anchor, 'full', 50, 10, false);
+        $this->assertCount(450, $full['expected']);
+        $before = $this->writeState($full['group']);
+        $start = hrtime(true);
+        $response = $admin->request('POST', $this->writePath($full), null, $this->writeOptions('classes-fault-late-link'));
+        $metrics = $this->writeMetrics($response, 500, 0, 1, 2, $this->elapsed($start), false);
+        $this->assertFalse($response->json()['success']);
+        $this->assertSame('classes-fault-late-link', $response->header('X-Test-Classes-Fault-Site'));
+        $this->assertSame('450', $response->header('X-Test-Classes-Fault-Rows'));
+        $this->assertSame('500', $response->header('X-Test-Classes-Fault-Links'));
+        $this->assertSame($before, $this->writeState($full['group']));
+        $this->emit('CLASSES_WRITE_PERF', $scale + ['case' => 'late-rollback', 'created' => 0, 'links' => 0, 'uncommitted_classes' => 450, 'uncommitted_links' => 500] + $metrics);
+        $this->writeSync($admin, $full, $scale, 'full', 0, 450);
+        $this->assertWriteFacts($full);
+
+        $versioned = $this->writeOwner((int) $actor->id, $clock, $anchor, 'versioned', 50, 10, true, 2);
+        $this->assertSame(12, DB::table('activity_group_schedules')->where('group_id', $versioned['group'])
+            ->where('slot_key', $versioned['firstSlot'])->where('effective_from', '>', $anchor)->count());
+        $this->assertGreaterThanOrEqual(400, count($versioned['expected']));
+        $this->assertLessThanOrEqual(450, count($versioned['expected']));
+        $this->writePlans($versioned, $clock, $scale, 'versioned');
+        $this->writeSync($admin, $versioned, $scale, 'mixed-versions', 0, count($versioned['expected']));
+        $this->assertWriteFacts($versioned);
+
+        if ($classes === 100000) {
+            $other = $this->user('Classes.Write.Performance.Second');
+            $second = $this->browser($this->server());
+            $this->assertSame(200, $second->login($other->username)->status);
+            $this->measureWriteContention($admin, $second, (int) $actor->id, $clock, $anchor, $scale);
+        }
+        // Check every pre-existing synthetic row, not just table counts.
+        $this->assertSame($baseline, $this->writeBaseline($baseline));
+    }
+
+    private function writeOwner(int $actor, GroupCalendar $clock, string $anchor, string $label, int $slots, int $trainerCount, bool $versioned, ?int $sharedTrainer = null): array
+    {
+        $start = $versioned ? GroupCalendar::addDays($anchor, -520 * 7) : $anchor;
+        $end = $versioned ? null : GroupCalendar::addDays($anchor, 59);
+        $group = (int) DB::table('activity_groups')->insertGetId([
+            'activity_id' => 1, 'name' => 'Synthetic class write '.$label, 'start_date' => $start, 'end_date' => $end,
+        ]);
+        $job = (int) DB::table('jobs')->insertGetId(['name' => 'Synthetic class write job '.$label]);
+        $trainers = $sharedTrainer === null ? [] : [$sharedTrainer];
+        for ($i = count($trainers); $i < $trainerCount; $i++) {
+            $trainers[] = (int) DB::table('employees')->insertGetId([
+                'job_id' => $job, 'name' => 'Synthetic class write trainer '.$label.' '.$i, 'attendance_type' => 2,
+            ]);
+        }
+        sort($trainers, SORT_NUMERIC);
+        $contractStart = GroupCalendar::addDays($anchor, -14);
+        foreach ($trainers as $employee) {
+            $terms = ['employee_id' => $employee, 'compensation_type' => 1, 'monthly_salary' => '100.00',
+                'created_by_user_id' => $actor, 'created_at' => now(), 'updated_at' => now()];
+            if ($versioned || $employee === $sharedTrainer) {
+                for ($i = 41; $i > 0; $i--) {
+                    DB::table('employment_contracts')->insert($terms + [
+                        'start_date' => GroupCalendar::addDays($contractStart, -90 * $i),
+                        'end_date' => GroupCalendar::addDays($contractStart, -90 * ($i - 1) - 1),
+                    ]);
+                }
+            }
+            DB::table('employment_contracts')->insert($terms + ['start_date' => $contractStart]);
+        }
+        $boundaries = [$start];
+        if ($versioned) {
+            $boundaries[] = GroupCalendar::addDays($anchor, -100 * 7);
+            for ($i = 1; $i <= 12; $i++) {
+                $boundaries[] = GroupCalendar::addDays($anchor, $i * 7);
+            }
+        }
+        $keys = [];
+        for ($i = 0; $i < $slots; $i++) {
+            $keys[] = (string) Str::uuid();
+        }
+        $firstSlot = $keys[0];
+        $versions = [];
+        foreach ($boundaries as $version => $from) {
+            $to = $boundaries[$version + 1] ?? null;
+            foreach ($trainers as $employee) {
+                DB::table('activity_group_trainers')->insert([
+                    'group_id' => $group, 'employee_id' => $employee, 'effective_from' => $from, 'effective_to' => $to,
+                ]);
+            }
+            foreach ($keys as $i => $key) {
+                // Nonoverlapping five-minute slots, separated from baseline
+                // trainer 1/2's morning recurring obligations.
+                $minute = 12 * 60 + $i * 5 + $version % 2;
+                $startTime = sprintf('%02d:%02d:00', intdiv($minute, 60), $minute % 60);
+                $finish = $minute + 5;
+                $endTime = sprintf('%02d:%02d:00', intdiv($finish, 60), $finish % 60);
+                $row = ['group_id' => $group, 'slot_key' => $key, 'day_of_week' => 0,
+                    'start_time' => $startTime, 'end_time' => $endTime, 'effective_from' => $from, 'effective_to' => $to];
+                $row['id'] = (int) DB::table('activity_group_schedules')->insertGetId($row);
+                $versions[$key][] = $row;
+            }
+        }
+        $from = max($clock->today(), $start);
+        $to = min($end ?? GroupCalendar::addDays($from, 59), GroupCalendar::addDays($from, 59));
+        $expected = [];
+        // Independent finite date enumeration, not the endpoint's output.
+        for ($date = $from; $date <= $to; $date = GroupCalendar::addDays($date, 1)) {
+            if (GroupCalendar::weekday($date) !== 0) {
+                continue;
+            }
+            foreach ($keys as $key) {
+                $slot = $this->versionAt($versions[$key], $date);
+                $times = $clock->interval($date, substr($slot['start_time'], 0, 5), substr($slot['end_time'], 0, 5));
+                if (! $clock->isFuture($times['startsAt'])) {
+                    continue;
+                }
+                $expected[$key.'|'.$date] = [
+                    'slot_key' => $key, 'occurrence_week' => $date, 'schedule_id' => $slot['id'],
+                    'starts_at' => $times['startsAt']->format('Y-m-d H:i:s'), 'ends_at' => $times['endsAt']->format('Y-m-d H:i:s'),
+                ];
+            }
+        }
+
+        return compact('group', 'from', 'to', 'trainers', 'expected', 'firstSlot');
+    }
+
+    private function writeFields(array $owner, string $key): array
+    {
+        $row = $owner['expected'][$key];
+
+        return ['groupId' => $owner['group'], 'slotKey' => $row['slot_key'], 'occurrenceWeek' => $row['occurrence_week']];
+    }
+
+    private function writePath(array $owner): string
+    {
+        return '/api/v1/activity-groups/'.$owner['group'].'/synchronize';
+    }
+
+    private function writeOptions(string $mode = 'observe', ?string $barrier = null): array
+    {
+        $headers = ['X-Identity-Test-Mode' => $mode, 'X-Identity-Test-Inspect' => '1', 'X-Identity-Test-Classes-Write-Performance' => '1'];
+        if ($barrier !== null) {
+            $headers['X-Identity-Test-Barrier'] = $barrier;
+        }
+
+        return ['headers' => $headers];
+    }
+
+    private function writeSync(AuthenticationBrowser $admin, array $owner, array $scale, string $label, int $existing, int $created): array
+    {
+        $start = hrtime(true);
+        $response = $admin->request('POST', $this->writePath($owner), null, $this->writeOptions());
+        $links = $created * count($owner['trainers']);
+        $metrics = $this->writeMetrics($response, 200, $created, (int) ceil($created / 500), (int) ceil($links / 500), $this->elapsed($start));
+        $this->assertSyncData($response, $owner, $existing, $created);
+        $this->emit('CLASSES_WRITE_PERF', $scale + ['case' => $label, 'existing' => $existing, 'created' => $created, 'links' => $links] + $metrics);
+
+        return $metrics;
+    }
+
+    private function assertSyncData(AuthenticationHttpResponse $response, array $owner, int $existing, int $created): void
+    {
+        $this->assertTrue($response->json()['success']);
+        $this->assertSame([
+            'groupId' => $owner['group'], 'dateFrom' => $owner['from'], 'dateTo' => $owner['to'],
+            'expectedCount' => count($owner['expected']), 'existingCount' => $existing, 'createdCount' => $created,
+        ], $response->json()['data']);
+    }
+
+    private function writeMetrics(AuthenticationHttpResponse $response, int $status, int $created, int $classWrites, int $linkWrites, ?float $wallMs, bool $committed = true): array
+    {
+        $this->assertSame($status, $response->status, $response->body);
+        $this->assertSame($committed ? 'committed' : 'rolled_back', $response->header('X-Test-Activity-Outcome'));
+        $this->assertSame((string) $classWrites, $response->header('X-Test-Class-Writes'));
+        $this->assertSame((string) $linkWrites, $response->header('X-Test-Class-Trainer-Writes'));
+        $this->assertSame((string) ($classWrites + $linkWrites), $response->header('X-Test-Group-Writes'));
+        $this->assertSame('0', $response->header('X-Test-Classes-Noninsert-Writes'));
+        $this->assertSame('0', $response->header('X-Test-Activity-Writes'));
+        $this->assertSame('0', $response->header('X-Test-Employees-Writes'));
+        $this->assertSame('0', $response->header('X-Test-Contracts-Writes'));
+        $this->assertSame('2', $response->header('X-Test-Activity-Timeout-Statements'));
+        $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+        $this->assertSame('0', $response->header('X-Test-Employees-Sensitive-Query-Visible'));
+        $this->assertSame('128M', $response->header('X-Test-Classes-Memory-Limit'));
+        $metrics = ['wall_ms' => $wallMs, 'committed_classes' => $created, 'class_insert_attempts' => $classWrites, 'link_insert_attempts' => $linkWrites];
+        foreach (['http_queries' => 'Query-Count', 'class_domain_selects' => 'Class-Domain-Reads', 'activity_selects' => 'Activity-Reads',
+            'employee_selects' => 'Employees-Reads', 'contract_selects' => 'Contracts-Reads', 'readiness_selects' => 'Readiness-Shape-Reads',
+            'authority_selects' => 'Authority-Shape-Reads', 'php_peak_bytes' => 'Php-Peak-Bytes', 'rss_kib' => 'Process-Peak-Rss',
+            'handler_reads' => 'Classes-Handler-Reads'] as $key => $header) {
+            $value = $response->header('X-Test-'.$header);
+            $this->assertNotNull($value, $header);
+            $metrics[$key] = (int) $value;
+        }
+        foreach (['manager_wait_ms' => 'Activity-Lock-Wait-Ms', 'manager_hold_ms' => 'Activity-Lock-Span-Ms',
+            'transaction_ms' => 'Classes-Transaction-Ms', ($committed ? 'commit_ms' : 'rollback_ms') => ($committed ? 'Activity-Commit-Ms' : 'Classes-Rollback-Ms')] as $key => $header) {
+            $value = $response->header('X-Test-'.$header);
+            $this->assertNotNull($value, $header);
+            $this->assertGreaterThanOrEqual(0, (float) $value);
+            $metrics[$key] = (float) $value;
+        }
+        if (! $committed) {
+            $this->assertNull($response->header('X-Test-Activity-Commit-Ms'));
+        }
+        $this->assertGreaterThan(0, $metrics['php_peak_bytes']);
+        $this->assertGreaterThan(0, $metrics['rss_kib']);
+        $this->assertGreaterThan(0, $metrics['handler_reads']);
+        $this->emit('CLASSES_WRITE_MEMORY', ['status' => $status, 'peak_bytes' => $metrics['php_peak_bytes'], 'target_bytes' => 96 * 1024 * 1024, 'limit_bytes' => 128 * 1024 * 1024]);
+        $this->assertLessThanOrEqual(96 * 1024 * 1024, $metrics['php_peak_bytes'], 'Review measured write memory rather than raise limits.');
+        $metrics['payload_bytes'] = strlen($response->body);
+
+        return $metrics;
+    }
+
+    private function writeState(int $group): array
+    {
+        $classes = DB::table('activity_classes')->where('group_id', $group)->orderBy('id')->get()->keyBy('id')->map(static fn ($row) => (array) $row)->all();
+        $links = DB::table('activity_class_trainers')->whereIn('class_id', array_keys($classes))->orderBy('id')->get()->keyBy('id')->map(static fn ($row) => (array) $row)->all();
+
+        return compact('classes', 'links');
+    }
+
+    private function assertWriteFacts(array $owner, ?array $keys = null): array
+    {
+        $state = $this->writeState($owner['group']);
+        $expected = $keys === null ? $owner['expected'] : array_intersect_key($owner['expected'], array_flip($keys));
+        $this->assertCount(count($expected), $state['classes']);
+        $this->assertCount(count($expected) * count($owner['trainers']), $state['links']);
+        $trainersByClass = [];
+        foreach ($state['links'] as $link) {
+            $trainersByClass[$link['class_id']][] = (int) $link['employee_id'];
+        }
+        foreach ($state['classes'] as $id => $row) {
+            $key = $row['slot_key'].'|'.$row['occurrence_week'];
+            $this->assertArrayHasKey($key, $expected);
+            $this->assertSame($expected[$key]['schedule_id'], (int) $row['schedule_id']);
+            $this->assertSame($expected[$key]['starts_at'], $row['starts_at']);
+            $this->assertSame($expected[$key]['ends_at'], $row['ends_at']);
+            $this->assertSame(0, (int) $row['status']);
+            $this->assertSame(0, (int) $row['is_exceptional']);
+            $this->assertNotNull($row['created_at']);
+            $this->assertSame($row['created_at'], $row['updated_at']);
+            $ids = $trainersByClass[$id] ?? [];
+            sort($ids, SORT_NUMERIC);
+            $this->assertSame($owner['trainers'], $ids);
+            unset($expected[$key]);
+        }
+        $this->assertSame([], $expected);
+
+        return $state;
+    }
+
+    private function writeBaseline(?array $previous = null): array
+    {
+        $result = [];
+        foreach (['activities', 'activity_groups', 'activity_group_schedules', 'activity_group_trainers', 'activity_classes', 'activity_class_trainers', 'jobs', 'employees', 'employment_contracts'] as $table) {
+            $maxId = $previous[$table]['max_id'] ?? (int) DB::table($table)->max('id');
+            $digest = hash_init('sha256');
+            $count = 0;
+            DB::table($table)->where('id', '<=', $maxId)->chunkById(1000, static function ($rows) use ($digest, &$count): void {
+                foreach ($rows as $row) {
+                    hash_update($digest, json_encode((array) $row, JSON_THROW_ON_ERROR)."\n");
+                    $count++;
+                }
+            });
+            $result[$table] = ['max_id' => $maxId, 'count' => $count, 'sha256' => hash_final($digest)];
+        }
+
+        return $result;
+    }
+
+    private function writePlans(array $owner, GroupCalendar $clock, array $scale, string $label): void
+    {
+        $previousClock = CarbonImmutable::getTestNow();
+        CarbonImmutable::setTestNow($clock->nowUtc());
+        $this->statements = [];
+        $this->capture = true;
+        try {
+            DB::transaction(function () use ($owner): void {
+                app(IdentityMutex::class)->lock();
+                $context = app(ClassMutationContext::class);
+                $group = $context->lockOwner($owner['group']);
+                $prepared = $context->prepareLocked($group);
+                $this->assertSame(0, $prepared['existingCount']);
+                $this->assertCount(count($owner['expected']), $prepared['candidates']);
+                app(ScheduleConflictService::class)->assertMissingLocked($group, $prepared['candidates'], $prepared['clock']);
+            }, 1);
+        } finally {
+            $this->capture = false;
+            CarbonImmutable::setTestNow($previousClock);
+        }
+        $plans = [];
+        foreach ($this->statements as $entry) {
+            $sql = strtolower(str_replace(chr(96), '', $entry['sql']));
+            $kind = match (true) {
+                str_contains($sql, 'from employment_contracts') => 'contract',
+                str_contains($sql, 'from activity_group_schedules as s') => 'local-recurring',
+                str_contains($sql, 'from activity_group_trainers as t') => 'trainer-recurring',
+                str_contains($sql, 'from activity_classes as c') => 'group-overlap',
+                str_contains($sql, 'from activity_class_trainers as t') => 'trainer-overlap',
+                default => null,
+            };
+            if ($kind === null) {
+                continue;
+            }
+            $explain = DB::select('EXPLAIN '.$entry['sql'], $entry['bindings']);
+            // Same bound SELECT without its final lock clause; iterator
+            // timings are not locked execution timings or native HTTP wall.
+            $unlocked = preg_replace('/\s+(?:for update|for share|lock in share mode)\s*$/i', '', $entry['sql']);
+            $this->assertNotSame($entry['sql'], $unlocked);
+            $before = $this->handlerReads();
+            $analyze = DB::select('EXPLAIN ANALYZE '.$unlocked, $entry['bindings']);
+            $handlers = $this->handlerReads() - $before;
+            $this->assertGreaterThanOrEqual(0, $handlers);
+            $this->assertNotEmpty($explain);
+            $this->assertNotEmpty($analyze);
+            $nodes = [];
+            foreach ($analyze as $row) {
+                preg_match_all('/actual time=([0-9.eE+-]+)\.\.([0-9.eE+-]+) rows=([0-9.eE+-]+) loops=([0-9.eE+-]+)/', (string) array_values((array) $row)[0], $matches, PREG_SET_ORDER);
+                foreach ($matches as $node) {
+                    $nodes[] = ['last_ms' => (float) $node[2], 'rows_per_loop' => (float) $node[3], 'loops' => (float) $node[4]];
+                }
+            }
+            $this->assertNotEmpty($nodes);
+            $plans[$kind][] = [
+                'binding_count' => count($entry['bindings']),
+                'locked_explain' => array_map(static fn ($row): array => array_intersect_key((array) $row, array_flip(['table', 'type', 'key', 'rows', 'filtered'])), $explain),
+                'nonlocking_analyze_nodes' => count($nodes), 'nonlocking_root' => $nodes[0],
+                'nonlocking_iterator_rows_times_loops' => array_sum(array_map(static fn (array $node): float => $node['rows_per_loop'] * $node['loops'], $nodes)),
+                'nonlocking_handler_reads' => $handlers,
+            ];
+        }
+        $this->statements = [];
+        ksort($plans);
+        $this->assertSame(['contract', 'group-overlap', 'local-recurring', 'trainer-overlap', 'trainer-recurring'], array_keys($plans));
+        $this->emit('CLASSES_WRITE_PLANS', $scale + ['case' => $label, 'scope' => 'real bound service SELECTs; EXPLAIN locked; ANALYZE explicitly nonlocking equivalent', 'plans' => $plans]);
+    }
+
+    private function measureWriteContention(AuthenticationBrowser $admin, AuthenticationBrowser $second, int $actor, GroupCalendar $clock, string $anchor, array $scale): void
+    {
+        foreach (['same-group', 'separate-groups', 'employee-stop', 'contract-terminate'] as $label) {
+            $first = $this->writeOwner($actor, $clock, $anchor, $label.'-first', 10, 10, false);
+            $before = $this->writeState($first['group']);
+            $other = $label === 'separate-groups' ? $this->writeOwner($actor, $clock, $anchor, $label.'-second', 10, 10, false) : $first;
+            $beforeOther = $this->writeState($other['group']);
+            $employee = null;
+            $contract = null;
+            $options = ['headers' => ['X-Identity-Test-Mode' => 'observe', 'X-Identity-Test-Barrier' => 'second', 'X-Identity-Test-Inspect' => '1']];
+            if (in_array($label, ['employee-stop', 'contract-terminate'], true)) {
+                $employee = DB::table('employees')->where('id', $first['trainers'][0])->sole();
+                $contract = DB::table('employment_contracts')->where('employee_id', $employee->id)->whereNull('end_date')->sole();
+                $pending = $label === 'employee-stop'
+                    ? $second->prepare('PUT', '/api/v1/employees/'.$employee->id, [
+                        'name' => $employee->name, 'jobId' => (int) $employee->job_id, 'attendanceType' => 2, 'isActive' => 0,
+                    ], $options)
+                    : $second->prepare('POST', '/api/v1/employees/'.$employee->id.'/contracts/'.$contract->id.'/terminate', [
+                        'endDate' => GroupCalendar::addDays($anchor, -1), 'reason' => 'Synthetic benchmark owner conflict', 'version' => 1,
+                    ], $options);
+            } else {
+                $pending = $second->prepare('POST', $this->writePath($other), null, $this->writeOptions('observe', 'second'));
+            }
+            $start = hrtime(true);
+            [$one, $two] = $this->race(
+                $admin->prepare('POST', $this->writePath($first), null, $this->writeOptions('classes-hold-link-insert', 'first')),
+                $pending,
+                'manager',
+                'Class performance '.$label,
+                function () use ($first, $other, $before, $beforeOther): void {
+                    $this->assertSame($before, $this->writeState($first['group']));
+                    $this->assertSame($beforeOther, $this->writeState($other['group']));
+                },
+            );
+            $wall = $this->elapsed($start);
+            $count = count($first['expected']);
+            $this->assertSame(90, $count);
+            $metrics = $this->writeMetrics($one, 200, $count, 1, 2, null);
+            $this->assertSyncData($one, $first, 0, $count);
+            $this->assertWriteFacts($first);
+            $secondMetrics = null;
+            if ($employee !== null) {
+                $this->assertSame(409, $two->status, $two->body);
+                $this->assertSame('TRAINER_HAS_FUTURE_ASSIGNMENTS', $two->json()['errors']['code']);
+                $this->assertSame((array) $employee, (array) DB::table('employees')->where('id', $employee->id)->sole());
+                $this->assertSame((array) $contract, (array) DB::table('employment_contracts')->where('id', $contract->id)->sole());
+            } else {
+                $created = $label === 'same-group' ? 0 : count($other['expected']);
+                $existing = $label === 'same-group' ? $count : 0;
+                $secondMetrics = $this->writeMetrics($two, 200, $created, (int) ceil($created / 500), (int) ceil($created * count($other['trainers']) / 500), null);
+                $this->assertSyncData($two, $other, $existing, $created);
+                $this->assertWriteFacts($other);
+            }
+            $this->emit('CLASSES_WRITE_CONTENTION', $scale + [
+                'case' => $label, 'pair_wall_ms' => $wall, 'observed_wait' => 'manager', 'first' => $metrics,
+                'second_status' => $two->status, 'second_class_metrics' => $secondMetrics,
+                'scope' => 'deliberate barrier; pair wall is not individual latency',
+            ]);
+        }
     }
 
     private function seedScale(int $activities, int $groups, int $classes, GroupCalendar $clock, string $anchor): array

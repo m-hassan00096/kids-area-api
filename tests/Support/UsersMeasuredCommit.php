@@ -21,8 +21,25 @@ final class UsersMeasuredCommit
     public function beginTransaction(): bool
     {
         $result = $this->pdo->beginTransaction();
-        if ($result && in_array(request()->headers->get('X-Identity-Test-Mode'), ['family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
+        if ($result && (request()->attributes->get('_test_classes_write_performance') === true
+            || in_array(request()->headers->get('X-Identity-Test-Mode'), ['family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true))) {
             request()->attributes->set('_test_users_transaction_started_ns', hrtime(true));
+        }
+
+        return $result;
+    }
+
+    public function rollBack(): bool
+    {
+        $started = hrtime(true);
+        $result = $this->pdo->rollBack();
+        $acquired = request()->attributes->get('_test_users_lock_acquired_ns');
+        $transaction = request()->attributes->get('_test_users_transaction_started_ns');
+        if ($result && request()->attributes->get('_test_classes_write_performance') === true
+            && is_int($acquired) && is_int($transaction) && ! request()->attributes->has('_test_users_transaction_ms')) {
+            request()->attributes->set('_test_classes_rollback_ms', (hrtime(true) - $started) / 1000000);
+            request()->attributes->set('_test_users_lock_span_ms', (hrtime(true) - $acquired) / 1000000);
+            request()->attributes->set('_test_users_transaction_ms', (hrtime(true) - $transaction) / 1000000);
         }
 
         return $result;

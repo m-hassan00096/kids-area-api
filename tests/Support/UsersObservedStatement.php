@@ -17,7 +17,8 @@ class UsersObservedStatement extends PDOStatement
     public function execute(#[SensitiveParameter] ?array $params = null): bool
     {
         $sql = strtolower(str_replace(chr(96), '', $this->queryString));
-        $measure = in_array(request()->headers->get('X-Identity-Test-Mode'), ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true)
+        $measure = (request()->attributes->get('_test_classes_write_performance') === true
+            || in_array(request()->headers->get('X-Identity-Test-Mode'), ['users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'customer-performance', 'customer-performance-hold-update', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-performance', 'employees-real-performance-hold-update'], true))
             && ! request()->attributes->has('_test_users_lock_acquired_ns')
             && str_contains($sql, 'from roles') && str_contains($sql, 'for update');
         $started = $measure ? hrtime(true) : null;
