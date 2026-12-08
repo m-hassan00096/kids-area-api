@@ -128,7 +128,7 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
         for ($id = 1; $id <= $activities; $id++) {
             DB::table('activities')->insert([
                 'id' => $id, 'name' => 'Synthetic calendar activity '.$id,
-                'supports_subscription' => true, 'monthly_price' => '100.00', 'is_active' => $id % 7 !== 0,
+                'supports_hourly' => false, 'supports_subscription' => true, 'monthly_price' => '100.00', 'is_active' => $id % 7 !== 0,
             ]);
         }
         $job = (int) DB::table('jobs')->insertGetId(['name' => 'Synthetic calendar benchmark job']);

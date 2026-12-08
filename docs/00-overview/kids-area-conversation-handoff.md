@@ -2,12 +2,18 @@
 
 > Snapshot: 2026-12-08 (Africa/Cairo)
 > Purpose: Resume Activities F03 implementation after verified documentation merge.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; Draft PR #31, T01–T34 verified (34/42). Exact CI #328 success verifies T33; CI #329 8/8 verifies T34. T35 three-scale read performance candidate authored, exact new CI and measurements required. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
+> Status: F02 closed 40/40 and 18/18 via PR #29. F03 docs PR #30 merged; Draft PR #31, T01–T34 verified (34/42). Exact CI #328 success verifies T33; CI #329 8/8 verifies T34. T35 CI #330 failed during fixture insertion; test-only correction authored, exact corrected-head CI and measurements required. All 17 ACs Not Run. No implementation merge or production authorization. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
 ## 0. CURRENT NEXT STEP — Activities F03 implementation (2026-12-08)
+
+### T35 fixture failure and test-only correction — 2026-12-08
+
+Exact [CI #330](https://github.com/m-hassan00096/kids-area-api/actions/runs/48060961391) at `1315f99d3ca6509d31957fe53378182f41558f41` completed failure (6/8 jobs passed). Classes job 147458599328 reached the performance step and failed all three datasets during fixture insertion (3 failed/57 assertions); Foundation job 147458600089 reported the identical three failures plus 839 passed/96,885 assertions. Both native diagnostics: exit=2, cores=0, frame_failures=0. MySQL 8.0.46 error 1364 at ClassesPerformanceTest.php:129: required `activities.supports_hourly` has no default. No read benchmark results were produced; the Classes Pint step was skipped after the failure. Reviewed actual Activities DDL and remaining fixture table DDL; the established subscription-only GroupsPerformanceTest fixture explicitly supplies `supports_hourly => false` with `hourly_rate` default NULL. Apply the same explicit flag to the new synthetic activity fixture only. No business behavior, schema/index, limits, test assertions, workflow, credentials, reset scope or production code changes. Correction authored only; exact corrected-head CI and all 51 measurements still required. T35 unchecked, 34/42 verified, all 17 ACs Not Run. No merge or deployment.
+
+Next inspect corrected-head CI, validate actual three-scale read metrics and any new failures before closing T35; T36 follows only after this evidence. Keep PR #31 Draft.
 
 ### F03 T33/T34 verification and T35 read-performance candidate — 2026-12-08
 
