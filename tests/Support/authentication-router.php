@@ -210,6 +210,15 @@ if ((in_array($mode, ['classes-hold-link-insert', 'classes-cross-midnight'], tru
     http_response_code(503);
     exit;
 }
+// Read snapshot barriers may only hold a registered Classes GET in the
+// existing disposable native MySQL CI harness.
+if (is_string($mode) && str_starts_with($mode, 'classes-read-')
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
+        || ! $request->isMethod('GET') || ! $request->is('api/v1/activity-classes'))) {
+    http_response_code(503);
+    exit;
+}
 // This owner-side barrier is after the Manager SELECT has executed.
 // It is restricted to the actual competing owner endpoints, in CI only.
 if ($mode === 'classes-owner-after-manager'
@@ -1071,8 +1080,35 @@ $connection->beforeExecuting(static function (string $query, array $bindings) us
     if (str_starts_with($sql, 'update sessions set auth_last_activity')) {
         $staffTouches++;
     }
+    // Read lock evidence is shape-only and must include statements after
+    // barrier release. Ordinary session transport is not a domain lock.
+    if ($request->isMethod('GET') && $request->is('api/v1/activity-classes', 'api/v1/activity-classes/*')
+        && preg_match('/\b(?:from|join)\s+(?:roles|activity_(?:groups|group_schedules|group_trainers|classes|class_trainers)|employees|activities)\b/', $sql) === 1
+        && preg_match('/\b(?:for update|for share|lock in share mode)\b/', $sql) === 1) {
+        $request->attributes->set('_test_classes_read_locks', 1 + (int) $request->attributes->get('_test_classes_read_locks', 0));
+    }
     if (! $armed) {
         return;
+    }
+    if (is_string($mode) && str_starts_with($mode, 'classes-read-')
+        && DB::transactionLevel() === 1 && $usersSnapshot === 1) {
+        $pageQuery = str_starts_with($sql, 'select activity_classes.id, activity_classes.group_id, g.name as group_name,');
+        $hold = match ($mode) {
+            // In each case the prior nonlocking domain SELECT(s) already
+            // executed in the caller-owned REPEATABLE READ snapshot.
+            'classes-read-after-actual' => $groupReads === 2 && str_starts_with($sql, 'select g.id, g.activity_id, g.name as group_name,'),
+            'classes-read-before-identity' => $groupReads === 4 && str_starts_with($sql, 'select id, group_id, slot_key, occurrence_week from activity_classes '),
+            'classes-read-before-page' => $groupReads === 2 && $pageQuery,
+            'classes-read-before-hydration' => $groupReads >= 6 && $pageQuery,
+            default => false,
+        };
+        if ($hold) {
+            $armed = false;
+            $request->attributes->set('_test_classes_read_barrier', $mode);
+            $pause();
+
+            return;
+        }
     }
     // Synthetic native clock shift after preliminary discovery, just
     // before the real sorted Employee lock query. No wall-clock sleep.
@@ -1453,6 +1489,12 @@ $response->headers->set('X-Test-Roles-Target-Reads', (string) $rolesTargetReads)
 $response->headers->set('X-Test-Activity-Reads', (string) $activityReads);
 $response->headers->set('X-Test-Group-Reads', (string) $groupReads);
 $response->headers->set('X-Test-Class-Domain-Reads', (string) ($groupReads + $classNameReads));
+if ($request->isMethod('GET') && $request->is('api/v1/activity-classes', 'api/v1/activity-classes/*')) {
+    $response->headers->set('X-Test-Classes-Read-Locks', (string) $request->attributes->get('_test_classes_read_locks', 0));
+}
+if ($request->attributes->has('_test_classes_read_barrier')) {
+    $response->headers->set('X-Test-Classes-Read-Barrier', $request->attributes->get('_test_classes_read_barrier'));
+}
 $response->headers->set('X-Test-Group-Writes', (string) $groupWrites);
 $response->headers->set('X-Test-Class-Writes', (string) $classWrites);
 if ($request->attributes->get('_test_classes_clock_shift') === true) {

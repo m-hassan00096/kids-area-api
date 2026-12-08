@@ -771,6 +771,190 @@ final class ClassesApiHttpTest extends AuthenticationHttpTestCase
         }
     }
 
+    public function test_registered_read_snapshots_remain_coherent_when_class_post_commits_between_queries(): void
+    {
+        $actor = $this->user('Classes.Snapshot.Writer');
+        $readerActor = $this->user('Classes.Snapshot.Reader', 'reception');
+        $writer = $this->browser($this->server());
+        $reader = $this->browser($this->server());
+        $this->assertSame(200, $writer->login($actor->username)->status);
+        $this->assertSame(200, $reader->login($readerActor->username)->status);
+        $clock = GroupCalendar::at(new DateTimeImmutable('@'.intdiv($writer->timeMs, 1000)), config('app.business_timezone'));
+        $start = GroupCalendar::firstWeekday(GroupCalendar::addDays($clock->today(), 2), null, 0);
+        [$group, $trainer, , $slot] = $this->writeFixture((int) $actor->id, $start, GroupCalendar::addDays($start, 21));
+        $cases = [
+            ['classes-read-after-actual', '', 8],
+            ['classes-read-before-identity', '&filter%5BisMaterialized%5D=0', 5],
+            ['classes-read-before-page', '&filter%5BisMaterialized%5D=1&perPage=1', 3],
+            ['classes-read-before-hydration', '', 8],
+        ];
+        foreach ($cases as $number => [$mode, $filter, $maximumReads]) {
+            $week = GroupCalendar::addDays($start, 7 * $number);
+            // The exceptional actual fact sorts AFTER the nominal class.
+            // An actual-only count/page race can therefore expose a stale
+            // total or the wrong selected row if the snapshot is broken.
+            $late = $clock->interval($week, '13:00', '14:00');
+            $lateId = (int) DB::table('activity_classes')->insertGetId([
+                'group_id' => $group, 'is_exceptional' => true, 'status' => 0,
+                'starts_at' => $late['startsAt']->format('Y-m-d H:i:s'),
+                'ends_at' => $late['endsAt']->format('Y-m-d H:i:s'),
+            ]);
+            DB::table('activity_class_trainers')->insert(['class_id' => $lateId, 'employee_id' => $trainer]);
+            $base = self::URL.'?filter%5BdateFrom%5D='.$week.'&filter%5BdateTo%5D='.$week.'&filter%5BgroupId%5D='.$group;
+            $url = $base.$filter;
+            $before = $this->snapshot();
+            $baseline = $this->data($reader->request('GET', $url, options: self::INSPECT));
+            $this->assertSame($before, $this->snapshot());
+            $expectedOnly = $mode === 'classes-read-before-identity';
+            $actualOnly = $mode === 'classes-read-before-page';
+            $this->assertSame($expectedOnly || $actualOnly ? 1 : 2, $baseline['pagination']['total']);
+            $this->assertSame($actualOnly ? [$lateId] : ($expectedOnly ? [null] : [null, $lateId]), array_column($baseline['items'], 'id'));
+            $fields = ['groupId' => $group, 'slotKey' => $slot, 'occurrenceWeek' => $week];
+
+            [$read, $write] = $this->race(
+                $reader->prepare('GET', $url, options: ['headers' => [
+                    'X-Identity-Test-Mode' => $mode, 'X-Identity-Test-Barrier' => 'first', 'X-Identity-Test-Inspect' => '1',
+                ]]),
+                $writer->prepare('POST', self::URL, $fields, ['headers' => [
+                    'X-Identity-Test-Mode' => 'observe', 'X-Identity-Test-Barrier' => 'second', 'X-Identity-Test-Inspect' => '1',
+                ]]),
+                null,
+                'Class snapshot '.$mode,
+                function () use ($before): void {
+                    $this->assertSame($before, $this->snapshot());
+                    // Reader must not take the global write mutex; a third
+                    // native connection can acquire it NOWAIT immediately.
+                    $manager = DB::transaction(fn () => DB::selectOne("SELECT id FROM roles WHERE name = 'manager' AND guard_name = 'web' FOR UPDATE NOWAIT"), 1);
+                    $this->assertNotNull($manager);
+                    $this->assertSame(0, DB::transactionLevel());
+                },
+            );
+            $created = $this->writeData($write, 201, 'activities.class_created');
+            $this->assertTrue($created['created']);
+            $id = $created['id'];
+            $this->assertIsInt($id);
+            $this->assertSame('committed', $write->header('X-Test-Activity-Outcome'));
+            $this->assertSame('1', $write->header('X-Test-Class-Writes'));
+            $this->assertSame('1', $write->header('X-Test-Class-Trainer-Writes'));
+
+            // Harness requires writer completion before reader release,
+            // with separate MySQL connections. Entire held response must
+            // still match the baseline (not just count or identity set).
+            $held = $this->data($read);
+            $this->assertSame($baseline, $held, $mode);
+            $this->assertSame($mode, $read->header('X-Test-Classes-Read-Barrier'));
+            $this->assertClassReadSnapshotBoundary($read, $maximumReads);
+            $after = $this->snapshot();
+            foreach (array_diff(array_keys($before), ['activity_classes', 'activity_class_trainers']) as $table) {
+                $this->assertSame($before[$table], $after[$table], $table);
+            }
+            foreach (['activity_classes', 'activity_class_trainers'] as $table) {
+                $old = collect(json_decode($before[$table], true, flags: JSON_THROW_ON_ERROR))->keyBy('id')->all();
+                $new = collect(json_decode($after[$table], true, flags: JSON_THROW_ON_ERROR))->keyBy('id')->all();
+                $this->assertSame($old, array_intersect_key($new, $old), $table);
+                $this->assertCount(1, array_diff_key($new, $old), $table);
+            }
+
+            $freshResponse = $reader->request('GET', $url, options: self::INSPECT);
+            $fresh = $this->data($freshResponse);
+            $this->assertClassReadSnapshotBoundary($freshResponse, $maximumReads);
+            if ($expectedOnly) {
+                $this->assertSame(['items' => [], 'pagination' => ['total' => 0, 'currentPage' => 1, 'perPage' => 15, 'lastPage' => 1]], $fresh);
+            } elseif ($actualOnly) {
+                $this->assertSame(['total' => 2, 'currentPage' => 1, 'perPage' => 1, 'lastPage' => 2], $fresh['pagination']);
+                $this->assertSame([$id], array_column($fresh['items'], 'id'));
+                $pageTwoResponse = $reader->request('GET', $url.'&page=2', options: self::INSPECT);
+                $pageTwo = $this->data($pageTwoResponse, 3);
+                $this->assertClassReadSnapshotBoundary($pageTwoResponse, 3);
+                $this->assertSame(['total' => 2, 'currentPage' => 2, 'perPage' => 1, 'lastPage' => 2], $pageTwo['pagination']);
+                $this->assertSame($baseline['items'], $pageTwo['items']);
+            } else {
+                $this->assertSame($baseline['pagination'], $fresh['pagination']);
+                $this->assertSame([$id, $lateId], array_column($fresh['items'], 'id'));
+                $this->assertSame(array_replace($baseline['items'][0], [
+                    'id' => $id, 'status' => 0, 'isMaterialized' => true,
+                ]), $fresh['items'][0]);
+                $this->assertSame($baseline['items'][1], $fresh['items'][1]);
+            }
+
+            $detailResponse = $reader->request('GET', self::URL.'/'.$id, options: self::INSPECT);
+            $detail = $this->data($detailResponse, 2);
+            $this->assertClassReadSnapshotBoundary($detailResponse, 2);
+            $this->assertSame($id, $detail['id']);
+            $this->assertSame($slot, $detail['slotKey']);
+            $this->assertSame($week, $detail['occurrenceWeek']);
+            $this->assertSame([['id' => $trainer, 'name' => 'Synthetic class write trainer']], $detail['trainers']);
+            $this->assertSame($after, $this->snapshot());
+            $prefix = $this->barrierDir.DIRECTORY_SEPARATOR;
+            $first = (int) json_decode(file_get_contents($prefix.'first.ready'), true, flags: JSON_THROW_ON_ERROR)['connection_id'];
+            $second = (int) json_decode(file_get_contents($prefix.'second.ready'), true, flags: JSON_THROW_ON_ERROR)['connection_id'];
+            fwrite(STDOUT, sprintf("\nKIDS_CLASSES_SNAPSHOT case=%s reader_connection=%d writer_connection=%d writer_committed_before_release=1 old_total=%d new_total=%d\n", $mode, $first, $second, $held['pagination']['total'], $fresh['pagination']['total']));
+        }
+    }
+
+    public function test_registered_mixed_reference_cap_exact_and_plus_one_with_actual_only_and_narrowed_retry(): void
+    {
+        $actor = $this->user('Classes.Reference.Cap', 'reception');
+        $reader = $this->browser($this->server());
+        $this->assertSame(200, $reader->login($actor->username)->status);
+        [, $group, $other, $trainers] = $this->fixture();
+        $this->membership($group, $trainers[0], '2027-01-03');
+        $row = [
+            'group_id' => $other, 'is_exceptional' => true, 'status' => 2,
+            'starts_at' => '2027-01-03 10:00:00', 'ends_at' => '2027-01-03 11:00:00',
+        ];
+        // 19,999 actual references and one expected reference exactly
+        // reach the approved combined 20,000 limit. No unbounded hydration.
+        for ($remaining = 19999; $remaining > 0; $remaining -= 500) {
+            DB::table('activity_classes')->insert(array_fill(0, min(500, $remaining), $row));
+        }
+        $base = self::URL.'?'.self::RANGE;
+        $before = $this->snapshot();
+        $response = $reader->request('GET', $base.'&perPage=100&page=200', options: self::INSPECT);
+        $exact = $this->data($response);
+        $this->assertSame(['total' => 20000, 'currentPage' => 200, 'perPage' => 100, 'lastPage' => 200], $exact['pagination']);
+        $this->assertCount(100, $exact['items']);
+        $this->assertCount(100, array_unique(array_column($exact['items'], 'id')));
+        $this->assertSame(array_fill(0, 100, true), array_column($exact['items'], 'isMaterialized'));
+        $this->assertClassReadSnapshotBoundary($response, 8);
+        $this->assertSame($before, $this->snapshot());
+        DB::table('activity_classes')->insert($row);
+        $before = $this->snapshot();
+        $combined = $reader->request('GET', $base.'&perPage=100', options: self::INSPECT);
+        $this->assertSame(409, $combined->status, $combined->body);
+        $this->assertSame('CLASS_CALENDAR_LIMIT', $combined->json()['errors']['code']);
+        $this->assertClassReadSnapshotBoundary($combined, 8);
+        $this->assertSame($before, $this->snapshot());
+
+        DB::table('activity_classes')->insert($row);
+        $before = $this->snapshot();
+        $over = $reader->request('GET', $base.'&perPage=100', options: self::INSPECT);
+        $this->error($over, 409, 1);
+        $this->assertSame('CLASS_CALENDAR_LIMIT', $over->json()['errors']['code']);
+        $this->assertClassReadSnapshotBoundary($over, 1);
+        $actualResponse = $reader->request('GET', $base.'&filter%5BisMaterialized%5D=1&perPage=100&page=201', options: self::INSPECT);
+        $actual = $this->data($actualResponse, 3);
+        $this->assertSame(['total' => 20001, 'currentPage' => 201, 'perPage' => 100, 'lastPage' => 201], $actual['pagination']);
+        $this->assertCount(1, $actual['items']);
+        $this->assertClassReadSnapshotBoundary($actualResponse, 3);
+        $narrowResponse = $reader->request('GET', $base.'&filter%5BgroupId%5D='.$group, options: self::INSPECT);
+        $narrow = $this->data($narrowResponse);
+        $this->assertSame(['total' => 1, 'currentPage' => 1, 'perPage' => 15, 'lastPage' => 1], $narrow['pagination']);
+        $this->assertNull($narrow['items'][0]['id']);
+        $this->assertClassReadSnapshotBoundary($narrowResponse, 6);
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    private function assertClassReadSnapshotBoundary(AuthenticationHttpResponse $response, int $maximumReads): void
+    {
+        $this->boundary($response, null);
+        $this->assertSame('1', $response->header('X-Test-Users-Snapshot'));
+        $this->assertSame('0', $response->header('X-Test-Classes-Read-Locks'));
+        $this->assertSame('0', $response->header('X-Test-Classes-Sensitive-Query-Visible'));
+        $this->assertSame('0', $response->header('X-Test-Employees-Sensitive-Query-Visible'));
+        $this->assertLessThanOrEqual($maximumReads, (int) $response->header('X-Test-Class-Domain-Reads'));
+    }
+
     private function securityError(AuthenticationHttpResponse $response, int $status, ?int $readyChecks = null): void
     {
         $this->error($response, $status, 0);
