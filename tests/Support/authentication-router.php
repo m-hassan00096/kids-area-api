@@ -209,6 +209,16 @@ if (in_array($mode, ['classes-hold-link-insert', 'classes-cross-midnight'], true
     http_response_code(503);
     exit;
 }
+// This owner-side barrier is after the Manager SELECT has executed.
+// It is restricted to the actual competing owner endpoints, in CI only.
+if ($mode === 'classes-owner-after-manager'
+    && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
+        || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
+        || ! (($request->isMethod('DELETE') && $request->is('api/v1/activities/*', 'api/v1/activity-groups/*'))
+            || ($request->isMethod('PUT') && $request->is('api/v1/employees/*'))))) {
+    http_response_code(503);
+    exit;
+}
 // Customer fault and barrier modes are confined to the existing disposable CI fixture.
 if (is_string($mode) && str_starts_with($mode, 'customer-')
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
@@ -1069,6 +1079,23 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
         return;
     }
     $managerLock = str_contains($sql, 'from roles') && str_contains($sql, 'for update');
+    if ($mode === 'classes-owner-after-manager' && DB::transactionLevel() === 1) {
+        // beforeExecuting sees the lock SELECT before it runs. Only pause
+        // on the next statement, in the same still-open transaction.
+        // This also works inside Employees' SensitiveQueryScope, which
+        // suppresses QueryExecuted events but not beforeExecuting hooks.
+        if ($request->attributes->get('_test_classes_manager_select_seen') === true) {
+            $armed = false;
+            $pause();
+
+            return;
+        }
+        if ($managerLock && str_contains($sql, 'name = ?') && str_contains($sql, 'guard_name = ?')) {
+            $request->attributes->set('_test_classes_manager_select_seen', true);
+        }
+
+        return;
+    }
     $marker = str_starts_with($sql, 'update sessions set auth_user_id');
     $passwordWrite = str_starts_with($sql, 'update users set') && str_contains($sql, 'password');
     $revoke = str_starts_with($sql, 'delete from sessions') && str_contains($sql, 'auth_user_id');

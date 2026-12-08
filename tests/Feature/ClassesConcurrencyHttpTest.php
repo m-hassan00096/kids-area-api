@@ -166,8 +166,8 @@ final class ClassesConcurrencyHttpTest extends AuthenticationHttpTestCase
                         'schedules' => [['slotKey' => $owner['slot'], 'dayOfWeek' => 0, 'startTime' => '11:00', 'endTime' => '12:00']],
                     ] : null;
                     // A guarded deletion may reject before DML, so hold
-                    // Manager acquisition for the owner-first refusal cases.
-                    $ownerMode = $change === 'edit' ? 'groups-hold-class-insert' : 'hold-manager';
+                    // after Manager acquisition for owner-first refusal cases.
+                    $ownerMode = $change === 'edit' ? 'groups-hold-class-insert' : 'classes-owner-after-manager';
                     [$one, $two] = $this->race(
                         $ownerFirst
                             ? $a->prepare($method, $path, $body, $this->barrier($ownerMode, 'first'))
@@ -178,6 +178,7 @@ final class ClassesConcurrencyHttpTest extends AuthenticationHttpTestCase
                         'manager',
                         $case,
                         function () use ($before, $owner, $ownerFirst, $change): void {
+                            $this->assertManagerLocked();
                             $this->assertSame($before, $this->snapshot());
                             if (! $ownerFirst || $change === 'edit') {
                                 foreach ($owner['trainers'] as $trainer) {
@@ -251,7 +252,7 @@ final class ClassesConcurrencyHttpTest extends AuthenticationHttpTestCase
                     $contract = DB::table('employment_contracts')->where('employee_id', $trainer)->sole();
                     $path = '/api/v1/employees/'.$trainer;
                     $method = 'PUT';
-                    $mode = 'hold-manager';
+                    $mode = 'classes-owner-after-manager';
                     if (in_array($change, ['stop', 'mode'], true)) {
                         $body = [
                             'name' => $employee->name, 'jobId' => (int) $employee->job_id,
@@ -290,12 +291,13 @@ final class ClassesConcurrencyHttpTest extends AuthenticationHttpTestCase
                         'manager',
                         $case,
                         function () use ($before, $owner, $ownerFirst, $mode, $trainer): void {
+                            $this->assertManagerLocked();
                             $this->assertSame($before, $this->snapshot());
                             if (! $ownerFirst) {
                                 foreach ($owner['trainers'] as $id) {
                                     $this->assertEmployeeLocked($id);
                                 }
-                            } elseif ($mode !== 'hold-manager') {
+                            } elseif ($mode !== 'classes-owner-after-manager') {
                                 $this->assertEmployeeLocked($trainer);
                             }
                         },
@@ -567,6 +569,20 @@ final class ClassesConcurrencyHttpTest extends AuthenticationHttpTestCase
                 $this->assertSame($rows, $after[$table], $table);
             }
         }
+    }
+
+    private function assertManagerLocked(): void
+    {
+        $this->assertSame(0, DB::transactionLevel());
+        $manager = (int) DB::table('roles')->where('name', 'manager')->where('guard_name', 'web')->sole()->id;
+        $this->assertGreaterThan(0, $manager);
+        try {
+            DB::transaction(fn () => DB::selectOne('SELECT id FROM roles WHERE id = ? FOR UPDATE NOWAIT', [$manager]), 1);
+            $this->fail('Manager lock was not acquired before releasing the first barrier.');
+        } catch (QueryException $exception) {
+            $this->assertSame(3572, (int) ($exception->errorInfo[1] ?? 0));
+        }
+        $this->assertSame(0, DB::transactionLevel());
     }
 
     private function assertEmployeeLocked(int $employee): void
