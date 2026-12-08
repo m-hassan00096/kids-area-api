@@ -220,15 +220,18 @@ if ($mode === 'classes-performance-read'
     http_response_code(503);
     exit;
 }
-// Write timings are opt-in on the existing guarded native Classes POSTs.
-// Preserve the already-tested barrier and fault modes, including their sites.
+// Write timings are opt-in on guarded Classes POSTs and two existing
+// competing Employee/Contract routes. No additional application routes.
 $classesWritePerformance = $request->headers->get('X-Identity-Test-Classes-Write-Performance') === '1';
 if ($classesWritePerformance) {
+    $classRoute = $request->isMethod('POST') && $request->is('api/v1/activity-classes', 'api/v1/activity-groups/*/synchronize')
+        && in_array($mode, ['observe', 'classes-hold-link-insert', 'classes-fault-late-link', 'activity-observe-mysql'], true);
+    $ownerRoute = $mode === 'observe' && $barrier === 'second'
+        && (($request->isMethod('PUT') && preg_match('/\Aapi\/v1\/employees\/[1-9][0-9]*\z/', $request->path()) === 1)
+            || ($request->isMethod('POST') && preg_match('/\Aapi\/v1\/employees\/[1-9][0-9]*\/contracts\/[1-9][0-9]*\/terminate\z/', $request->path()) === 1));
     if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('DB_URL') !== ''
         || $connection->getConfig('host') !== '127.0.0.1' || (string) $connection->getConfig('port') !== '3306'
-        || $connection->getConfig('unix_socket') || ! $request->isMethod('POST')
-        || ! $request->is('api/v1/activity-classes', 'api/v1/activity-groups/*/synchronize')
-        || ! in_array($mode, ['observe', 'classes-hold-link-insert', 'classes-fault-late-link'], true)
+        || $connection->getConfig('unix_socket') || (! $classRoute && ! $ownerRoute)
         || ini_set('memory_limit', '128M') === false || ini_get('memory_limit') !== '128M') {
         http_response_code(503);
         exit;
@@ -1480,6 +1483,11 @@ if ($performancePdo !== null) {
     $response->headers->set($performancePrefix.'Handler-Reads', (string) array_sum($delta));
     if ($classesWritePerformance) {
         $response->headers->set('X-Test-Classes-Noninsert-Writes', (string) $request->attributes->get('_test_classes_noninsert_writes', 0));
+        $failedWait = $request->attributes->get('_test_classes_failed_manager_wait_ms');
+        if (is_float($failedWait)) {
+            $response->headers->set('X-Test-Classes-Failed-Manager-Wait-Ms', (string) round($failedWait, 3));
+            $response->headers->set('X-Test-Classes-Failed-Manager-Attempts', (string) $request->attributes->get('_test_classes_failed_manager_attempts'));
+        }
         $rollbackMs = $request->attributes->get('_test_classes_rollback_ms');
         if (is_float($rollbackMs)) {
             $response->headers->set('X-Test-Classes-Rollback-Ms', (string) round($rollbackMs, 3));

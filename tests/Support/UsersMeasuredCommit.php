@@ -36,9 +36,11 @@ final class UsersMeasuredCommit
         $acquired = request()->attributes->get('_test_users_lock_acquired_ns');
         $transaction = request()->attributes->get('_test_users_transaction_started_ns');
         if ($result && request()->attributes->get('_test_classes_write_performance') === true
-            && is_int($acquired) && is_int($transaction) && ! request()->attributes->has('_test_users_transaction_ms')) {
+            && is_int($transaction) && ! request()->attributes->has('_test_users_transaction_ms')) {
             request()->attributes->set('_test_classes_rollback_ms', (hrtime(true) - $started) / 1000000);
-            request()->attributes->set('_test_users_lock_span_ms', (hrtime(true) - $acquired) / 1000000);
+            if (is_int($acquired)) {
+                request()->attributes->set('_test_users_lock_span_ms', (hrtime(true) - $acquired) / 1000000);
+            }
             request()->attributes->set('_test_users_transaction_ms', (hrtime(true) - $transaction) / 1000000);
         }
 

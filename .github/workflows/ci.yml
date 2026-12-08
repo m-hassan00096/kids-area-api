@@ -1575,7 +1575,18 @@ jobs:
           test "$(grep -c '^CLASSES_WRITE_PERF ' "$RUNNER_TEMP/classes-write.log")" -eq 21
           test "$(grep -c '^CLASSES_WRITE_PLANS ' "$RUNNER_TEMP/classes-write.log")" -eq 6
           test "$(grep -c '^CLASSES_WRITE_CONTENTION ' "$RUNNER_TEMP/classes-write.log")" -eq 4
-          test "$(grep -c '^CLASSES_WRITE_MEMORY ' "$RUNNER_TEMP/classes-write.log")" -eq 27
+          test "$(grep -c '^CLASSES_WRITE_MEMORY ' "$RUNNER_TEMP/classes-write.log")" -eq 32
+          test "$(grep -c '^CLASSES_WRITE_OWNER_WAIT ' "$RUNNER_TEMP/classes-write.log")" -eq 2
+          test "$(grep -c '^CLASSES_WRITE_TIMEOUT ' "$RUNNER_TEMP/classes-write.log")" -eq 2
+          test "$(grep -c '^CLASSES_WRITE_TIMEOUT_RETRY ' "$RUNNER_TEMP/classes-write.log")" -eq 1
+          for case in employee-stop contract-terminate; do
+            grep '^CLASSES_WRITE_OWNER_WAIT ' "$RUNNER_TEMP/classes-write.log" | grep -F "\"case\":\"$case\"" | grep -Fq '"manager_acquired":true'
+          done
+          for case in single sync; do
+            grep '^CLASSES_WRITE_TIMEOUT ' "$RUNNER_TEMP/classes-write.log" | grep -F "\"case\":\"$case\"" | grep -F '"mysql_code":1205' | grep -F '"failed_attempts":1' | grep -Fq '"manager_acquired":false'
+          done
+          grep '^CLASSES_WRITE_TIMEOUT_RETRY ' "$RUNNER_TEMP/classes-write.log" | grep -Fq '"created":18,"links":36'
+          test "$(grep '^CLASSES_WRITE_PLANS ' "$RUNNER_TEMP/classes-write.log" | grep -c '"locked_analyze":{"status":')" -eq 6
           for case in single-new single-replay partial no-op late-rollback full mixed-versions; do
             test "$(grep '^CLASSES_WRITE_PERF ' "$RUNNER_TEMP/classes-write.log" | grep -Fc "\"case\":\"$case\"")" -eq 3
           done

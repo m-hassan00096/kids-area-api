@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Exceptions\BusinessException;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -214,6 +215,7 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
             $second = $this->browser($this->server());
             $this->assertSame(200, $second->login($other->username)->status);
             $this->measureWriteContention($admin, $second, (int) $actor->id, $clock, $anchor, $scale);
+            $this->measureWriteTimeouts($admin, (int) $actor->id, $clock, $anchor, $scale);
         }
         // Check every pre-existing synthetic row, not just table counts.
         $this->assertSame($baseline, $this->writeBaseline($baseline));
@@ -484,6 +486,7 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
                 continue;
             }
             $explain = DB::select('EXPLAIN '.$entry['sql'], $entry['bindings']);
+            $lockedAnalyze = $this->measureLockedAnalyze($entry);
             // Same bound SELECT without its final lock clause; iterator
             // timings are not locked execution timings or native HTTP wall.
             $unlocked = preg_replace('/\s+(?:for update|for share|lock in share mode)\s*$/i', '', $entry['sql']);
@@ -505,6 +508,7 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
             $plans[$kind][] = [
                 'binding_count' => count($entry['bindings']),
                 'locked_explain' => array_map(static fn ($row): array => array_intersect_key((array) $row, array_flip(['table', 'type', 'key', 'rows', 'filtered'])), $explain),
+                'locked_analyze' => $lockedAnalyze,
                 'nonlocking_analyze_nodes' => count($nodes), 'nonlocking_root' => $nodes[0],
                 'nonlocking_iterator_rows_times_loops' => array_sum(array_map(static fn (array $node): float => $node['rows_per_loop'] * $node['loops'], $nodes)),
                 'nonlocking_handler_reads' => $handlers,
@@ -513,7 +517,45 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
         $this->statements = [];
         ksort($plans);
         $this->assertSame(['contract', 'group-overlap', 'local-recurring', 'trainer-overlap', 'trainer-recurring'], array_keys($plans));
-        $this->emit('CLASSES_WRITE_PLANS', $scale + ['case' => $label, 'scope' => 'real bound service SELECTs; EXPLAIN locked; ANALYZE explicitly nonlocking equivalent', 'plans' => $plans]);
+        $this->emit('CLASSES_WRITE_PLANS', $scale + ['case' => $label, 'scope' => 'exact bound locked EXPLAIN and attempted locked ANALYZE; separate nonlocking comparison', 'plans' => $plans]);
+    }
+
+    private function measureLockedAnalyze(array $entry): array
+    {
+        // This is a separate guarded transaction on the parent connection,
+        // with no concurrent benchmark request, never a production lock probe.
+        // Preserve exact binding and locking SQL. Release all locks on exit.
+        DB::beginTransaction();
+        try {
+            app(IdentityMutex::class)->lock();
+            $before = $this->handlerReads();
+            try {
+                $result = DB::select('EXPLAIN ANALYZE '.$entry['sql'], $entry['bindings']);
+            } catch (QueryException $exception) {
+                $code = (int) ($exception->errorInfo[1] ?? 0);
+                // Only native syntax/unsupported-feature refusals qualify.
+                // A lock timeout, deadlock or other failure is not a waiver.
+                $this->assertContains($code, [1064, 1235], 'Unexpected native error during locked ANALYZE.');
+
+                return ['status' => 'unsupported', 'mysql_code' => $code];
+            }
+            $handlers = $this->handlerReads() - $before;
+            $nodes = [];
+            foreach ($result as $row) {
+                preg_match_all('/actual time=([0-9.eE+-]+)\.\.([0-9.eE+-]+) rows=([0-9.eE+-]+) loops=([0-9.eE+-]+)/', (string) array_values((array) $row)[0], $matches, PREG_SET_ORDER);
+                foreach ($matches as $node) {
+                    $nodes[] = ['last_ms' => (float) $node[2], 'rows_per_loop' => (float) $node[3], 'loops' => (float) $node[4]];
+                }
+            }
+            $this->assertNotEmpty($nodes);
+            $this->assertGreaterThanOrEqual(0, $handlers);
+
+            return ['status' => 'executed', 'nodes' => count($nodes), 'root' => $nodes[0],
+                'iterator_rows_times_loops' => array_sum(array_map(static fn (array $node): float => $node['rows_per_loop'] * $node['loops'], $nodes)),
+                'handler_reads' => $handlers];
+        } finally {
+            DB::rollBack();
+        }
     }
 
     private function measureWriteContention(AuthenticationBrowser $admin, AuthenticationBrowser $second, int $actor, GroupCalendar $clock, string $anchor, array $scale): void
@@ -525,7 +567,7 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
             $beforeOther = $this->writeState($other['group']);
             $employee = null;
             $contract = null;
-            $options = ['headers' => ['X-Identity-Test-Mode' => 'observe', 'X-Identity-Test-Barrier' => 'second', 'X-Identity-Test-Inspect' => '1']];
+            $options = $this->writeOptions('observe', 'second');
             if (in_array($label, ['employee-stop', 'contract-terminate'], true)) {
                 $employee = DB::table('employees')->where('id', $first['trainers'][0])->sole();
                 $contract = DB::table('employment_contracts')->where('employee_id', $employee->id)->whereNull('end_date')->sole();
@@ -557,9 +599,12 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
             $this->assertSyncData($one, $first, 0, $count);
             $this->assertWriteFacts($first);
             $secondMetrics = null;
+            $ownerMetrics = null;
             if ($employee !== null) {
                 $this->assertSame(409, $two->status, $two->body);
                 $this->assertSame('TRAINER_HAS_FUTURE_ASSIGNMENTS', $two->json()['errors']['code']);
+                $ownerMetrics = $this->writeRefusalMetrics($two, 409, 'Employees', true);
+                $this->emit('CLASSES_WRITE_OWNER_WAIT', $scale + ['case' => $label] + $ownerMetrics);
                 $this->assertSame((array) $employee, (array) DB::table('employees')->where('id', $employee->id)->sole());
                 $this->assertSame((array) $contract, (array) DB::table('employment_contracts')->where('id', $contract->id)->sole());
             } else {
@@ -571,10 +616,100 @@ final class ClassesPerformanceTest extends AuthenticationHttpTestCase
             }
             $this->emit('CLASSES_WRITE_CONTENTION', $scale + [
                 'case' => $label, 'pair_wall_ms' => $wall, 'observed_wait' => 'manager', 'first' => $metrics,
-                'second_status' => $two->status, 'second_class_metrics' => $secondMetrics,
+                'second_status' => $two->status, 'second_class_metrics' => $secondMetrics, 'second_owner_metrics' => $ownerMetrics,
                 'scope' => 'deliberate barrier; pair wall is not individual latency',
             ]);
         }
+    }
+
+    private function measureWriteTimeouts(AuthenticationBrowser $admin, int $actor, GroupCalendar $clock, string $anchor, array $scale): void
+    {
+        $owner = $this->writeOwner($actor, $clock, $anchor, 'measured-timeout', 2, 2, false);
+        $before = $this->writeState($owner['group']);
+        $count = count($owner['expected']);
+        $this->assertSame(18, $count);
+        foreach (['single', 'sync'] as $label) {
+            $path = $label === 'single' ? self::URL : $this->writePath($owner);
+            $body = $label === 'single' ? $this->writeFields($owner, array_key_first($owner['expected'])) : null;
+            DB::beginTransaction();
+            try {
+                app(IdentityMutex::class)->lock();
+                $start = hrtime(true);
+                $response = $admin->request('POST', $path, $body, $this->writeOptions('activity-observe-mysql'));
+                $wall = $this->elapsed($start);
+                $this->assertGreaterThanOrEqual(4500, $wall);
+                $this->assertLessThan(20000, $wall);
+                $this->assertSame(503, $response->status, $response->body);
+                $this->assertSame('1205', $response->header('X-Test-Activity-MySQL-Code'));
+                $this->assertSame('1', $response->header('X-Test-Activity-MySQL-Count'));
+                $this->assertSame('1', $response->header('X-Test-Classes-Failed-Manager-Attempts'));
+                $this->assertSame('0', $response->header('X-Test-Activity-Restore-Warning'));
+                $metrics = $this->writeRefusalMetrics($response, 503, 'Activity', false);
+                $this->assertSame(0, $metrics['employee_write_attempts']);
+                $this->assertSame(0, $metrics['contract_write_attempts']);
+                $this->assertGreaterThanOrEqual(4500, $metrics['manager_failed_wait_ms']);
+                $this->assertLessThan(20000, $metrics['manager_failed_wait_ms']);
+                $this->assertGreaterThanOrEqual($metrics['manager_failed_wait_ms'], $metrics['transaction_ms']);
+                $this->emit('CLASSES_WRITE_TIMEOUT', $scale + ['case' => $label, 'mysql_code' => 1205, 'failed_attempts' => 1, 'wall_ms' => $wall] + $metrics);
+            } finally {
+                DB::rollBack();
+            }
+            $this->assertSame($before, $this->writeState($owner['group']));
+        }
+        // Explicit client retry, never an implicit repeat of a failed POST.
+        $start = hrtime(true);
+        $response = $admin->request('POST', $this->writePath($owner), null, $this->writeOptions());
+        $metrics = $this->writeMetrics($response, 200, $count, 1, 1, $this->elapsed($start));
+        $this->assertSyncData($response, $owner, 0, $count);
+        $this->assertWriteFacts($owner);
+        $this->emit('CLASSES_WRITE_TIMEOUT_RETRY', $scale + ['case' => 'explicit-sync', 'created' => $count, 'links' => 2 * $count] + $metrics);
+    }
+
+    private function writeRefusalMetrics(AuthenticationHttpResponse $response, int $status, string $owner, bool $acquired): array
+    {
+        $this->assertSame($status, $response->status, $response->body);
+        $this->assertFalse($response->json()['success']);
+        $this->assertSame('rolled_back', $response->header('X-Test-'.$owner.'-Outcome'));
+        $this->assertSame('2', $response->header('X-Test-'.$owner.'-Timeout-Statements'));
+        foreach (['Group-Writes', 'Class-Writes', 'Class-Trainer-Writes', 'Activity-Writes', 'Classes-Noninsert-Writes', 'Classes-Sensitive-Query-Visible', 'Employees-Sensitive-Query-Visible'] as $header) {
+            $this->assertSame('0', $response->header('X-Test-'.$header), $header);
+        }
+        $this->assertSame('128M', $response->header('X-Test-Classes-Memory-Limit'));
+        $this->assertSame('1', $response->header('X-Test-Redacted'));
+        $this->assertNull($response->header('X-Test-Activity-Commit-Ms'));
+        $metrics = ['status' => $status, 'manager_acquired' => $acquired, 'payload_bytes' => strlen($response->body)];
+        foreach (['http_queries' => 'Query-Count', 'employee_write_attempts' => 'Employees-Writes',
+            'contract_write_attempts' => 'Contracts-Writes', 'php_peak_bytes' => 'Php-Peak-Bytes',
+            'rss_kib' => 'Process-Peak-Rss', 'handler_reads' => 'Classes-Handler-Reads'] as $key => $header) {
+            $value = $response->header('X-Test-'.$header);
+            $this->assertNotNull($value, $header);
+            $metrics[$key] = (int) $value;
+        }
+        $timings = ['transaction_ms' => 'Classes-Transaction-Ms', 'rollback_ms' => 'Classes-Rollback-Ms'];
+        if ($acquired) {
+            $timings += ['manager_wait_ms' => 'Activity-Lock-Wait-Ms', 'manager_hold_ms' => 'Activity-Lock-Span-Ms'];
+            $this->assertNull($response->header('X-Test-Classes-Failed-Manager-Wait-Ms'));
+        } else {
+            $timings['manager_failed_wait_ms'] = 'Classes-Failed-Manager-Wait-Ms';
+            $this->assertNull($response->header('X-Test-Activity-Lock-Wait-Ms'));
+            $this->assertNull($response->header('X-Test-Activity-Lock-Span-Ms'));
+        }
+        foreach ($timings as $key => $header) {
+            $value = $response->header('X-Test-'.$header);
+            $this->assertNotNull($value, $header);
+            $this->assertGreaterThanOrEqual(0, (float) $value);
+            $metrics[$key] = (float) $value;
+        }
+        if ($acquired) {
+            $this->assertGreaterThan(0, $metrics['manager_wait_ms']);
+        }
+        $this->assertGreaterThan(0, $metrics['php_peak_bytes']);
+        $this->assertGreaterThan(0, $metrics['rss_kib']);
+        $this->assertGreaterThan(0, $metrics['handler_reads']);
+        $this->emit('CLASSES_WRITE_MEMORY', ['status' => $status, 'peak_bytes' => $metrics['php_peak_bytes'], 'target_bytes' => 96 * 1024 * 1024, 'limit_bytes' => 128 * 1024 * 1024]);
+        $this->assertLessThanOrEqual(96 * 1024 * 1024, $metrics['php_peak_bytes']);
+
+        return $metrics;
     }
 
     private function seedScale(int $activities, int $groups, int $classes, GroupCalendar $clock, string $anchor): array

@@ -33,6 +33,10 @@ class UsersObservedStatement extends PDOStatement
             return $result;
         } catch (PDOException $exception) {
             $code = (int) ($exception->errorInfo[1] ?? 0);
+            if ($started !== null && $code === 1205 && request()->attributes->get('_test_classes_write_performance') === true) {
+                request()->attributes->set('_test_classes_failed_manager_wait_ms', (hrtime(true) - $started) / 1000000);
+                request()->attributes->set('_test_classes_failed_manager_attempts', 1 + (int) request()->attributes->get('_test_classes_failed_manager_attempts', 0));
+            }
             if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore'], true)
                 && in_array($code, [1062, 1205, 1213], true)) {
                 request()->attributes->set('_test_roles_mysql_code', $code);
