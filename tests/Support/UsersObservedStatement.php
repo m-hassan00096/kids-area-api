@@ -37,10 +37,20 @@ class UsersObservedStatement extends PDOStatement
                 request()->attributes->set('_test_roles_mysql_code', $code);
                 request()->attributes->set('_test_roles_mysql_count', 1 + (int) request()->attributes->get('_test_roles_mysql_count', 0));
             }
-            if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['activity-observe-mysql', 'activity-timeout-restore', 'groups-fault-native-unique', 'groups-fault-native-fk'], true)
+            if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['activity-observe-mysql', 'activity-timeout-restore', 'groups-fault-native-unique', 'groups-fault-native-fk', 'classes-fault-occurrence-unique', 'classes-fault-link-unique', 'classes-fault-native-fk'], true)
                 && in_array($code, [1062, 1205, 1213, 1452], true)) {
                 request()->attributes->set('_test_activity_mysql_code', $code);
                 request()->attributes->set('_test_activity_mysql_count', 1 + (int) request()->attributes->get('_test_activity_mysql_count', 0));
+                if ($code === 1062 && str_starts_with((string) request()->headers->get('X-Identity-Test-Mode'), 'classes-fault-')
+                    && preg_match("/ for key '([^']+)'\\z/", (string) ($exception->errorInfo[2] ?? ''), $match) === 1) {
+                    // Allowlisted labels only; never echo native messages.
+                    $key = match ($match[1]) {
+                        'uq_ac_occurrence', 'activity_classes.uq_ac_occurrence' => 'occurrence',
+                        'uq_act_class_employee', 'activity_class_trainers.uq_act_class_employee' => 'trainer-link',
+                        default => 'other',
+                    };
+                    request()->attributes->set('_test_classes_constraint', $key);
+                }
             }
             if (in_array(request()->headers->get('X-Identity-Test-Mode'), ['customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint'], true)
                 && in_array($code, [1062, 1205, 1213, 3819], true)) {

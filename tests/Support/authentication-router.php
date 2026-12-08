@@ -202,7 +202,8 @@ if (is_string($mode) && (str_starts_with($mode, 'groups-fault-') || str_starts_w
 }
 // F03 native class-write barrier: the existing isolated CI guard is
 // mandatory, and this mode can only observe the two real POST routes.
-if (in_array($mode, ['classes-hold-link-insert', 'classes-cross-midnight'], true)
+if ((in_array($mode, ['classes-hold-link-insert', 'classes-cross-midnight'], true)
+        || (is_string($mode) && str_starts_with($mode, 'classes-fault-')))
     && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1'
         || (string) $connection->getConfig('port') !== '3306' || $connection->getConfig('unix_socket')
         || ! $request->isMethod('POST') || ! $request->is('api/v1/activity-classes', 'api/v1/activity-groups/*/synchronize'))) {
@@ -712,6 +713,12 @@ $inspect = $request->headers->get('X-Identity-Test-Inspect') === '1';
 $logs = [];
 $queries = [];
 $secrets = ['synthetic-redaction-sentinel'];
+if ($request->isMethod('POST') && $request->is('api/v1/activity-classes', 'api/v1/activity-groups/*/synchronize')) {
+    // Synthetic fault fixture sentinels, not real HR data; assert absence
+    // from captured logs, exposed query bindings and response bodies.
+    $secrets[] = '98765.43';
+    $secrets[] = 'Synthetic private terms redaction sentinel';
+}
 $familySecrets = [];
 if ($inspect) {
     $fields = ['password', 'currentPassword', 'passwordConfirmation'];
@@ -876,7 +883,7 @@ $timing = ['first_throttle_sql' => null, 'after_throttle_sql' => null, 'manager_
 $armed = true;
 $restoreStatements = 0;
 $staffTouches = 0;
-$connection->beforeExecuting(static function (string $query) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$classNameReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$readinessShapeReads, &$authorityShapeReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
+$connection->beforeExecuting(static function (string $query, array $bindings) use ($mode, $pause, &$armed, &$count, &$credentialReads, &$usersTargetReads, &$usersSensitiveReads, &$usersCountReads, &$usersPageReads, &$usersRoleReads, &$usersPageLimit, &$usersSnapshot, &$rolesReads, &$rolesTargetReads, &$activityReads, &$groupReads, &$classNameReads, &$groupWrites, &$classWrites, &$classTrainerWrites, &$groupReadyChecks, &$readinessShapeReads, &$authorityShapeReads, &$activityTargetReads, &$activityWrites, &$activityPageLimit, &$roleGenerationWrites, &$roleSessionDeletes, &$selectReads, &$selectHasLimit, &$customerReads, &$customerWrites, &$familyReads, &$familyWrites, &$employeeReads, &$employeeWrites, &$employeeAccountReads, &$contractReads, &$contractWrites, &$secrets, &$timing, &$restoreStatements, &$staffTouches, $request, $connection): void {
     $count++;
     $sql = strtolower(str_replace(chr(96), '', $query));
     if (str_starts_with($sql, 'select') && str_contains($sql, 'from users') && str_contains($sql, 'avatar_key') && str_contains($sql, 'where users.id =')) {
@@ -1112,6 +1119,54 @@ $connection->beforeExecuting(static function (string $query) use ($mode, $pause,
     $roleDelete = str_starts_with($sql, 'delete from roles ');
     $roleGrant = str_starts_with($sql, 'insert into role_has_permissions ');
     $roleGeneration = $userWrite && str_contains($sql, 'auth_version');
+    if (is_string($mode) && str_starts_with($mode, 'classes-fault-') && DB::transactionLevel() === 1) {
+        $classInsert = str_starts_with($sql, 'insert into activity_classes ');
+        $linkInsert = str_starts_with($sql, 'insert into activity_class_trainers ');
+        $fault = match ($mode) {
+            'classes-fault-class-insert', 'classes-fault-occurrence-unique' => $classInsert,
+            'classes-fault-after-class' => $classWrites === 1 && str_starts_with($sql, 'select') && str_contains($sql, 'from activity_classes '),
+            'classes-fault-link-insert', 'classes-fault-link-unique', 'classes-fault-native-fk' => $linkInsert,
+            'classes-fault-late-link' => $linkInsert && $classTrainerWrites === 2,
+            default => false,
+        };
+        if ($fault) {
+            $armed = false;
+            $request->attributes->set('_test_classes_fault_site', $mode);
+            // Count only the current synthetic owner's uncommitted rows on
+            // this real connection; do not expose IDs, bindings or HR values.
+            $group = (int) ($request->input('groupId') ?? $request->attributes->get('activity_groups_target_id'));
+            if ($group < 1) {
+                throw new RuntimeException('Missing guarded test owner.');
+            }
+            $pdo = $connection->getPdo();
+            $statement = $pdo->prepare('SELECT COUNT(*) FROM activity_classes WHERE group_id = ?');
+            $statement->execute([$group]);
+            $request->attributes->set('_test_classes_fault_rows', (int) $statement->fetchColumn());
+            $statement = $pdo->prepare('SELECT COUNT(*) FROM activity_class_trainers AS t JOIN activity_classes AS c ON c.id = t.class_id WHERE c.group_id = ?');
+            $statement->execute([$group]);
+            $request->attributes->set('_test_classes_fault_links', (int) $statement->fetchColumn());
+            if (in_array($mode, ['classes-fault-occurrence-unique', 'classes-fault-link-unique'], true)) {
+                // Insert the identical native batch in the SAME transaction
+                // after the production absence check. Let the actual next
+                // production INSERT hit its named MySQL unique constraint.
+                $pdo->prepare($query)->execute($connection->prepareBindings($bindings));
+
+                return;
+            }
+            if ($mode === 'classes-fault-native-fk') {
+                // No foreign-key disable or schema mutation: the current
+                // database rejects an impossible native class reference.
+                $trainer = $pdo->prepare('SELECT employee_id FROM activity_group_trainers WHERE group_id = ? ORDER BY id LIMIT 1');
+                $trainer->execute([$group]);
+                $employee = (int) $trainer->fetchColumn();
+                if ($employee < 1) {
+                    throw new RuntimeException('Missing guarded test trainer.');
+                }
+                DB::table('activity_class_trainers')->insert(['class_id' => 0, 'employee_id' => $employee]);
+            }
+            throw new RuntimeException('Synthetic Classes failure: synthetic-redaction-sentinel');
+        }
+    }
     if (is_string($mode) && str_starts_with($mode, 'groups-fault-')) {
         $groupFault = match ($mode) {
             'groups-fault-trainer-insert' => str_starts_with($sql, 'insert into activity_group_trainers '),
@@ -1265,7 +1320,7 @@ if ($mode === 'cleanup') {
 
 // Simulate a lost acknowledgement only after a real MySQL COMMIT, without
 // changing production code, using a guarded disposable test connection.
-if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'groups-fault-native-unique', 'groups-fault-native-fk', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-timeout-restore', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
+if (in_array($mode, ['observe-deadlock', 'users-performance', 'roles-performance', 'activity-performance', 'activity-performance-hold-update', 'roles-action-deadlock', 'roles-action-duplicate', 'roles-action-timeout-restore', 'activity-observe-mysql', 'activity-timeout-restore', 'groups-fault-native-unique', 'groups-fault-native-fk', 'classes-fault-occurrence-unique', 'classes-fault-link-unique', 'classes-fault-native-fk', 'customer-observe-mysql', 'customer-timeout-restore', 'customer-fault-other-constraint', 'customer-performance', 'customer-performance-hold-update', 'family-real-observe', 'family-real-timeout-restore', 'family-real-fault-check', 'family-real-performance', 'family-real-performance-hold-update', 'employees-real-observe', 'employees-real-timeout-restore', 'employees-real-performance', 'employees-real-performance-hold-update'], true)) {
     $connection->getPdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [UsersObservedStatement::class, []]);
 }
 if ($mode === 'users-performance' && $request->isMethod('POST') && $request->is('api/v1/users')) {
@@ -1404,6 +1459,14 @@ if ($request->attributes->get('_test_classes_clock_shift') === true) {
     $response->headers->set('X-Test-Classes-Clock-Shift', '1');
 }
 $response->headers->set('X-Test-Class-Trainer-Writes', (string) $classTrainerWrites);
+if ($request->attributes->has('_test_classes_fault_site')) {
+    $response->headers->set('X-Test-Classes-Fault-Site', $request->attributes->get('_test_classes_fault_site'));
+    $response->headers->set('X-Test-Classes-Fault-Rows', (string) $request->attributes->get('_test_classes_fault_rows'));
+    $response->headers->set('X-Test-Classes-Fault-Links', (string) $request->attributes->get('_test_classes_fault_links'));
+}
+if ($request->attributes->has('_test_classes_constraint')) {
+    $response->headers->set('X-Test-Classes-Constraint', $request->attributes->get('_test_classes_constraint'));
+}
 if ($request->attributes->has('_test_group_fault_site')) {
     $response->headers->set('X-Test-Group-Fault-Site', $request->attributes->get('_test_group_fault_site'));
 }
