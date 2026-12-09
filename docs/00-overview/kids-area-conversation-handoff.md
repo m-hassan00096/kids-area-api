@@ -1,13 +1,17 @@
 # Kids Area - Conversation Handoff
 
 > Snapshot: 2026-12-09 (Africa/Cairo)
-> Purpose: Resume after verified Activities F03 implementation merge and closure.
-> Status: F02 closed 40/40 and 18/18 via PR #29. F03 closed 42/42 and 17/17 via user-approved and verified PR #31 merge into develop; exact CI #335 8/8. Final closure evidence is in the merged PR body and Section 0. Documentation-only reconciliation for tasks and this handoff follows the normal PR review flow. No production authorization or F04 implementation approval.
+> Purpose: Resume Activities F04 specification review after verified F03 closure.
+> Status: F03 fully closed 42/42 and 17/17 via verified PR #31 and documentation PR #32 merged into develop; exact CI #335/#336 8/8. User approved F04-D01–D10, preliminary design and written spec preparation; R01–R07 proposed for review only. F04 docs draft, no plan/tasks or implementation authorized. Section 0 current.
 > Canonical handoff path in GitHub: `docs/00-overview/kids-area-conversation-handoff.md` on the active review branch; use develop after feature merge.
 > Reading rule: Every new Kids Area conversation/AI assistant should start by fetching and reading the latest GitHub handoff, then verifying the relevant source-of-truth docs and live repository status; the handoff is a navigation/progress snapshot, not an authority overriding approved specs.
 > Maintenance rule: Update this **single** handoff on each major approved decision, milestone, or meaningful blocker. Commit changes on the current approved feature/documentation branch and review them through the normal PR process; **never merge without explicit user approval**. New chats with GitHub access can fetch this file instead of reattaching it.
 
-## 0. CURRENT NEXT STEP — after verified Activities F03 closure (2026-12-09)
+## 0. CURRENT NEXT STEP — F04 specification review (2026-12-09)
+
+User explicitly approved merge of F03 documentation PR #32 and F04-D01–D10 scope/preliminary history design, asked to prepare/review spec only, no code or deployment. [PR #32](https://github.com/m-hassan00096/kids-area-api/pull/32) merged at 13:04:44Z into develop `30eb889a6f731897028e95168b39a302df280e8c` after exact [CI #336](https://github.com/m-hassan00096/kids-area-api/actions/runs/48299205055) 8/8, Foundation 845/150,649, Pint 544, native exit=0 cores=0 frame_failures=0. Actual parents `540bcb4ce5d52a8db933d496b317d7d6f4253d9b` and `7dc8966a51c7f4982416c6f6f6e2f29abec83871`; reviewed/merged tree identical `3b73772b354184cf4292ba0cd6a44e2bb651ec0c`, compare zero files, develop verified. No separate post-merge CI claimed. F03 fully closed.
+
+F04 [written spec](../../specs/activities/class-exceptions-schedule-adjustments/spec.md) and updated Activities module reference are in docs branch `docs/activities-f04-class-exceptions`; 19 ACs Not Run, R01–R07 are proposed refinements, not approved business rules. Existing schema supports exceptional identity/status but lacks immutable manual change history; current F02 pristine proof is based on nominal equality and must not reclassify adjusted-returned-to-nominal rows as disposable. F04 scope four Manager-default explicit commands; no new Select, attendance/completion, subscriptions, make-up, money, payroll or infra. Candidate inventory 65 routes/56 definitions/20 Select/nine essentials; migration count plan gate. Next: review and explicitly resolve R01–R07 before technical plan; then review plan and tasks, mandatory docs CI and explicit docs merge approval. No implementation or deployment. Historical F03 pending statements below are superseded.
 
 ### F03 final T40–T42 closure
 
