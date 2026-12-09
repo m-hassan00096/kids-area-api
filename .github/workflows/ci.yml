@@ -1354,6 +1354,18 @@ jobs:
           vendor/bin/phpunit --list-tests --filter=IdentityScopeTest > "$RUNNER_TEMP/classes-scope-tests.txt"
           grep -Fq 'Tests\Feature\IdentityScopeTest::test_deferred_features_remain_absent' "$RUNNER_TEMP/classes-scope-tests.txt"
           php artisan test --filter=IdentityScopeTest
+      - name: Verify guarded F04 forward DDL and native constraints (schema slice)
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter='ClassExceptionsSchemaTest|ClassExceptionsForwardMigrationTest' > "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaTest::test_fresh_schema_has_only_approved_additive_columns_tables_and_constraints' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaTest::test_native_revision_history_and_receipt_constraints_preserve_real_dependencies' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsForwardMigrationTest::test_populated_pre_f04_baseline_is_preserved_by_forward_only_migrations' "$RUNNER_TEMP/f04-schema-tests.txt"
+          php artisan test --filter='ClassExceptionsSchemaTest|ClassExceptionsForwardMigrationTest' | tee "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_SCHEMA ' "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_NATIVE_CONSTRAINTS ' "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_FORWARD_MIGRATION ' "$RUNNER_TEMP/f04-schema.log"
+          vendor/bin/pint --test Modules/Activities/database/migrations tests/Support/ClassExceptionFixtureMigrations.php tests/Feature/IdentityDatabaseTestCase.php tests/Feature/ClassExceptionsSchemaTest.php tests/Feature/ClassExceptionsForwardMigrationTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/UsersManagementSchemaTest.php
       - name: Verify independent native HTTP transport
         run: |
           set -euo pipefail

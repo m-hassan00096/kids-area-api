@@ -67,6 +67,7 @@ class UsersManagementSchemaTest extends AuthenticationHttpTestCase
             '2026_11_25_000005_create_sessions_table.php',
             '2026_11_25_000006_create_identity_login_throttles_table.php',
         ]);
+        $this->assertDisposableFixtureResetScope($baseline);
         $this->assertSame(0, Artisan::call('migrate:fresh', ['--path' => $baseline, '--force' => true]), Artisan::output());
         $this->assertFalse(Schema::hasColumn('users', 'avatar_key'));
         app(PermissionRegistrar::class)->forgetCachedPermissions();
