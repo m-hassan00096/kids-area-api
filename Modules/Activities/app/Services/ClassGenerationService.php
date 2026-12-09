@@ -20,6 +20,8 @@ final class ClassGenerationService
 
     private const CHUNK = 500;
 
+    public function __construct(private readonly ClassOccurrenceLookup $occurrences = new ClassOccurrenceLookup) {}
+
     /**
      * Build an in-memory candidate set from the final canonical configuration.
      * Additional keys are already-materialized future ordinary identities to
@@ -95,6 +97,12 @@ final class ClassGenerationService
             throw new LogicException('Invalid effective trainer configuration.');
         }
 
+        return $this->candidateFromNominal($clock, $week, $selected, $ids);
+    }
+
+    /** Shared strict interval and candidate shape after canonical selection and membership resolution. */
+    public function candidateFromNominal(GroupCalendar $clock, string $week, array $selected, array $ids): array
+    {
         return [
             'slotKey' => $selected['slotKey'],
             'occurrenceWeek' => $week,
@@ -106,7 +114,8 @@ final class ClassGenerationService
         ];
     }
 
-    private function nominalSlot(string $start, ?string $end, string $week, array $versions): ?array
+    /** Select the canonical original-week date/version without resolving times or trainers. */
+    public function nominalSlot(string $start, ?string $end, string $week, array $versions): ?array
     {
         if (GroupCalendar::weekday($week) !== 0) {
             throw new LogicException('Invalid original occurrence week.');
@@ -311,34 +320,7 @@ final class ClassGenerationService
         if ($current !== $plan['before']) {
             throw new LogicException('Class facts changed before persistence.');
         }
-        $scheduleIds = [];
-        foreach ($after as $candidate) {
-            if (! is_int($candidate['scheduleId']) || $candidate['scheduleId'] < 1) {
-                throw new LogicException('Class candidate requires a persisted schedule ID.');
-            }
-            $clock->requireFutureMove($candidate['startsAt']);
-            $scheduleIds[$candidate['scheduleId']] = true;
-        }
-        $versions = [];
-        foreach (array_chunk(array_keys($scheduleIds), self::CHUNK) as $ids) {
-            foreach ($db->table('activity_group_schedules')->useWritePdo()->where('group_id', $groupId)->whereIn('id', $ids)
-                ->orderBy('id')->lockForUpdate()->get(['id', 'slot_key', 'effective_from', 'effective_to', 'day_of_week', 'start_time', 'end_time']) as $row) {
-                $versions[(int) $row->id] = $row;
-            }
-        }
-        foreach ($after as $candidate) {
-            $version = $versions[$candidate['scheduleId']] ?? null;
-            if ($version === null || $version->slot_key !== $candidate['slotKey'] || $version->effective_from !== $candidate['scheduleFrom']
-                || ! GroupCalendar::effectiveOn($candidate['date'], $version->effective_from, $version->effective_to)
-                || GroupCalendar::weekday($candidate['date']) !== (int) $version->day_of_week
-                || GroupCalendar::occurrenceWeek($candidate['date']) !== $candidate['occurrenceWeek']) {
-                throw new LogicException('Class schedule version is not owned or applicable.');
-            }
-            $interval = $clock->interval($candidate['date'], substr($version->start_time, 0, 5), substr($version->end_time, 0, 5));
-            if ($interval['startsAt'] != $candidate['startsAt'] || $interval['endsAt'] != $candidate['endsAt']) {
-                throw new LogicException('Class candidate does not match its schedule version.');
-            }
-        }
+        $this->validateSchedulesLocked($groupId, $after, $clock);
 
         $removeLinks = [];
         $removeClasses = [];
@@ -391,38 +373,14 @@ final class ClassGenerationService
                 throw new RuntimeException('Class update count mismatch.');
             }
         }
-        $inserts = [];
-        foreach ($plan['insert'] as $candidate) {
-            $inserts[] = $this->classAttributes($candidate) + [
-                'group_id' => $groupId,
-                'slot_key' => $candidate['slotKey'],
-                'occurrence_week' => $candidate['occurrenceWeek'],
-                'status' => ClassStatus::SCHEDULED->value,
-                'is_exceptional' => false,
-                'created_at' => $stamp,
-                'updated_at' => $stamp,
-            ];
-        }
-        foreach (array_chunk($inserts, self::CHUNK) as $chunk) {
-            if (! $db->table('activity_classes')->insert($chunk)) {
-                throw new RuntimeException('Class insertion failed.');
-            }
-        }
-        $inserted = $this->loadLocked($groupId, $plan['insert']);
-        if (count($inserted) !== count($plan['insert'])) {
-            throw new RuntimeException('Class identity lookup count mismatch.');
-        }
+        $inserted = $this->insertClassRowsLocked($groupId, $plan['insert'], $stamp);
         foreach ($plan['insert'] as $key => $candidate) {
             $id = $inserted[$key]['id'];
             foreach ($candidate['trainerIds'] as $employeeId) {
                 $addLinks[] = ['class_id' => $id, 'employee_id' => $employeeId, 'created_at' => $stamp, 'updated_at' => $stamp];
             }
         }
-        foreach (array_chunk($addLinks, self::CHUNK) as $chunk) {
-            if (! $db->table('activity_class_trainers')->insert($chunk)) {
-                throw new RuntimeException('Class trainer insertion failed.');
-            }
-        }
+        $this->insertTrainerLinksLocked($addLinks);
 
         $final = $this->loadLocked($groupId, $keys);
         if (count($final) !== count($after) + count($plan['retained'])) {
@@ -438,6 +396,165 @@ final class ClassGenerationService
         foreach ($plan['retained'] as $key => $row) {
             if (($final[$key] ?? null) !== $row) {
                 throw new RuntimeException('Protected or unchanged class was modified.');
+            }
+        }
+    }
+
+    /**
+     * Insert only already-qualified missing ordinary facts in one group.
+     * Caller owns the outer transaction, current authority, owner locks,
+     * canonical selection, trainer eligibility and conflict checks.
+     * No reconciliation diff or existing class/link mutation is accepted.
+     *
+     * @return array<string, int> Group-local identity to verified actual ID.
+     */
+    public function insertMissingLocked(int $groupId, array $candidates, GroupCalendar $clock): array
+    {
+        $this->requireTransaction();
+        if ($groupId < 1) {
+            throw new LogicException('Invalid class insertion owner.');
+        }
+        $this->assertLimits(count($candidates), 0);
+        $identities = [];
+        $assignments = 0;
+        $fields = ['slotKey', 'occurrenceWeek', 'scheduleId', 'scheduleFrom', 'date', 'startsAt', 'endsAt', 'trainerIds'];
+        foreach ($candidates as $key => $candidate) {
+            if (! is_array($candidate) || count($candidate) !== count($fields) || array_diff($fields, array_keys($candidate)) !== []) {
+                throw new LogicException('Invalid missing class candidate shape.');
+            }
+            $identity = ['groupId' => $groupId, 'slotKey' => $candidate['slotKey'], 'occurrenceWeek' => $candidate['occurrenceWeek']];
+            ClassOccurrenceLookup::key($identity);
+            if ($key !== self::key($candidate)
+                || ! is_int($candidate['scheduleId']) || $candidate['scheduleId'] < 1
+                || ! is_string($candidate['scheduleFrom']) || ! is_string($candidate['date'])
+                || ! $candidate['startsAt'] instanceof DateTimeImmutable || ! $candidate['endsAt'] instanceof DateTimeImmutable
+                || $candidate['endsAt'] <= $candidate['startsAt']) {
+                throw new LogicException('Invalid missing class candidate facts.');
+            }
+            $trainers = $candidate['trainerIds'];
+            if (! is_array($trainers) || ! array_is_list($trainers) || $trainers === [] || count($trainers) > 10) {
+                throw new LogicException('Invalid missing class trainer set.');
+            }
+            foreach ($trainers as $id) {
+                if (! is_int($id) || $id < 1) {
+                    throw new LogicException('Invalid missing class trainer identity.');
+                }
+            }
+            if (count(array_unique($trainers, SORT_REGULAR)) !== count($trainers)) {
+                throw new LogicException('Duplicate missing class trainer identity.');
+            }
+            $assignments += count($trainers);
+            $this->assertLimits(count($candidates), $assignments);
+            $identities[] = $identity;
+        }
+        if ($candidates === []) {
+            return [];
+        }
+
+        ksort($candidates, SORT_STRING);
+        $this->validateSchedulesLocked($groupId, $candidates, $clock);
+        if ($this->occurrences->find($identities, locked: true) !== []) {
+            // The Action must explicitly separate replays from missing facts.
+            // A stale/incorrect insert set cannot become an implicit upsert.
+            throw new LogicException('Missing class insert set contains persisted identities.');
+        }
+
+        $stamp = $clock->nowUtc()->format('Y-m-d H:i:s');
+        $inserted = $this->insertClassRowsLocked($groupId, $candidates, $stamp);
+        $links = [];
+        foreach ($candidates as $key => $candidate) {
+            $row = $inserted[$key] ?? null;
+            if ($row === null || $row['trainerLinks'] !== []) {
+                throw new RuntimeException('Inserted class identity or empty link invariant failed.');
+            }
+            foreach ($candidate['trainerIds'] as $employeeId) {
+                $links[] = ['class_id' => $row['id'], 'employee_id' => $employeeId, 'created_at' => $stamp, 'updated_at' => $stamp];
+            }
+        }
+        $this->insertTrainerLinksLocked($links);
+        $final = $this->loadLocked($groupId, $candidates);
+        if (count($final) !== count($candidates)) {
+            throw new RuntimeException('Final inserted class count mismatch.');
+        }
+        $ids = [];
+        foreach ($candidates as $key => $candidate) {
+            if (! isset($final[$key]) || $final[$key]['id'] !== $inserted[$key]['id']
+                || $final[$key]['status'] !== ClassStatus::SCHEDULED->value || ! $this->same($final[$key], $candidate)) {
+                throw new RuntimeException('Final inserted class identity or assignment mismatch.');
+            }
+            $ids[$key] = $final[$key]['id'];
+        }
+
+        return $ids;
+    }
+
+    private function validateSchedulesLocked(int $groupId, array $after, GroupCalendar $clock): void
+    {
+        $db = DB::connection();
+        $scheduleIds = [];
+        foreach ($after as $candidate) {
+            if (! is_int($candidate['scheduleId']) || $candidate['scheduleId'] < 1) {
+                throw new LogicException('Class candidate requires a persisted schedule ID.');
+            }
+            $clock->requireFutureMove($candidate['startsAt']);
+            $scheduleIds[$candidate['scheduleId']] = true;
+        }
+        $versions = [];
+        foreach (array_chunk(array_keys($scheduleIds), self::CHUNK) as $ids) {
+            foreach ($db->table('activity_group_schedules')->useWritePdo()->where('group_id', $groupId)->whereIn('id', $ids)
+                ->orderBy('id')->lockForUpdate()->get(['id', 'slot_key', 'effective_from', 'effective_to', 'day_of_week', 'start_time', 'end_time']) as $row) {
+                $versions[(int) $row->id] = $row;
+            }
+        }
+        foreach ($after as $candidate) {
+            $version = $versions[$candidate['scheduleId']] ?? null;
+            if ($version === null || $version->slot_key !== $candidate['slotKey'] || $version->effective_from !== $candidate['scheduleFrom']
+                || ! GroupCalendar::effectiveOn($candidate['date'], $version->effective_from, $version->effective_to)
+                || GroupCalendar::weekday($candidate['date']) !== (int) $version->day_of_week
+                || GroupCalendar::occurrenceWeek($candidate['date']) !== $candidate['occurrenceWeek']) {
+                throw new LogicException('Class schedule version is not owned or applicable.');
+            }
+            $interval = $clock->interval($candidate['date'], substr($version->start_time, 0, 5), substr($version->end_time, 0, 5));
+            if ($interval['startsAt'] != $candidate['startsAt'] || $interval['endsAt'] != $candidate['endsAt']) {
+                throw new LogicException('Class candidate does not match its schedule version.');
+            }
+        }
+    }
+
+    private function insertClassRowsLocked(int $groupId, array $candidates, string $stamp): array
+    {
+        $db = DB::connection();
+        $inserts = [];
+        foreach ($candidates as $candidate) {
+            $inserts[] = $this->classAttributes($candidate) + [
+                'group_id' => $groupId,
+                'slot_key' => $candidate['slotKey'],
+                'occurrence_week' => $candidate['occurrenceWeek'],
+                'status' => ClassStatus::SCHEDULED->value,
+                'is_exceptional' => false,
+                'created_at' => $stamp,
+                'updated_at' => $stamp,
+            ];
+        }
+        foreach (array_chunk($inserts, self::CHUNK) as $chunk) {
+            if (! $db->table('activity_classes')->insert($chunk)) {
+                throw new RuntimeException('Class insertion failed.');
+            }
+        }
+        $inserted = $this->loadLocked($groupId, $candidates);
+        if (count($inserted) !== count($candidates)) {
+            throw new RuntimeException('Class identity lookup count mismatch.');
+        }
+
+        return $inserted;
+    }
+
+    private function insertTrainerLinksLocked(array $addLinks): void
+    {
+        $db = DB::connection();
+        foreach (array_chunk($addLinks, self::CHUNK) as $chunk) {
+            if (! $db->table('activity_class_trainers')->insert($chunk)) {
+                throw new RuntimeException('Class trainer insertion failed.');
             }
         }
     }

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Services\ActivityCatalogueGrants;
+use Modules\Identity\Services\ActivityClassesCatalogueGrants;
 use Modules\Identity\Services\ActivityGroupsCatalogueGrants;
 use Modules\Identity\Services\CustomerCatalogueGrants;
 use Modules\Identity\Services\EmployeesCatalogueGrants;
@@ -26,6 +27,7 @@ final class SeedIdentityCatalogueAction
         private readonly EmployeesCatalogueGrants $employeesGrants,
         private readonly EmploymentContractsCatalogueGrants $contractsGrants,
         private readonly ActivityGroupsCatalogueGrants $groupsGrants,
+        private readonly ActivityClassesCatalogueGrants $classesGrants,
     ) {}
 
     public function execute(): void
@@ -72,6 +74,7 @@ final class SeedIdentityCatalogueAction
                     $this->employeesGrants->complete($manager, $reception, $permissions, fresh: true);
                     $this->contractsGrants->complete($manager, $reception, $permissions, fresh: true);
                     $this->groupsGrants->complete($manager, $reception, $permissions, fresh: true);
+                    $this->classesGrants->complete($manager, $reception, $permissions, fresh: true);
                 }
             }, 3); // Only this entirely replay-safe additive transaction may retry a deadlock.
         } finally {

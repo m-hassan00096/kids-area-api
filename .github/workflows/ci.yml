@@ -618,7 +618,7 @@ jobs:
           php artisan test --filter=IdentityScopeTest
           php artisan route:clear
           diff -u "$RUNNER_TEMP/employees-routes-before.json" "$RUNNER_TEMP/employees-routes-after.json"
-          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==57) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 57\n";' "$RUNNER_TEMP/employees-routes-before.json"
+          php -r '$rows=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(count($rows)!==61) exit(1); echo "EMPLOYEE_PREFLIGHT_ROUTE_CACHE 61\n";' "$RUNNER_TEMP/employees-routes-before.json"
       - name: Verify actual Employees schema and populated historical forward migration
         run: |
           set -o pipefail
@@ -985,7 +985,19 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_activation_transition_matrix_preserves_prior_features_and_fails_closed' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_native_marker_rejection_rolls_back_seven_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_native_marker_rejection_rolls_back_eight_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_prerequisites_refuse_without_changing_existing_grants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_capabilities_are_independent_and_admitted_before_readiness_or_target' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_and_synchronize_privacy_suppress_queries_and_mark_error_responses' "$RUNNER_TEMP/groups-provisioning-tests.txt"
           php artisan test --filter=GroupsProvisioningTest
+
+      - name: Verify native class provisioning contention and shared cache
+        run: |
+          vendor/bin/phpunit --list-tests --filter='overlapping_classes_provision_and_seed|classes_shared_native_permission_cache' > "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_classes_provision_and_seed_serialize_once' "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_classes_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          php artisan test --filter='overlapping_classes_provision_and_seed|classes_shared_native_permission_cache'
       - name: Verify Groups mutation boundary through guarded native HTTP
         env:
           KIDS_TEST_HTTP_REPORT_PROFILE: '1'
@@ -998,6 +1010,8 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_group_reads_and_deferred_capabilities_are_not_mutation_operations' "$RUNNER_TEMP/groups-boundary-tests.txt"
           grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_groups_coordinator_refuses_an_existing_outer_transaction' "$RUNNER_TEMP/groups-boundary-tests.txt"
           bash -n tests/Support/native-crash-run.sh
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_class_write_results_only_escape_after_known_commit_and_failures_never_replay' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_class_write_live_grants_session_and_independent_activation_precede_callback' "$RUNNER_TEMP/groups-boundary-tests.txt"
           bash tests/Support/native-crash-run.sh php artisan test --filter=GroupsMutationBoundaryTest | tee "$RUNNER_TEMP/groups-boundary.log"
           grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/groups-boundary.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-boundary.log"
@@ -1010,6 +1024,35 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsInputTest::test_raw_json_form_requests_and_transport_errors' "$RUNNER_TEMP/groups-input-tests.txt"
           grep -Fq 'Tests\Feature\GroupsInputTest::test_index_raw_literals_allowlist_and_pagination' "$RUNNER_TEMP/groups-input-tests.txt"
           php artisan test --filter=GroupsInputTest
+
+      - name: Verify strict F03 calendar request grammar
+        run: |
+          vendor/bin/phpunit --list-tests --filter=ClassesInputTest > "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_encoded_query_filters_types_utc_ranges_and_overflow_safe_pagination' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_raw_query_grammar_rejects_ambiguous_keys_and_invalid_values' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_raw_and_normalized_query_bags_must_agree' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_store_uses_native_json_types_and_detects_duplicate_decoded_names' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_all_four_requests_enforce_bodyless_query_and_method_boundaries' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_projection_requires_representable_original_week_context_only_for_mixed_reads' "$RUNNER_TEMP/classes-input-tests.txt"
+          php artisan test --filter=ClassesInputTest
+
+      - name: Verify actual-only class SQL pagination and persisted detail
+        run: |
+          vendor/bin/phpunit --list-tests --filter=ClassesReadTest > "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_only_exact_sql_pagination_filters_and_minimal_detail' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_only_total_exceeds_selector_cap_and_hydrates_page_only' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_transition_aware_actual_start_filters_use_half_open_utc_bounds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_query_refuses_mixed_criteria_and_nested_snapshot' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_mixed_calendar_suppresses_moved_cancelled_identity_and_pages_global_order' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_uses_full_original_week_and_retained_historical_configuration' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_invalid_local_time_fails_unless_identity_already_persisted' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_group_sentinel_rejects_broad_scope_and_narrow_request_succeeds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_and_combined_reference_sentinels_never_cap_actual_only_total' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_calendar_budget_limits_are_inclusive_and_fail_at_plus_one' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_schedule_scope_sentinel_rejects_6001_versions_and_narrow_scope_succeeds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_membership_scope_sentinel_rejects_12001_versions_and_narrow_scope_succeeds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_nominal_identity_sentinel_refuses_before_suppression_and_hydration' "$RUNNER_TEMP/classes-read-tests.txt"
+          php artisan test --filter=ClassesReadTest
       - name: Verify Groups calendar and actual IANA timezone transitions
         run: |
           vendor/bin/phpunit --list-tests --filter=GroupsCalendarTest > "$RUNNER_TEMP/groups-calendar-tests.txt"
@@ -1020,6 +1063,22 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsCalendarTest::test_actual_dst_gap_fold_and_out_of_range_utc_are_conflicts' "$RUNNER_TEMP/groups-calendar-tests.txt"
           grep -Fq 'Tests\Feature\GroupsCalendarTest::test_rejects_elapsed_moves_and_invalid_intervals' "$RUNNER_TEMP/groups-calendar-tests.txt"
           php artisan test --filter=GroupsCalendarTest
+
+      - name: Verify F03 shared calendar primitives without database writes
+        run: |
+          vendor/bin/phpunit --list-tests --filter=ClassesCalendarTest > "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_inclusive_local_dates_map_to_exact_utc_segments' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_invalid_or_unrepresentable_local_range_is_rejected' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_full_week_context_preserves_partial_weeks_and_bounded_windows' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_invalid_or_unrepresentable_original_week_scope_is_rejected' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_shared_nominal_selection_preserves_earliest_original_week_before_display_filter' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          php artisan test --filter=ClassesCalendarTest
+
+      - name: Verify F03 class permission definitions without database writes
+        run: |
+          vendor/bin/phpunit --list-tests --filter=ClassesPermissionDefinitionsTest > "$RUNNER_TEMP/classes-permissions-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesPermissionDefinitionsTest::test_four_independent_class_definitions_and_fixed_reception_defaults' "$RUNNER_TEMP/classes-permissions-tests.txt"
+          php artisan test --filter=ClassesPermissionDefinitionsTest
       - name: Verify GroupsConfigurationTest
         run: |
           vendor/bin/phpunit --list-tests --filter=GroupsConfigurationTest > "$RUNNER_TEMP/GroupsConfigurationTest.txt"
@@ -1035,6 +1094,7 @@ jobs:
           cat "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
           grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_current_scoped_contract_coverage_without_job_account_or_pay_dependency' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
           grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_interval_merge_leap_dates_and_open_ends' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_classes_require_only_finite_missing_dates_and_bound_contract_rows' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
           php artisan test --filter=GroupsTrainerEligibilityTest
       - name: Verify GroupsScheduleConflictTest
         run: |
@@ -1043,6 +1103,10 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_weekday_intersection_and_half_open_time_boundaries' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_native_recurring_conflicts_include_disabled_and_beyond_horizon' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_actual_utc_conflicts_keep_unreplaced_and_exceptional_facts' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_recurring_uses_only_candidate_dates_and_stable_slot_identity' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_actual_keeps_long_completed_moved_and_exceptional_overlaps' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_recurring_aggregate_row_cap_and_sentinel' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_actual_aggregate_row_cap_and_sentinel' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
           php artisan test --filter=GroupsScheduleConflictTest
       - name: Verify bounded class generation and native batch rollback
         run: |
@@ -1051,6 +1115,17 @@ jobs:
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_horizon_split_week_and_extra_materialized_keys' "$RUNNER_TEMP/groups-generation-tests.txt"
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_bulk_generation_replay_stable_update_and_disposable_deletion' "$RUNNER_TEMP/groups-generation-tests.txt"
           grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_late_assignment_failure_rolls_back_all_bulk_inserts_and_bounds' "$RUNNER_TEMP/groups-generation-tests.txt"
+          vendor/bin/phpunit --list-tests --filter=GroupsClassGenerationTest > "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_exact_global_identity_lookup_is_batched_and_independent_of_actual_facts' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_insert_preserves_existing_facts_and_verifies_batch_ids' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_late_native_link_failure_rolls_back_all_batches' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_owner_and_single_replay_lock_only_existing_identity_without_employee_history' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_missing_scope_locks_only_relevant_employees_and_finite_contracts_before_current_versions' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_noop_and_replay_do_not_qualify_existing_or_historical_trainers' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_clock_and_current_configuration_drift_fail_closed' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_same_day_elapsed_missing_date_is_not_requalified' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_single_missing_scope_uses_one_original_week_and_only_requested_slot' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_missing_scope_limits_fail_before_employee_locks' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
           php artisan test --filter=GroupsClassGenerationTest
       - name: Verify real Groups Actions and cross-owner guards under guarded HTTP
         env:
@@ -1086,6 +1161,59 @@ jobs:
           bash tests/Support/native-crash-run.sh php artisan test --filter=GroupsApiHttpTest | tee "$RUNNER_TEMP/groups-api.log"
           grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/groups-api.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-api.log"
+
+      - name: Verify registered class calendar HTTP APIs
+        run: |
+          vendor/bin/phpunit --list-tests --filter=ClassesApiHttpTest > "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_calendar_pages_actual_and_expected_rows_without_domain_writes_or_private_data' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_reads_enforce_independent_capabilities_live_sessions_readiness_and_exact_transport' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_calendar_limit_is_explicit_and_narrowing_preserves_exact_total' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_materialization_inserts_exact_missing_identity_and_replays_unchanged' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_synchronization_is_atomic_counts_only_missing_and_preserves_retained_facts' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_rolling_sync_skips_elapsed_starts_and_inactivity_without_backfill' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_missing_writes_refuse_foreign_slots_and_recurring_conflicts_atomically' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_missing_writes_fail_closed_on_cairo_dst_gap_but_replay_existing_id' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_four_route_security_matrix_rejects_before_readiness_and_target' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_writes_recheck_revoked_permission_role_and_employee_account_after_manager_wait' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_writes_recheck_original_session_when_logout_wins_after_admission' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_read_snapshots_remain_coherent_when_class_post_commits_between_queries' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_mixed_reference_cap_exact_and_plus_one_with_actual_only_and_narrowed_retry' "$RUNNER_TEMP/classes-api-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesApiHttpTest | tee "$RUNNER_TEMP/classes-api.log"
+          test "$(grep -c '^KIDS_CLASSES_SNAPSHOT case=' "$RUNNER_TEMP/classes-api.log")" -eq 4
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-api.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-api.log"
+      - name: Verify native Classes concurrent mutations
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesConcurrencyHttpTest > "$RUNNER_TEMP/classes-race-tests.txt"
+          cat "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_same_identity_single_and_sync_races_in_both_acquisition_orders' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_disjoint_groups_still_serialize_on_manager_and_preserve_unrelated_facts' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_class_writes_race_with_group_revision_deletion_and_catalogue_guard' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_class_writes_race_with_employee_and_contract_lifecycle_guards' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_native_class_routes_reject_synthetic_midnight_crossing_at_employee_lock_and_explicit_retry_converges' "$RUNNER_TEMP/classes-race-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesConcurrencyHttpTest | tee "$RUNNER_TEMP/classes-race.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-race.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-race.log"
+          test "$(grep -c '^KIDS_CLASSES_RACE case=' "$RUNNER_TEMP/classes-race.log")" -eq 8
+          test "$(grep -c '^KIDS_CLASSES_OWNER_RACE case=' "$RUNNER_TEMP/classes-race.log")" -eq 36
+      - name: Verify native Classes fault rollback and transaction outcomes
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesFaultHttpTest > "$RUNNER_TEMP/classes-fault-tests.txt"
+          cat "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_actual_class_and_trainer_batch_failures_roll_back_without_partial_rows' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_native_occurrence_and_trainer_unique_and_foreign_key_failures_are_not_success' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_actual_class_lock_timeout_deadlock_and_restoration_failures_are_not_retried' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_commit_acknowledgement_and_postcommit_session_failure_require_explicit_retry' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_real_precommit_connection_loss_never_reports_success_or_leaves_partial_rows' "$RUNNER_TEMP/classes-fault-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesFaultHttpTest | tee "$RUNNER_TEMP/classes-fault.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-fault.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-fault.log"
       - name: Verify native Groups concurrent mutations
         env:
           KIDS_TEST_HTTP_REPORT_PROFILE: '1'
@@ -1133,4 +1261,358 @@ jobs:
           grep -Fq 'GROUPS_MAX_PENDING_PERF ' "$RUNNER_TEMP/groups-performance.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-performance.log"
       - name: Verify Groups Actions API and cross-owner guard formatting
-        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsCreateActionTest.php tests/Feature/GroupsApiHttpTest.php tests/Feature/GroupsConcurrencyHttpTest.php tests/Feature/GroupsFaultHttpTest.php tests/Feature/GroupsPerformanceTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Feature/IdentityScopeTest.php Modules/Employees/app/Providers/EmployeesServiceProvider.php Modules/Employees/app/Services/Select/TrainerOptionsProvider.php Modules/Employees/app/Services/TrainerEligibility.php Modules/Employees/app/Services/EmployeeMutation.php Modules/Employees/app/Services/EmployeeConstraintErrors.php Modules/Employees/app/Actions/UpdateEmployeeAction.php Modules/Employees/app/Actions/DeleteEmployeeAction.php lang/ar/employees.php bootstrap/app.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/ClassesInputTest.php tests/Feature/ClassesReadTest.php tests/Feature/ClassesApiHttpTest.php tests/Feature/ClassesConcurrencyHttpTest.php tests/Feature/ClassesFaultHttpTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/ClassesCalendarTest.php tests/Feature/ClassesPermissionDefinitionsTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsCreateActionTest.php tests/Feature/GroupsApiHttpTest.php tests/Feature/GroupsConcurrencyHttpTest.php tests/Feature/GroupsFaultHttpTest.php tests/Feature/GroupsPerformanceTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Feature/IdentityScopeTest.php Modules/Employees/app/Providers/EmployeesServiceProvider.php Modules/Employees/app/Services/Select/TrainerOptionsProvider.php Modules/Employees/app/Services/TrainerEligibility.php Modules/Employees/app/Services/EmployeeMutation.php Modules/Employees/app/Services/EmployeeConstraintErrors.php Modules/Employees/app/Actions/UpdateEmployeeAction.php Modules/Employees/app/Actions/DeleteEmployeeAction.php lang/ar/employees.php bootstrap/app.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+
+  classes-preflight:
+    name: Classes and Rolling Calendar guarded MySQL preflight
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: kids_area_test
+          MYSQL_USER: kids_area_ci
+          MYSQL_PASSWORD: isolated_ci_only
+          MYSQL_ROOT_PASSWORD: isolated_root_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_URL: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: kids_area_test
+      DB_USERNAME: kids_area_ci
+      DB_PASSWORD: isolated_ci_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+          composer audit --locked
+      - name: Set up isolated application key
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+      - name: Verify isolated Classes test principal and native runtime before fixture resets
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$KIDS_TEST_HTTP_OPCACHE_MODE" = disabled
+          bash -n tests/Support/native-crash-run.sh
+          php -l tests/Support/AuthenticationHttpServer.php
+          php -l tests/Support/authentication-router.php
+          php -l tests/Support/UsersObservedStatement.php
+          php -l tests/Support/http-transport-preflight.php
+          php -l tests/Support/http-transport-probe-router.php
+          for file in tests/Feature/Classes*Test.php; do
+            php -l "$file"
+          done
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $db = $app->make('db')->connection();
+          if (!$app->environment('testing') || getenv('GITHUB_ACTIONS') !== 'true'
+              || $db->getDriverName() !== 'mysql' || $db->getConfig('host') !== '127.0.0.1'
+              || (string) $db->getConfig('port') !== '3306' || $db->getConfig('unix_socket')
+              || $db->getDatabaseName() !== 'kids_area_test' || $db->getConfig('username') !== 'kids_area_ci'
+              || getenv('DB_URL') !== '' || !extension_loaded('curl') || !extension_loaded('pdo_mysql')
+              || !extension_loaded('intl') || PHP_VERSION_ID < 80200 || PHP_VERSION_ID >= 80300) {
+              exit(1);
+          }
+          $server = $db->selectOne('SELECT DATABASE() AS db, CURRENT_USER() AS principal, VERSION() AS version, @@default_storage_engine AS engine');
+          if ($server->db !== 'kids_area_test' || !str_starts_with($server->principal, 'kids_area_ci@')
+              || !str_starts_with($server->version, '8.') || $server->engine !== 'InnoDB') {
+              exit(1);
+          }
+          echo "CLASSES_CI_GUARD php=".PHP_VERSION." mysql=".$server->version." engine=InnoDB disposable=1 native_profile=disabled\n";
+          PHP
+      - name: Verify approved exact runtime scope
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=IdentityScopeTest > "$RUNNER_TEMP/classes-scope-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityScopeTest::test_deferred_features_remain_absent' "$RUNNER_TEMP/classes-scope-tests.txt"
+          php artisan test --filter=IdentityScopeTest
+      - name: Verify independent native HTTP transport
+        run: |
+          set -euo pipefail
+          php tests/Support/http-transport-preflight.php | tee "$RUNNER_TEMP/classes-transport.log"
+          for mode in bare_socket bare_easy bare_multi laravel_easy laravel_multi; do
+            grep -Fq "\"mode\":\"$mode\"" "$RUNNER_TEMP/classes-transport.log"
+          done
+          grep -Fxq 'HTTP_TRANSPORT_RESULT {"passed":true,"modes":5}' "$RUNNER_TEMP/classes-transport.log"
+      - name: Verify independent Groups activation and provisioning
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=GroupsProvisioningTest > "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          cat "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_fresh_bootstrap_exact_catalogue_and_independent_activation' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_upgrade_adds_five_manager_two_reception_and_never_restores_revoked_grants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_activation_transition_matrix_preserves_prior_features_and_fails_closed' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_native_marker_rejection_rolls_back_seven_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_native_marker_rejection_rolls_back_eight_grants_and_cache' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_prerequisites_refuse_without_changing_existing_grants' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_capabilities_are_independent_and_admitted_before_readiness_or_target' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsProvisioningTest::test_classes_and_synchronize_privacy_suppress_queries_and_mark_error_responses' "$RUNNER_TEMP/groups-provisioning-tests.txt"
+          php artisan test --filter=GroupsProvisioningTest
+      - name: Verify native class provisioning contention and shared cache
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter='overlapping_classes_provision_and_seed|classes_shared_native_permission_cache' > "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_classes_provision_and_seed_serialize_once' "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_classes_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/classes-provision-race-tests.txt"
+          php artisan test --filter='overlapping_classes_provision_and_seed|classes_shared_native_permission_cache'
+      - name: Verify Groups mutation boundary through guarded native HTTP
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=GroupsMutationBoundaryTest > "$RUNNER_TEMP/groups-boundary-tests.txt"
+          cat "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_group_write_capabilities_and_real_transaction_outcomes' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_live_grant_and_session_checked_before_groups_readiness_and_dml' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_group_reads_and_deferred_capabilities_are_not_mutation_operations' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_groups_coordinator_refuses_an_existing_outer_transaction' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          bash -n tests/Support/native-crash-run.sh
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_class_write_results_only_escape_after_known_commit_and_failures_never_replay' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsMutationBoundaryTest::test_class_write_live_grants_session_and_independent_activation_precede_callback' "$RUNNER_TEMP/groups-boundary-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=GroupsMutationBoundaryTest | tee "$RUNNER_TEMP/groups-boundary.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/groups-boundary.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-boundary.log"
+      - name: Verify strict F03 calendar request grammar
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesInputTest > "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_encoded_query_filters_types_utc_ranges_and_overflow_safe_pagination' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_raw_query_grammar_rejects_ambiguous_keys_and_invalid_values' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_raw_and_normalized_query_bags_must_agree' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_store_uses_native_json_types_and_detects_duplicate_decoded_names' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_all_four_requests_enforce_bodyless_query_and_method_boundaries' "$RUNNER_TEMP/classes-input-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesInputTest::test_projection_requires_representable_original_week_context_only_for_mixed_reads' "$RUNNER_TEMP/classes-input-tests.txt"
+          php artisan test --filter=ClassesInputTest
+      - name: Verify actual-only class SQL pagination and persisted detail
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesReadTest > "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_only_exact_sql_pagination_filters_and_minimal_detail' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_only_total_exceeds_selector_cap_and_hydrates_page_only' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_transition_aware_actual_start_filters_use_half_open_utc_bounds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_query_refuses_mixed_criteria_and_nested_snapshot' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_mixed_calendar_suppresses_moved_cancelled_identity_and_pages_global_order' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_uses_full_original_week_and_retained_historical_configuration' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_invalid_local_time_fails_unless_identity_already_persisted' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_projection_group_sentinel_rejects_broad_scope_and_narrow_request_succeeds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_actual_and_combined_reference_sentinels_never_cap_actual_only_total' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_calendar_budget_limits_are_inclusive_and_fail_at_plus_one' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_schedule_scope_sentinel_rejects_6001_versions_and_narrow_scope_succeeds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_membership_scope_sentinel_rejects_12001_versions_and_narrow_scope_succeeds' "$RUNNER_TEMP/classes-read-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesReadTest::test_nominal_identity_sentinel_refuses_before_suppression_and_hydration' "$RUNNER_TEMP/classes-read-tests.txt"
+          php artisan test --filter=ClassesReadTest
+      - name: Verify F03 shared calendar primitives without database writes
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesCalendarTest > "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_inclusive_local_dates_map_to_exact_utc_segments' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_invalid_or_unrepresentable_local_range_is_rejected' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_full_week_context_preserves_partial_weeks_and_bounded_windows' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_invalid_or_unrepresentable_original_week_scope_is_rejected' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesCalendarTest::test_shared_nominal_selection_preserves_earliest_original_week_before_display_filter' "$RUNNER_TEMP/classes-calendar-tests.txt"
+          php artisan test --filter=ClassesCalendarTest
+      - name: Verify F03 class permission definitions without database writes
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesPermissionDefinitionsTest > "$RUNNER_TEMP/classes-permissions-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesPermissionDefinitionsTest::test_four_independent_class_definitions_and_fixed_reception_defaults' "$RUNNER_TEMP/classes-permissions-tests.txt"
+          php artisan test --filter=ClassesPermissionDefinitionsTest
+      - name: Verify GroupsTrainerEligibilityTest
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=GroupsTrainerEligibilityTest > "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          cat "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_current_scoped_contract_coverage_without_job_account_or_pay_dependency' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_interval_merge_leap_dates_and_open_ends' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          grep -Fq 'Tests\Feature\GroupsTrainerEligibilityTest::test_classes_require_only_finite_missing_dates_and_bound_contract_rows' "$RUNNER_TEMP/GroupsTrainerEligibilityTest.txt"
+          php artisan test --filter=GroupsTrainerEligibilityTest
+      - name: Verify GroupsScheduleConflictTest
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=GroupsScheduleConflictTest > "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          cat "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_weekday_intersection_and_half_open_time_boundaries' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_native_recurring_conflicts_include_disabled_and_beyond_horizon' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_locked_actual_utc_conflicts_keep_unreplaced_and_exceptional_facts' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_recurring_uses_only_candidate_dates_and_stable_slot_identity' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_actual_keeps_long_completed_moved_and_exceptional_overlaps' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_recurring_aggregate_row_cap_and_sentinel' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          grep -Fq 'Tests\Feature\GroupsScheduleConflictTest::test_classes_missing_actual_aggregate_row_cap_and_sentinel' "$RUNNER_TEMP/GroupsScheduleConflictTest.txt"
+          php artisan test --filter=GroupsScheduleConflictTest
+      - name: Verify bounded class generation and native batch rollback
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=GroupsClassGenerationTest > "$RUNNER_TEMP/groups-generation-tests.txt"
+          cat "$RUNNER_TEMP/groups-generation-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_horizon_split_week_and_extra_materialized_keys' "$RUNNER_TEMP/groups-generation-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_bulk_generation_replay_stable_update_and_disposable_deletion' "$RUNNER_TEMP/groups-generation-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_native_late_assignment_failure_rolls_back_all_bulk_inserts_and_bounds' "$RUNNER_TEMP/groups-generation-tests.txt"
+          vendor/bin/phpunit --list-tests --filter=GroupsClassGenerationTest > "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_exact_global_identity_lookup_is_batched_and_independent_of_actual_facts' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_insert_preserves_existing_facts_and_verifies_batch_ids' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_classes_missing_only_late_native_link_failure_rolls_back_all_batches' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_owner_and_single_replay_lock_only_existing_identity_without_employee_history' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_missing_scope_locks_only_relevant_employees_and_finite_contracts_before_current_versions' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_noop_and_replay_do_not_qualify_existing_or_historical_trainers' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_clock_and_current_configuration_drift_fail_closed' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_scope_same_day_elapsed_missing_date_is_not_requalified' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_single_missing_scope_uses_one_original_week_and_only_requested_slot' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          grep -Fq 'Tests\Feature\GroupsClassGenerationTest::test_class_missing_scope_limits_fail_before_employee_locks' "$RUNNER_TEMP/classes-identity-insertion-tests.txt"
+          php artisan test --filter=GroupsClassGenerationTest
+      - name: Verify registered class calendar HTTP APIs
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesApiHttpTest > "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_calendar_pages_actual_and_expected_rows_without_domain_writes_or_private_data' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_reads_enforce_independent_capabilities_live_sessions_readiness_and_exact_transport' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_calendar_limit_is_explicit_and_narrowing_preserves_exact_total' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_materialization_inserts_exact_missing_identity_and_replays_unchanged' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_synchronization_is_atomic_counts_only_missing_and_preserves_retained_facts' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_rolling_sync_skips_elapsed_starts_and_inactivity_without_backfill' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_missing_writes_refuse_foreign_slots_and_recurring_conflicts_atomically' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_missing_writes_fail_closed_on_cairo_dst_gap_but_replay_existing_id' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_four_route_security_matrix_rejects_before_readiness_and_target' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_writes_recheck_revoked_permission_role_and_employee_account_after_manager_wait' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_writes_recheck_original_session_when_logout_wins_after_admission' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_read_snapshots_remain_coherent_when_class_post_commits_between_queries' "$RUNNER_TEMP/classes-api-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesApiHttpTest::test_registered_mixed_reference_cap_exact_and_plus_one_with_actual_only_and_narrowed_retry' "$RUNNER_TEMP/classes-api-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesApiHttpTest | tee "$RUNNER_TEMP/classes-api.log"
+          test "$(grep -c '^KIDS_CLASSES_SNAPSHOT case=' "$RUNNER_TEMP/classes-api.log")" -eq 4
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-api.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-api.log"
+      - name: Verify native Classes concurrent mutations
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesConcurrencyHttpTest > "$RUNNER_TEMP/classes-race-tests.txt"
+          cat "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_same_identity_single_and_sync_races_in_both_acquisition_orders' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_disjoint_groups_still_serialize_on_manager_and_preserve_unrelated_facts' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_class_writes_race_with_group_revision_deletion_and_catalogue_guard' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_class_writes_race_with_employee_and_contract_lifecycle_guards' "$RUNNER_TEMP/classes-race-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesConcurrencyHttpTest::test_native_class_routes_reject_synthetic_midnight_crossing_at_employee_lock_and_explicit_retry_converges' "$RUNNER_TEMP/classes-race-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesConcurrencyHttpTest | tee "$RUNNER_TEMP/classes-race.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-race.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-race.log"
+          test "$(grep -c '^KIDS_CLASSES_RACE case=' "$RUNNER_TEMP/classes-race.log")" -eq 8
+          test "$(grep -c '^KIDS_CLASSES_OWNER_RACE case=' "$RUNNER_TEMP/classes-race.log")" -eq 36
+      - name: Verify native Classes fault rollback and transaction outcomes
+        env:
+          KIDS_TEST_HTTP_REPORT_PROFILE: '1'
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassesFaultHttpTest > "$RUNNER_TEMP/classes-fault-tests.txt"
+          cat "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_actual_class_and_trainer_batch_failures_roll_back_without_partial_rows' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_native_occurrence_and_trainer_unique_and_foreign_key_failures_are_not_success' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_actual_class_lock_timeout_deadlock_and_restoration_failures_are_not_retried' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_commit_acknowledgement_and_postcommit_session_failure_require_explicit_retry' "$RUNNER_TEMP/classes-fault-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesFaultHttpTest::test_real_precommit_connection_loss_never_reports_success_or_leaves_partial_rows' "$RUNNER_TEMP/classes-fault-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=ClassesFaultHttpTest | tee "$RUNNER_TEMP/classes-fault.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-fault.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-fault.log"
+      - name: Measure native Classes reads at three approved scales
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=test_measure_registered_class_reads_at_approved_scales > "$RUNNER_TEMP/classes-performance-tests.txt"
+          cat "$RUNNER_TEMP/classes-performance-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesPerformanceTest::test_measure_registered_class_reads_at_approved_scales' "$RUNNER_TEMP/classes-performance-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=test_measure_registered_class_reads_at_approved_scales | tee "$RUNNER_TEMP/classes-performance.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-performance.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-performance.log"
+          grep -Fq 'CLASSES_READ_PERF_ENV {"activities":20,"groups":100,"classes":5000' "$RUNNER_TEMP/classes-performance.log"
+          grep -Fq 'CLASSES_READ_PERF_ENV {"activities":100,"groups":250,"classes":25000' "$RUNNER_TEMP/classes-performance.log"
+          grep -Fq 'CLASSES_READ_PERF_ENV {"activities":200,"groups":500,"classes":100000' "$RUNNER_TEMP/classes-performance.log"
+          test "$(grep -c '^CLASSES_READ_PERF ' "$RUNNER_TEMP/classes-performance.log")" -eq 51
+          for case in actual-week actual-31-days actual-dense-middle actual-trainer-skew mixed-narrow mixed-wide expected-narrow expected-wide detail; do
+            test "$(grep '^CLASSES_READ_PERF ' "$RUNNER_TEMP/classes-performance.log" | grep -F "\"case\":\"$case\"" | grep -c '"samples":20')" -eq 3
+          done
+          grep '^CLASSES_READ_PERF ' "$RUNNER_TEMP/classes-performance.log" | grep -F '"case":"mixed-exact-cap"' | grep -Fq '"total":20000'
+          grep '^CLASSES_READ_PERF ' "$RUNNER_TEMP/classes-performance.log" | grep -F '"case":"mixed-cap-plus-one"' | grep -Fq '"total":null'
+      - name: Measure native Classes writes at three approved scales
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=test_measure_registered_class_writes_at_approved_scales > "$RUNNER_TEMP/classes-write-tests.txt"
+          cat "$RUNNER_TEMP/classes-write-tests.txt"
+          grep -Fq 'Tests\Feature\ClassesPerformanceTest::test_measure_registered_class_writes_at_approved_scales' "$RUNNER_TEMP/classes-write-tests.txt"
+          bash tests/Support/native-crash-run.sh php artisan test --filter=test_measure_registered_class_writes_at_approved_scales | tee "$RUNNER_TEMP/classes-write.log"
+          grep -Fxq 'NATIVE_CRASH_RESULT test_exit=0 cores=0 frame_failures=0' "$RUNNER_TEMP/classes-write.log"
+          grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/classes-write.log"
+          grep -Fq 'CLASSES_WRITE_PERF_ENV {"activities":20,"groups":100,"classes":5000' "$RUNNER_TEMP/classes-write.log"
+          grep -Fq 'CLASSES_WRITE_PERF_ENV {"activities":100,"groups":250,"classes":25000' "$RUNNER_TEMP/classes-write.log"
+          grep -Fq 'CLASSES_WRITE_PERF_ENV {"activities":200,"groups":500,"classes":100000' "$RUNNER_TEMP/classes-write.log"
+          test "$(grep -c '^CLASSES_WRITE_PERF ' "$RUNNER_TEMP/classes-write.log")" -eq 21
+          test "$(grep -c '^CLASSES_WRITE_PLANS ' "$RUNNER_TEMP/classes-write.log")" -eq 6
+          test "$(grep -c '^CLASSES_WRITE_CONTENTION ' "$RUNNER_TEMP/classes-write.log")" -eq 4
+          test "$(grep -c '^CLASSES_WRITE_MEMORY ' "$RUNNER_TEMP/classes-write.log")" -eq 32
+          test "$(grep -c '^CLASSES_WRITE_OWNER_WAIT ' "$RUNNER_TEMP/classes-write.log")" -eq 2
+          test "$(grep -c '^CLASSES_WRITE_TIMEOUT ' "$RUNNER_TEMP/classes-write.log")" -eq 2
+          test "$(grep -c '^CLASSES_WRITE_TIMEOUT_RETRY ' "$RUNNER_TEMP/classes-write.log")" -eq 1
+          for case in employee-stop contract-terminate; do
+            grep '^CLASSES_WRITE_OWNER_WAIT ' "$RUNNER_TEMP/classes-write.log" | grep -F "\"case\":\"$case\"" | grep -Fq '"manager_acquired":true'
+          done
+          for case in single sync; do
+            grep '^CLASSES_WRITE_TIMEOUT ' "$RUNNER_TEMP/classes-write.log" | grep -F "\"case\":\"$case\"" | grep -F '"mysql_code":1205' | grep -F '"failed_attempts":1' | grep -Fq '"manager_acquired":false'
+          done
+          grep '^CLASSES_WRITE_TIMEOUT_RETRY ' "$RUNNER_TEMP/classes-write.log" | grep -Fq '"created":18,"links":36'
+          test "$(grep '^CLASSES_WRITE_PLANS ' "$RUNNER_TEMP/classes-write.log" | grep -c '"locked_analyze":{"status":')" -eq 6
+          for case in single-new single-replay partial no-op late-rollback full mixed-versions; do
+            test "$(grep '^CLASSES_WRITE_PERF ' "$RUNNER_TEMP/classes-write.log" | grep -Fc "\"case\":\"$case\"")" -eq 3
+          done
+          for case in same-group separate-groups employee-stop contract-terminate; do
+            grep '^CLASSES_WRITE_CONTENTION ' "$RUNNER_TEMP/classes-write.log" | grep -Fq "\"case\":\"$case\""
+          done
+      - name: Verify Classes source and shared test harness formatting
+        run: |
+          set -euo pipefail
+          vendor/bin/pint --test -v Modules/Activities Modules/Identity Modules/Employees/app/Services tests/Feature/Classes*Test.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/IdentityScopeTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Support/UsersMeasuredCommit.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+      - name: Summarize safe Classes verification evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo '## Classes guarded verification'
+            echo 'See mandatory steps and their exit statuses for authoritative results. Missing evidence is not a pass.'
+            echo 'Only allowlisted synthetic counts, profile and outcome markers are summarized; no raw traces, payloads, SQL bindings, core dumps or environment files.'
+            for log in classes-transport classes-api classes-race classes-fault groups-boundary; do
+              echo "### $log"
+              if [[ -f "$RUNNER_TEMP/$log.log" ]]; then
+                echo '~~~text'
+                grep -E '^(HTTP_TRANSPORT_RESULT \{"passed":(true|false),"modes":[0-9]+\}|NATIVE_CRASH_RESULT test_exit=[0-9]+ cores=[0-9]+ frame_failures=[0-9]+|KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=[0-9]+|KIDS_CLASSES_SNAPSHOT case=classes-read-[a-z-]+ reader_connection=[0-9]+ writer_connection=[0-9]+ writer_committed_before_release=1 old_total=[0-9]+ new_total=[0-9]+|KIDS_CLASSES_RACE case=[a-z0-9-]+ first=(single|sync) second=(single|sync) first_connection=[0-9]+ second_connection=[0-9]+ barrier=before_link_insert waited=manager statuses=[0-9]+,[0-9]+|KIDS_CLASSES_OWNER_RACE case=[a-z0-9-]+ first_connection=[0-9]+ second_connection=[0-9]+ waited=manager statuses=[0-9]+,[0-9]+)$' "$RUNNER_TEMP/$log.log" || true
+                echo '~~~'
+              else
+                echo 'Not Run / log missing'
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

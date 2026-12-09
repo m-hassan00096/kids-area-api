@@ -32,13 +32,13 @@ class EmployeeProvisioningTest extends IdentityDatabaseTestCase
     {
         app(SeedIdentityCatalogueAction::class)->execute();
         $this->assertCount(10, EmployeesPermissions::keys());
-        $this->assertCount(48, PermissionCatalogue::keys());
+        $this->assertCount(52, PermissionCatalogue::keys());
         $this->assertEquals(PermissionCatalogue::definitions(), Permission::pluck('alias_name', 'name')->all());
         $manager = Role::findByName('manager', 'web');
         $reception = Role::findByName('reception', 'web');
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->keys($manager));
-        $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION], $this->keys($reception));
-        $this->assertSame(['activities.catalogue.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
+        $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION, ...ActivityPermissions::CLASS_RECEPTION], $this->keys($reception));
+        $this->assertSame(['activities.catalogue.v1', 'activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());
         $this->assertSame(0, DB::table('employees')->count());
         $this->assertSame(EmployeesActivation::targetEssential(), $this->applicable());
@@ -73,7 +73,7 @@ class EmployeeProvisioningTest extends IdentityDatabaseTestCase
         $this->assertSame(27, Permission::count());
         $this->assertSame(IdentityPermissions::ESSENTIAL, $this->applicable());
         app(SeedIdentityCatalogueAction::class)->execute();
-        $this->assertSame(48, Permission::count());
+        $this->assertSame(52, Permission::count());
         $this->assertSame($managerBefore, $this->keys($manager));
         $this->assertSame($receptionBefore, $this->keys($reception));
         $this->assertSame($customBefore, $this->keys($custom));

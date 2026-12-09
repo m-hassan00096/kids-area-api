@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Modules\Activities\Support\ActivityPermissions;
 use Modules\Employees\Support\EmployeesPermissions;
 use Modules\Identity\Actions\ProvisionActivityCatalogueAction;
+use Modules\Identity\Actions\ProvisionActivityGroupsCatalogueAction;
 use Modules\Identity\Actions\ProvisionCustomerCatalogueAction;
 use Modules\Identity\Actions\ProvisionEmployeesCatalogueAction;
+use Modules\Identity\Actions\ProvisionEmploymentContractsCatalogueAction;
 use Modules\Identity\Actions\ProvisionFamilyCatalogueAction;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Models\Permission;
@@ -33,10 +36,10 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
         $this->assertSame('ok', $first['code']);
         $this->assertSame('ok', $second['code']);
         $this->assertSame(2, Role::count());
-        $this->assertSame(48, Permission::count());
+        $this->assertSame(52, Permission::count());
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Role::findByName('manager', 'web')->permissions()->pluck('name')->all());
-        $this->assertEqualsCanonicalizing(['activities.groups.index', 'activities.groups.show', 'activities.index', 'activities.show', 'people.children.index', 'people.children.show', 'people.children.store', 'people.children.update', 'people.customers.show', 'people.customers.store', 'people.customers.update', 'people.guardians.update'], Role::findByName('reception', 'web')->permissions()->pluck('name')->all());
-        $this->assertSame(['activities.catalogue.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
+        $this->assertEqualsCanonicalizing(['activities.classes.index', 'activities.classes.show', 'activities.classes.store', 'activities.classes.synchronize', 'activities.groups.index', 'activities.groups.show', 'activities.index', 'activities.show', 'people.children.index', 'people.children.show', 'people.children.store', 'people.children.update', 'people.customers.show', 'people.customers.store', 'people.customers.update', 'people.guardians.update'], Role::findByName('reception', 'web')->permissions()->pluck('name')->all());
+        $this->assertSame(['activities.catalogue.v1', 'activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());
     }
 
@@ -344,6 +347,93 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
         }
     }
 
+    #[DataProvider('classProvisionContenders')]
+    public function test_overlapping_classes_provision_and_seed_serialize_once(string $contender): void
+    {
+        [$manager, $reception] = $this->legacyGroupsRoles();
+        $managerBefore = $this->grantKeys($manager);
+        $receptionBefore = $this->grantKeys($reception);
+        $this->assertSame([], array_values(array_intersect($managerBefore, ActivityPermissions::classKeys())));
+        [$first, $second] = $this->race(['mode' => 'classes-provision'], ['mode' => $contender]);
+        $this->assertTrue($first['applied']);
+        $this->assertSame('ok', $second['code']);
+        if ($contender === 'classes-provision') {
+            $this->assertFalse($second['applied']);
+        }
+        $this->assertEqualsCanonicalizing([...$managerBefore, ...ActivityPermissions::classKeys()], $this->grantKeys($manager));
+        $this->assertEqualsCanonicalizing([...$receptionBefore, ...ActivityPermissions::CLASS_RECEPTION], $this->grantKeys($reception));
+        $this->assertSame(1, DB::table('identity_feature_provisions')->where('feature_key', 'activities.classes.v1')->count());
+    }
+
+    public static function classProvisionContenders(): array
+    {
+        return [['classes-provision'], ['seed']];
+    }
+
+    private function legacyGroupsRoles(): array
+    {
+        [$manager, $reception, $founder] = $this->legacyEmployeesRoles();
+        $this->assertTrue(app(ProvisionEmployeesCatalogueAction::class)->execute());
+        $this->assertTrue(app(ProvisionEmploymentContractsCatalogueAction::class)->execute());
+        $this->assertTrue(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
+
+        return [$manager, $reception, $founder];
+    }
+
+    #[DataProvider('provisionOutcomes')]
+    public function test_classes_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted(bool $commit): void
+    {
+        [$manager] = $this->legacyGroupsRoles();
+        $barrier = sys_get_temp_dir().DIRECTORY_SEPARATOR.'identity-race-'.bin2hex(random_bytes(12));
+        $cache = sys_get_temp_dir().DIRECTORY_SEPARATOR.'identity-provision-cache-'.bin2hex(random_bytes(12));
+        $this->assertTrue(mkdir($cache, 0700));
+        $common = ['barrier' => $barrier, 'cache_directory' => $cache];
+        $probe = function () use ($common, $manager): array {
+            $process = $this->worker(['mode' => 'provision-cache-probe', 'permission' => 'activities.classes.store', 'hold' => false, 'target' => $manager->id] + $common);
+            $this->assertSame(0, $process->run());
+            $result = $this->event($process, 'result');
+            $this->assertNotNull($result);
+            $this->assertSame('ok', $result['code']);
+
+            return $result;
+        };
+        $writer = $this->worker(['mode' => 'classes-provision', 'hold' => true, 'fault_marker' => ! $commit] + $common);
+        try {
+            $warm = $probe();
+            $this->assertFalse($warm['cachedBefore']);
+            $this->assertTrue($warm['cachedAfter']);
+            $this->assertFalse($warm['granted']);
+            $writer->start();
+            $this->awaitEvent($writer, 'ready');
+            $this->awaitEvent($writer, 'held');
+            $during = $probe();
+            $this->assertFalse($during['cachedBefore'], 'Native grants must evict the old cache before commit.');
+            $this->assertTrue($during['cachedAfter']);
+            $this->assertFalse($during['granted'], 'Observer reads the old committed grant set during the transaction.');
+            file_put_contents($barrier, 'release');
+            $this->assertSame($commit ? 0 : 10, $writer->wait());
+            $outcome = $this->event($writer, 'result');
+            $this->assertSame($commit ? 'ok' : 'unexpected-query', $outcome['code']);
+            if (! $commit) {
+                $this->assertSame(1062, $outcome['native_code']);
+            }
+            $after = $probe();
+            $this->assertFalse($after['cachedBefore'], 'Post-outcome eviction removes independently repopulated old cache.');
+            $this->assertTrue($after['cachedAfter']);
+            $this->assertSame($commit, $after['granted']);
+            $this->assertSame($commit ? 7 : 6, DB::table('identity_feature_provisions')->count());
+        } finally {
+            file_put_contents($barrier, 'release');
+            if ($writer->isRunning()) {
+                $writer->stop(2);
+            }
+            unlink($barrier);
+            if (is_dir($cache) && ! is_link($cache)) {
+                File::deleteDirectory($cache);
+            }
+        }
+    }
+
     public static function provisionOutcomes(): array
     {
         return [[true], [false]];
@@ -564,7 +654,7 @@ class IdentityConcurrencyTest extends IdentityDatabaseTestCase
                 $contested = match ($mode) {
                     'seed' => str_starts_with($query, 'insert into roles'),
                     'unique' => str_starts_with($query, 'insert into users'),
-                    'access', 'bootstrap', 'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision' => str_contains($query, 'from roles') && str_contains($query, 'for update'),
+                    'access', 'bootstrap', 'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision' => str_contains($query, 'from roles') && str_contains($query, 'for update'),
                 };
                 if ($contested) {
                     $this->assertTrue($process->isRunning());

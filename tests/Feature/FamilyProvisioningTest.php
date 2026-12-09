@@ -51,13 +51,13 @@ class FamilyProvisioningTest extends IdentityDatabaseTestCase
             'people.children.index', 'people.children.show', 'people.children.store',
             'people.children.update', 'people.guardians.update',
         ], FamilyPermissions::RECEPTION);
-        $this->assertCount(48, PermissionCatalogue::keys());
+        $this->assertCount(52, PermissionCatalogue::keys());
         $this->assertEquals(PermissionCatalogue::definitions(), Permission::pluck('alias_name', 'name')->all());
         $manager = Role::findByName('manager', 'web');
         $reception = Role::findByName('reception', 'web');
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->keys($manager));
-        $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION], $this->keys($reception));
-        $this->assertSame(['activities.catalogue.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
+        $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION, ...ActivityPermissions::CLASS_RECEPTION], $this->keys($reception));
+        $this->assertSame(['activities.catalogue.v1', 'activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());
         $this->assertSame(0, DB::table('model_has_permissions')->count());
 
@@ -89,7 +89,7 @@ class FamilyProvisioningTest extends IdentityDatabaseTestCase
         $seed = app(SeedIdentityCatalogueAction::class);
         $seed->execute();
         $seed->execute();
-        $this->assertSame(48, Permission::count());
+        $this->assertSame(52, Permission::count());
         $this->assertSame($oldManager, $this->keys($manager));
         $this->assertSame($oldReception, $this->keys($reception));
         $this->assertSame($oldCustom, $this->keys($custom));
@@ -211,7 +211,7 @@ class FamilyProvisioningTest extends IdentityDatabaseTestCase
         $this->assertSame($before, $this->snapshot());
         $this->assertSame(0, DB::table('identity_feature_provisions')->count());
         app(SeedIdentityCatalogueAction::class)->execute();
-        $this->assertSame(6, DB::table('identity_feature_provisions')->count());
+        $this->assertSame(7, DB::table('identity_feature_provisions')->count());
     }
 
     public function test_lost_commit_acknowledgement_is_uncertain_and_never_replays_first_grant(): void

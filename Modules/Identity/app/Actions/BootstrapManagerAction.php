@@ -6,6 +6,7 @@ use App\Exceptions\BusinessException;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
+use Modules\Identity\Services\ActivitiesClassesActivation;
 use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\ActivityCatalogueGrants;
 use Modules\Identity\Services\CustomerCatalogueGrants;
@@ -32,6 +33,7 @@ final class BootstrapManagerAction
         private readonly EmployeesActivation $employeesActivation,
         private readonly EmploymentContractsActivation $contractsActivation,
         private readonly ActivitiesGroupsActivation $groupsActivation,
+        private readonly ActivitiesClassesActivation $classesActivation,
     ) {}
 
     public function execute(#[SensitiveParameter] array $credentials): User
@@ -101,7 +103,7 @@ final class BootstrapManagerAction
             || array_diff($ids, $granted) !== [] || array_diff($granted, $ids) !== []
             || ! $this->activityGrants->completed() || ! $this->customerGrants->completed() || ! $this->familyGrants->completed()
             || ! $this->employeesActivation->completed() || ! $this->contractsActivation->completed()
-            || ! $this->groupsActivation->completed()) {
+            || ! $this->groupsActivation->completed() || ! $this->classesActivation->completed()) {
             throw new BusinessException(__('identity.seed_prerequisites'), errorCode: 'IDENTITY_SEED_REQUIRED');
         }
     }

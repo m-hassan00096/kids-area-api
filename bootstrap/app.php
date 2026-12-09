@@ -31,8 +31,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->prependToPriorityList(AuthenticatesRequests::class, RequireStatefulBrowser::class);
         $middleware->redirectGuestsTo(static fn () => null);
-        $middleware->trimStrings(except: ['username', 'password', 'currentPassword', 'passwordConfirmation', fn (Request $request) => $request->is('api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/activities', 'api/v1/activities/*', 'api/v1/activity-groups', 'api/v1/activity-groups/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*', 'api/v1/selects')]);
-        $middleware->convertEmptyStringsToNull(except: [fn (Request $request) => $request->is('api/v1/auth/login', 'api/v1/profile/password', 'api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/activities', 'api/v1/activities/*', 'api/v1/activity-groups', 'api/v1/activity-groups/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*', 'api/v1/selects')]);
+        $middleware->trimStrings(except: ['username', 'password', 'currentPassword', 'passwordConfirmation', fn (Request $request) => $request->is('api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/activities', 'api/v1/activities/*', 'api/v1/activity-groups', 'api/v1/activity-groups/*', 'api/v1/activity-classes', 'api/v1/activity-classes/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*', 'api/v1/selects')]);
+        $middleware->convertEmptyStringsToNull(except: [fn (Request $request) => $request->is('api/v1/auth/login', 'api/v1/profile/password', 'api/v1/users', 'api/v1/users/*', 'api/v1/roles', 'api/v1/roles/*', 'api/v1/activities', 'api/v1/activities/*', 'api/v1/activity-groups', 'api/v1/activity-groups/*', 'api/v1/activity-classes', 'api/v1/activity-classes/*', 'api/v1/customers', 'api/v1/customers/*', 'api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*', 'api/v1/selects')]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Laravel normally ignores HttpException, including HTTP 503.
@@ -45,7 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(fn (Throwable $exception, Request $request) => ApiErrors::render($exception, $request));
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             $response->headers->set('X-Request-ID', RequestId::id($request));
-            if ($request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*')) {
+            if ($request->is('api/v1/children', 'api/v1/children/*', 'api/v1/guardians', 'api/v1/guardians/*', 'api/v1/jobs', 'api/v1/jobs/*', 'api/v1/employees', 'api/v1/employees/*', 'api/v1/activity-classes', 'api/v1/activity-classes/*', 'api/v1/activity-groups/*/synchronize')) {
                 $response->headers->set('Cache-Control', 'private, no-store');
             }
 

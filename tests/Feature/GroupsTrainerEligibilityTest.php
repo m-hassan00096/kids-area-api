@@ -102,6 +102,66 @@ class GroupsTrainerEligibilityTest extends IdentityDatabaseTestCase
         app(TrainerEligibility::class)->snapshotLocked([1], '2026-12-03');
     }
 
+    public function test_classes_require_only_finite_missing_dates_and_bound_contract_rows(): void
+    {
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $actor = DB::table('users')->insertGetId(['name' => 'Synthetic finite creator', 'username' => 'classes.trainer.creator', 'password' => 'synthetic-not-a-login']);
+        $job = DB::table('jobs')->insertGetId(['name' => 'Synthetic finite job']);
+        $ids = [];
+        foreach (['fixed', 'class', 'combined', 'inactive', 'shift', 'future', 'none'] as $name) {
+            $ids[$name] = DB::table('employees')->insertGetId([
+                'name' => 'Synthetic '.$name, 'job_id' => $job,
+                'attendance_type' => $name === 'shift' ? 1 : 2, 'is_active' => $name !== 'inactive',
+            ]);
+        }
+        $this->contract($actor, $ids['fixed'], 1, '2026-12-01', '2026-12-10');
+        $this->contract($actor, $ids['fixed'], 1, '2026-12-11', '2026-12-20');
+        $this->contract($actor, $ids['fixed'], 1, '2027-01-01', null);
+        $this->contract($actor, $ids['class'], 2, '2026-12-10', '2026-12-10');
+        $this->contract($actor, $ids['combined'], 3, '2026-12-03', null);
+        $this->contract($actor, $ids['inactive'], 1, '2026-12-03', null);
+        $this->contract($actor, $ids['shift'], 1, '2026-12-03', null);
+        $this->contract($actor, $ids['future'], 1, '2027-01-01', null);
+
+        $db = DB::connection();
+        $queries = [];
+        $db->beforeExecuting(static function (string $sql, array $bindings) use (&$queries): void {
+            if (str_contains($sql, 'employment_contracts') || str_contains($sql, 'from '.chr(96).'employees'.chr(96))) {
+                $queries[] = [strtolower($sql), $bindings];
+            }
+        });
+        $db->transaction(function () use ($ids, $db, &$queries): void {
+            app(IdentityMutex::class)->lock();
+            $db->table('employees')->whereIn('id', array_values($ids))->orderBy('id')->lockForUpdate()->get(['id']);
+            $queries = [];
+            $service = app(TrainerEligibility::class);
+            $this->assertSame([], $service->requireMissingDatesLocked([], '2026-12-03'));
+            $this->assertSame([], $queries);
+            $snapshot = $service->requireMissingDatesLocked([
+                $ids['combined'] => ['2026-12-12'], $ids['fixed'] => ['2026-12-10', '2026-12-11'], $ids['class'] => ['2026-12-10'],
+            ], '2026-12-03');
+            $this->assertCount(2, $queries);
+            $this->assertSame([$ids['fixed'], $ids['class'], $ids['combined'], '2026-12-10', '2026-12-12'], $queries[1][1]);
+            $this->assertStringContainsString('limit 6001', $queries[1][0]);
+            $this->assertSame([['from' => '2026-12-01', 'through' => '2026-12-20']], $snapshot[$ids['fixed']]['intervals']);
+            foreach (['inactive', 'shift'] as $name) {
+                $this->conflict(fn () => $service->requireMissingDatesLocked([$ids[$name] => ['2026-12-10']], '2026-12-03'), 'TRAINER_NOT_ELIGIBLE');
+            }
+            foreach (['fixed', 'class', 'future', 'none'] as $name) {
+                $this->conflict(fn () => $service->requireMissingDatesLocked([$ids[$name] => ['2026-12-21']], '2026-12-03'), 'TRAINER_CONTRACT_NOT_COVERED');
+            }
+            $this->assertSame([['from' => '2026-12-01', 'through' => '2026-12-20']], $service->snapshotLocked([$ids['fixed']], '2026-12-10', '2026-12-12', 2)[$ids['fixed']]['intervals']);
+            $this->conflict(fn () => $service->snapshotLocked([$ids['fixed']], '2026-12-10', '2026-12-12', 1), 'GROUP_GENERATION_LIMIT');
+            try {
+                $service->requireMissingDatesLocked([$ids['fixed'] => []], '2026-12-03');
+                $this->fail('Empty-date member accepted.');
+            } catch (LogicException $failure) {
+                $this->assertSame('Invalid required missing trainer dates.', $failure->getMessage());
+            }
+        }, 1);
+        $this->assertSame(0, $db->transactionLevel());
+    }
+
     private function contract(int $actor, int $employee, int $type, string $from, ?string $end): void
     {
         DB::table('employment_contracts')->insert([

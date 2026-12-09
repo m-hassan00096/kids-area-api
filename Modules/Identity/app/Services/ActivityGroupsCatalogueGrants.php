@@ -67,7 +67,7 @@ final class ActivityGroupsCatalogueGrants
 
         $managerBefore = $stored->where('role_id', $manager->id)->pluck('permission_id')->map(fn ($id) => (int) $id)->all();
         $receptionBefore = $stored->where('role_id', $reception->id)->pluck('permission_id')->map(fn ($id) => (int) $id)->all();
-        $priorKeys = array_values(array_diff($keys, ActivityPermissions::groupKeys()));
+        $priorKeys = array_values(array_diff($keys, ActivityPermissions::groupKeys(), ActivityPermissions::classKeys()));
         $priorIds = collect($priorKeys)->map(fn (string $key) => (int) $byName->get($key)->id)->all();
         if ($users->isEmpty()) {
             // Founder-less upgrade requires the previous Manager defaults and

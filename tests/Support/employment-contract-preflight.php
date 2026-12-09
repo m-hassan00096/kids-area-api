@@ -119,12 +119,13 @@ foreach ($parents as $parent) {
     requireContractPreflight($parent->type === 'bigint unsigned' && $parent->nullable === 'NO', 'Unexpected FK parent type.');
 }
 $providers = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
-requireContractPreflight(count(PermissionCatalogue::keys()) === 48
-    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::groupKeys())) === 43
-    && count(array_diff(PermissionCatalogue::keys(), EmployeesPermissions::contractKeys(), ActivityPermissions::groupKeys())) === 37
+requireContractPreflight(count(PermissionCatalogue::keys()) === 52
+    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::classKeys())) === 48
+    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43
+    && count(array_diff(PermissionCatalogue::keys(), EmployeesPermissions::contractKeys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 37
     && count(EmployeesPermissions::contractKeys()) === 6 && count($providers) === 20
     && isset($providers['compensationTypes'], $providers['contractStatuses'], $providers['groups'], $providers['activeGroups'], $providers['trainers'])
-    && count($app->make('router')->getRoutes()) === 57, 'Unexpected current F02 runtime inventory.');
+    && count($app->make('router')->getRoutes()) === 61, 'Unexpected current F03 runtime inventory.');
 $snapshot = static function () use ($db, $baselineTables): array {
     $state = [];
     foreach ($baselineTables as $table) {
@@ -141,7 +142,7 @@ $before = $snapshot();
 foreach ($baselineTables as $table) {
     requireContractPreflight($before[$table]['count'] === ($table === 'migrations' ? 15 : 0), 'Unexpected baseline rows.');
 }
-emitContractPreflight('CONTRACT_PREFLIGHT_BASELINE', ['migrations' => $expectedMigrations, 'tables' => $baselineTables, 'historicalRoutes' => 46, 'routes' => 57, 'definitions' => 37, 'currentDefinitions' => 48, 'historicalProviders' => 15, 'providers' => 20]);
+emitContractPreflight('CONTRACT_PREFLIGHT_BASELINE', ['migrations' => $expectedMigrations, 'tables' => $baselineTables, 'historicalRoutes' => 46, 'routes' => 61, 'definitions' => 37, 'currentDefinitions' => 52, 'historicalProviders' => 15, 'providers' => 20]);
 
 // Reviewed candidate DDL only; not a registered migration.
 $db->statement(<<<'SQL'

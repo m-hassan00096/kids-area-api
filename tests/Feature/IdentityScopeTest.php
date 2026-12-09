@@ -20,10 +20,10 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
         app(SeedIdentityCatalogueAction::class)->execute();
 
         $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
-        $this->assertSame(48, Permission::count());
+        $this->assertSame(52, Permission::count());
         $this->assertSame(21, DB::table('migrations')->count());
         $this->assertCount(9, EmployeesActivation::targetEssential());
-        $this->assertCount(57, Route::getRoutes());
+        $this->assertCount(61, Route::getRoutes());
         $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
         $this->assertCount(20, $registered);
         $this->assertEqualsCanonicalizing([
@@ -95,6 +95,9 @@ class IdentityScopeTest extends IdentityDatabaseTestCase
             'api/v1/activities/{activity}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
             'api/v1/activity-groups' => ['GET', 'HEAD', 'POST'],
             'api/v1/activity-groups/{group}' => ['GET', 'HEAD', 'PUT', 'DELETE'],
+            'api/v1/activity-classes' => ['GET', 'HEAD', 'POST'],
+            'api/v1/activity-groups/{group}/synchronize' => ['POST'],
+            'api/v1/activity-classes/{class}' => ['GET', 'HEAD'],
             'api/v1/customers' => ['POST'],
             'api/v1/customers/{customer}' => ['GET', 'HEAD', 'PUT'],
             'api/v1/children' => ['GET', 'HEAD', 'POST'],
