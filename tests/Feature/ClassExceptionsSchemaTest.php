@@ -59,7 +59,11 @@ class ClassExceptionsSchemaTest extends IdentityDatabaseTestCase
                 $this->assertSame(str_starts_with($index->name, 'ix_') ? 1 : 0, (int) $index->non_unique);
                 $this->assertNull($index->prefix_length);
             }
-            $this->assertSame($indexes[$table], $actualIndexes);
+            // Index-name order is not a schema invariant; column order within each index is.
+            $expectedIndexes = $indexes[$table];
+            ksort($expectedIndexes, SORT_STRING);
+            ksort($actualIndexes, SORT_STRING);
+            $this->assertSame($expectedIndexes, $actualIndexes);
             $actualChecks = DB::select("SELECT CONSTRAINT_NAME AS name, ENFORCED AS enforced FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=? AND CONSTRAINT_TYPE='CHECK' ORDER BY CONSTRAINT_NAME", [$table]);
             $this->assertSame($checks[$table], array_column($actualChecks, 'name'));
             foreach ($actualChecks as $check) {

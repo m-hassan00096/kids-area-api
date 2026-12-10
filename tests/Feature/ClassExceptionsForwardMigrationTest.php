@@ -55,6 +55,7 @@ class ClassExceptionsForwardMigrationTest extends IdentityDatabaseTestCase
                 sort($oldRows, SORT_STRING);
                 $this->assertSame($before[$table], $oldRows);
                 $this->assertSame(preg_replace('/ AUTO_INCREMENT=\d+/', '', $schema[$table]), preg_replace('/ AUTO_INCREMENT=\d+/', '', $this->ddl($table)));
+
                 continue;
             }
             $this->assertSame($before[$table], $this->rows($table), $table);
