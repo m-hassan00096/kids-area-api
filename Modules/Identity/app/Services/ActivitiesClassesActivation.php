@@ -32,7 +32,7 @@ final class ActivitiesClassesActivation
     public function assertPrerequisites(): void
     {
         $this->requireTransaction();
-        // Groups already verifies all five table signatures and the
+        // Groups verifies the exact legacy21/full25 Activities profile and
         // independent Employees and Employment Contracts prerequisites.
         $this->groups->requireCompleted();
     }
