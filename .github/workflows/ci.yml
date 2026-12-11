@@ -1363,6 +1363,8 @@ jobs:
           grep -Fq 'Tests\Feature\ClassExceptionsForwardMigrationTest::test_populated_pre_f04_baseline_is_preserved_by_forward_only_migrations' "$RUNNER_TEMP/f04-schema-tests.txt"
           grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_partial_forward_stages_fail_closed_and_complete_profiles_preserve_prior_readiness' "$RUNNER_TEMP/f04-schema-tests.txt"
           grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_full_profile_rejects_metadata_mismatch_without_cached_readiness' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_legacy_same_name_check_with_wrong_predicate_fails_closed' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_full_schema_allows_prior_fresh_seed_and_bootstrap_without_exception_marker' "$RUNNER_TEMP/f04-schema-tests.txt"
           php artisan test --filter='ClassExceptionsSchemaTest|ClassExceptionsForwardMigrationTest|ClassExceptionsSchemaProfileTest' | tee "$RUNNER_TEMP/f04-schema.log"
           grep -Fq 'F04_SCHEMA ' "$RUNNER_TEMP/f04-schema.log"
           grep -Fq 'F04_NATIVE_CONSTRAINTS ' "$RUNNER_TEMP/f04-schema.log"

@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Exceptions\BusinessException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Modules\Identity\Actions\BootstrapManagerAction;
 use Modules\Identity\Actions\SeedIdentityCatalogueAction;
 use Modules\Identity\Services\ActivitiesClassesActivation;
 use Modules\Identity\Services\ActivitiesClassSchemaProfile;
 use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\IdentityMutex;
+use Modules\Identity\Support\PermissionCatalogue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ClassExceptionFixtureMigrations;
 
@@ -41,6 +43,37 @@ class ClassExceptionsSchemaProfileTest extends IdentityDatabaseTestCase
         fwrite(STDOUT, 'F04_SCHEMA_PROFILE '.json_encode(['legacy21' => true, 'partialStagesRejected' => 3, 'full25BeforeMarker' => true, 'full25WithSyntheticMarker' => true], JSON_THROW_ON_ERROR).PHP_EOL);
     }
 
+    public function test_full_schema_allows_prior_fresh_seed_and_bootstrap_without_exception_marker(): void
+    {
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true, '--path' => ClassExceptionFixtureMigrations::EXCEPTIONS]), Artisan::output());
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertReady(ActivitiesClassSchemaProfile::FULL);
+        $founder = app(BootstrapManagerAction::class)->execute([
+            'name' => 'Synthetic founder',
+            'username' => 'Founder.F04.Profile',
+            'email' => null,
+            'phone' => null,
+            'password' => 'synthetic-founder-password',
+            'password_confirmation' => 'synthetic-founder-password',
+        ]);
+        $this->assertSame(1, (int) $founder->id);
+        $this->assertCount(52, PermissionCatalogue::keys());
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $founder->getAllPermissions()->pluck('name')->all());
+        $this->assertSame(0, DB::table('identity_feature_provisions')->where('feature_key', ActivitiesClassSchemaProfile::EXCEPTION_FEATURE_KEY)->count());
+        foreach (ClassExceptionFixtureMigrations::EXCEPTION_TABLES as $table) {
+            $this->assertSame(0, DB::table($table)->count());
+        }
+    }
+
+    public function test_legacy_same_name_check_with_wrong_predicate_fails_closed(): void
+    {
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertReady(ActivitiesClassSchemaProfile::LEGACY);
+        // Only the reviewed disposable fixture; preserve the name and enforcement.
+        DB::statement('ALTER TABLE activity_groups DROP CHECK chk_ag_capacity, ADD CONSTRAINT chk_ag_capacity CHECK (capacity IS NULL OR capacity>=0)');
+        $this->assertBlocked();
+    }
+
     public function test_legacy_schema_rejects_unapproved_column(): void
     {
         app(SeedIdentityCatalogueAction::class)->execute();
@@ -70,6 +103,7 @@ class ClassExceptionsSchemaProfileTest extends IdentityDatabaseTestCase
             'extra-index' => DB::statement('ALTER TABLE activity_class_command_receipts ADD INDEX ix_fixture_extra (context_id)'),
             'invisible-index' => DB::statement('ALTER TABLE activity_classes ALTER INDEX ix_ac_start_status INVISIBLE'),
             'unenforced-check' => DB::statement('ALTER TABLE activity_class_changes ALTER CHECK chk_acc_reason NOT ENFORCED'),
+            'wrong-check-predicate' => DB::statement('ALTER TABLE activity_classes DROP CHECK chk_ac_revision, ADD CONSTRAINT chk_ac_revision CHECK (revision BETWEEN 0 AND 9007199254740991)'),
             'unexpected-fk' => DB::statement('ALTER TABLE activity_class_command_receipts ADD CONSTRAINT fk_fixture_receipt_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE CASCADE'),
             'unknown-record' => DB::table('migrations')->insert(['migration' => '2026_12_09_000026_fixture_unknown', 'batch' => 99]),
             'wrong-record' => DB::table('migrations')->where('migration', ActivitiesClassSchemaProfile::EXCEPTION_MIGRATIONS[3])->update(['migration' => '2026_12_09_000025_fixture_mismatch']),
@@ -79,7 +113,7 @@ class ClassExceptionsSchemaProfileTest extends IdentityDatabaseTestCase
 
     public static function wrongProfiles(): array
     {
-        return array_map(static fn (string $problem): array => [$problem], ['wrong-default', 'extra-index', 'invisible-index', 'unenforced-check', 'unexpected-fk', 'unknown-record', 'wrong-record']);
+        return array_map(static fn (string $problem): array => [$problem], ['wrong-default', 'extra-index', 'invisible-index', 'unenforced-check', 'wrong-check-predicate', 'unexpected-fk', 'unknown-record', 'wrong-record']);
     }
 
     private function assertReady(string $expected): void

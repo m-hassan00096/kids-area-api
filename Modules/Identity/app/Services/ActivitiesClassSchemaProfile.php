@@ -199,15 +199,52 @@ final class ActivitiesClassSchemaProfile
         ],
     ];
 
+    // Exact server-rendered CHECK predicates from reviewed MySQL 8.0.46
+    // (CI #345). A same-name constraint with different logic is invalid.
+    // A different server serialization must be separately verified, never
+    // silently accepted by dropping parentheses, quotes or operators.
     private const CHECKS = [
-        'activity_class_change_trainers' => ['chk_acct_membership'],
-        'activity_class_changes' => ['chk_acc_after_interval', 'chk_acc_before_shape', 'chk_acc_compensation', 'chk_acc_operation', 'chk_acc_reason', 'chk_acc_revision', 'chk_acc_transition', 'chk_acc_unchanged_interval'],
-        'activity_class_command_receipts' => ['chk_accr_kind', 'chk_accr_operation', 'chk_accr_result', 'chk_accr_scope'],
+        'activity_class_change_trainers' => [
+            'chk_acct_membership' => '((`was_assigned` in (0,1)) and (`is_assigned` in (0,1)) and ((`was_assigned` = 1) or (`is_assigned` = 1)))',
+        ],
+        'activity_class_changes' => [
+            'chk_acc_after_interval' => '(`after_ends_at` > `after_starts_at`)',
+            'chk_acc_before_shape' => '(((`operation` = 1) and (`before_revision` is null) and (`before_starts_at` is null) and (`before_ends_at` is null) and (`before_status` is null)) or ((`operation` in (2,3,4)) and (`before_revision` is not null) and (`before_starts_at` is not null) and (`before_ends_at` is not null) and (`before_status` is not null) and (`before_status` = 0) and (`before_ends_at` > `before_starts_at`)))',
+            'chk_acc_compensation' => '(((`operation` = 4) and (`is_compensable` is not null) and (`is_compensable` in (0,1))) or ((`operation` in (1,2,3)) and (`is_compensable` is null)))',
+            'chk_acc_operation' => '(`operation` in (1,2,3,4))',
+            'chk_acc_reason' => '(char_length(`reason`) between 1 and 500)',
+            'chk_acc_revision' => '(((`operation` = 1) and (`before_revision` is null) and (`after_revision` = 1)) or ((`operation` in (2,3,4)) and (`before_revision` is not null) and (`before_revision` between 1 and 9007199254740990) and (`after_revision` between 2 and 9007199254740991) and (`after_revision` = (`before_revision` + 1))))',
+            'chk_acc_transition' => '(((`operation` = 4) and (`after_status` = 2)) or ((`operation` in (1,2,3)) and (`after_status` = 0)))',
+            'chk_acc_unchanged_interval' => '((`operation` not in (3,4)) or ((`before_starts_at` is not null) and (`before_ends_at` is not null) and (`before_starts_at` = `after_starts_at`) and (`before_ends_at` = `after_ends_at`)))',
+        ],
+        'activity_class_command_receipts' => [
+            'chk_accr_kind' => '(`target_is_exceptional` in (0,1))',
+            'chk_accr_operation' => '(`operation` in (1,2,3,4))',
+            'chk_accr_result' => '(((`operation` = 1) and (`target_is_exceptional` = 1) and (`result_class_id` is not null) and (`result_class_id` > 0)) or ((`operation` in (2,3,4)) and (`result_class_id` is null)))',
+            'chk_accr_scope' => '((`actor_user_id` > 0) and (`context_id` > 0))',
+        ],
         'activity_class_trainers' => [],
-        'activity_classes' => ['chk_ac_identity', 'chk_ac_revision', 'chk_ac_status', 'chk_ac_time', 'chk_ac_week'],
-        'activity_group_schedules' => ['chk_ags_day', 'chk_ags_period', 'chk_ags_times'],
-        'activity_group_trainers' => ['chk_agt_period'],
-        'activity_groups' => ['chk_ag_active', 'chk_ag_capacity', 'chk_ag_dates', 'chk_ag_name'],
+        'activity_classes' => [
+            'chk_ac_identity' => '(((`is_exceptional` = 0) and (`schedule_id` is not null) and (`slot_key` is not null) and (`occurrence_week` is not null)) or ((`is_exceptional` = 1) and (`schedule_id` is null) and (`slot_key` is null) and (`occurrence_week` is null)))',
+            'chk_ac_revision' => '(`revision` between 1 and 9007199254740991)',
+            'chk_ac_status' => '(`status` in (0,1,2))',
+            'chk_ac_time' => '(`ends_at` > `starts_at`)',
+            'chk_ac_week' => '((`occurrence_week` is null) or (dayofweek(`occurrence_week`) = 1))',
+        ],
+        'activity_group_schedules' => [
+            'chk_ags_day' => '(`day_of_week` between 0 and 6)',
+            'chk_ags_period' => '((`effective_to` is null) or (`effective_to` > `effective_from`))',
+            'chk_ags_times' => '((`start_time` >= _utf8mb4\\\'00:00:00\\\') and (`end_time` < _utf8mb4\\\'24:00:00\\\') and (`end_time` > `start_time`) and (second(`start_time`) = 0) and (second(`end_time`) = 0))',
+        ],
+        'activity_group_trainers' => [
+            'chk_agt_period' => '((`effective_to` is null) or (`effective_to` > `effective_from`))',
+        ],
+        'activity_groups' => [
+            'chk_ag_active' => '(`is_active` in (0,1))',
+            'chk_ag_capacity' => '((`capacity` is null) or (`capacity` > 0))',
+            'chk_ag_dates' => '((`end_date` is null) or (`end_date` >= `start_date`))',
+            'chk_ag_name' => '(char_length(trim(`name`)) > 0)',
+        ],
     ];
 
     private const FOREIGN_KEYS = [
@@ -352,7 +389,7 @@ final class ActivitiesClassSchemaProfile
     {
         $expected = [];
         foreach ($tables as $table) {
-            $checks = self::CHECKS[$table];
+            $checks = array_keys(self::CHECKS[$table]);
             if ($profile === self::LEGACY && $table === 'activity_classes') {
                 $checks = array_values(array_diff($checks, ['chk_ac_revision']));
             }
@@ -372,11 +409,18 @@ final class ActivitiesClassSchemaProfile
         }
 
         $actual = [];
-        $rows = DB::table('information_schema.TABLE_CONSTRAINTS')->useWritePdo()
-            ->whereRaw('CONSTRAINT_SCHEMA = DATABASE()')->whereIn('TABLE_NAME', $tables)
-            ->get(['TABLE_NAME as table_name', 'CONSTRAINT_NAME as name', 'CONSTRAINT_TYPE as kind', 'ENFORCED as enforced']);
+        $rows = DB::table('information_schema.TABLE_CONSTRAINTS as t')->useWritePdo()
+            ->leftJoin('information_schema.CHECK_CONSTRAINTS as c', function ($join): void {
+                $join->on('c.CONSTRAINT_SCHEMA', '=', 't.CONSTRAINT_SCHEMA')
+                    ->on('c.CONSTRAINT_NAME', '=', 't.CONSTRAINT_NAME')
+                    ->where('t.CONSTRAINT_TYPE', 'CHECK');
+            })
+            ->whereRaw('t.CONSTRAINT_SCHEMA = DATABASE()')->whereIn('t.TABLE_NAME', $tables)
+            ->get(['t.TABLE_NAME as table_name', 't.CONSTRAINT_NAME as name', 't.CONSTRAINT_TYPE as kind', 't.ENFORCED as enforced', 'c.CHECK_CLAUSE as clause']);
         foreach ($rows as $row) {
-            if ($row->kind === 'CHECK' && $row->enforced !== 'YES') {
+            if ($row->kind === 'CHECK' && ($row->enforced !== 'YES'
+                || ! isset(self::CHECKS[$row->table_name][$row->name])
+                || $row->clause !== self::CHECKS[$row->table_name][$row->name])) {
                 $this->invalid();
             }
             $actual[$row->table_name][] = $row->name.':'.$row->kind;
