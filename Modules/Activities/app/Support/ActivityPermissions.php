@@ -38,6 +38,18 @@ final class ActivityPermissions
         'activities.classes.synchronize',
     ];
 
+    public const EXCEPTION_CATALOGUE = [
+        'activities.classes.store_exceptional' => 'إضافة حصة نشاط استثنائية',
+        'activities.classes.reschedule' => 'تغيير موعد حصة النشاط',
+        'activities.classes.substitute' => 'تغيير مدربي حصة النشاط',
+        'activities.classes.cancel' => 'إلغاء حصة النشاط',
+    ];
+
+    public static function exceptionKeys(): array
+    {
+        return array_keys(self::EXCEPTION_CATALOGUE);
+    }
+
     public static function classKeys(): array
     {
         return array_keys(self::CLASS_CATALOGUE);

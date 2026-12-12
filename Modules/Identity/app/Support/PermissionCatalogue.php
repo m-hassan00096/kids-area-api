@@ -11,10 +11,16 @@ use Modules\People\Support\FamilyPermissions;
 
 final class PermissionCatalogue
 {
-    public static function definitions(): array
+    // Keep the legacy catalogue default until stage-aware seed and grant
+    // wiring is introduced. An explicit full profile includes F04.
+    public static function definitions(bool $includeClassExceptions = false): array
     {
         $definitions = [];
-        foreach ([IdentityPermissions::CATALOGUE, ActivityPermissions::CATALOGUE, CustomerPermissions::CATALOGUE, FamilyPermissions::CATALOGUE, EmployeesPermissions::CATALOGUE, EmployeesPermissions::CONTRACT_CATALOGUE, ActivityPermissions::GROUP_CATALOGUE, ActivityPermissions::CLASS_CATALOGUE] as $catalogue) {
+        $catalogues = [IdentityPermissions::CATALOGUE, ActivityPermissions::CATALOGUE, CustomerPermissions::CATALOGUE, FamilyPermissions::CATALOGUE, EmployeesPermissions::CATALOGUE, EmployeesPermissions::CONTRACT_CATALOGUE, ActivityPermissions::GROUP_CATALOGUE, ActivityPermissions::CLASS_CATALOGUE];
+        if ($includeClassExceptions) {
+            $catalogues[] = ActivityPermissions::EXCEPTION_CATALOGUE;
+        }
+        foreach ($catalogues as $catalogue) {
             if (array_intersect_key($definitions, $catalogue) !== []) {
                 throw new LogicException('Duplicate permission catalogue key.');
             }
@@ -24,9 +30,9 @@ final class PermissionCatalogue
         return $definitions;
     }
 
-    public static function keys(): array
+    public static function keys(bool $includeClassExceptions = false): array
     {
-        return array_keys(self::definitions());
+        return array_keys(self::definitions($includeClassExceptions));
     }
 
     // The alias is a fixed internal SQL identifier supplied only by our queries.

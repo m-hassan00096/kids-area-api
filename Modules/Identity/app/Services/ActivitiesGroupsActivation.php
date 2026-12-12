@@ -28,7 +28,7 @@ final class ActivitiesGroupsActivation
     }
 
     // Called under the permanent Manager mutex in the caller-owned transaction.
-    public function completed(): bool
+    public function completed(?string $requiredProfile = null): bool
     {
         $this->requireTransaction();
         $marker = DB::table('identity_feature_provisions')->where('feature_key', self::FEATURE_KEY)->lockForUpdate()->first();
@@ -38,36 +38,36 @@ final class ActivitiesGroupsActivation
         if ($marker->feature_key !== self::FEATURE_KEY) {
             $this->invalid();
         }
-        $this->assertPrerequisites();
+        $this->assertPrerequisites($requiredProfile);
 
         return true;
     }
 
-    public function assertPrerequisites(): void
+    public function assertPrerequisites(?string $requiredProfile = null): void
     {
         $this->requireTransaction();
         $this->contracts->requireCompleted();
-        if (! $this->schemaPresent(locked: true)) {
+        if (! $this->schemaPresent(locked: true, requiredProfile: $requiredProfile)) {
             $this->invalid();
         }
     }
 
-    public function requireCompleted(): void
+    public function requireCompleted(?string $requiredProfile = null): void
     {
-        if (! $this->completed()) {
+        if (! $this->completed($requiredProfile)) {
             $this->invalid();
         }
     }
 
     // Call after capability admission and before reading feature data.
     // A corrupt recorded activation fails closed; use the primary.
-    public function readyForRead(): bool
+    public function readyForRead(?string $requiredProfile = null): bool
     {
         $marker = DB::table('identity_feature_provisions')->useWritePdo()->where('feature_key', self::FEATURE_KEY)->first();
         if ($marker === null) {
             return false;
         }
-        if ($marker->feature_key !== self::FEATURE_KEY || ! $this->schemaPresent(locked: false)) {
+        if ($marker->feature_key !== self::FEATURE_KEY || ! $this->schemaPresent(locked: false, requiredProfile: $requiredProfile)) {
             $this->invalid();
         }
         $this->contracts->requireReadyForRead();
@@ -75,9 +75,9 @@ final class ActivitiesGroupsActivation
         return true;
     }
 
-    public function requireReadyForRead(): void
+    public function requireReadyForRead(?string $requiredProfile = null): void
     {
-        if (! $this->readyForRead()) {
+        if (! $this->readyForRead($requiredProfile)) {
             $this->invalid();
         }
     }
@@ -105,9 +105,11 @@ final class ActivitiesGroupsActivation
         return $profile;
     }
 
-    private function schemaPresent(bool $locked): bool
+    private function schemaPresent(bool $locked, ?string $requiredProfile): bool
     {
-        return $this->schema->detect($locked) !== null;
+        $profile = $this->schema->detect($locked);
+
+        return $profile !== null && ($requiredProfile === null || $profile === $requiredProfile);
     }
 
     private function requireTransaction(): void

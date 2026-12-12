@@ -1372,6 +1372,16 @@ jobs:
           grep -Fq 'F04_SCHEMA_PROFILE ' "$RUNNER_TEMP/f04-schema.log"
           grep -Fq 'F04_PROFILE_CHECK_CLAUSES ' "$RUNNER_TEMP/f04-schema.log"
           vendor/bin/pint --test Modules/Activities/database/migrations tests/Support/ClassExceptionFixtureMigrations.php tests/Feature/IdentityDatabaseTestCase.php tests/Feature/ClassExceptionsSchemaTest.php tests/Feature/ClassExceptionsForwardMigrationTest.php tests/Feature/ClassExceptionsSchemaProfileTest.php Modules/Identity/app/Services/ActivitiesClassSchemaProfile.php Modules/Identity/app/Services/ActivitiesGroupsActivation.php Modules/Identity/app/Services/ActivitiesClassesActivation.php tests/Support/authentication-router.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/UsersManagementSchemaTest.php
+      - name: Verify independent F04 permission definitions and staged activation
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter='ClassExceptionsPermissionDefinitionsTest|ClassExceptionsActivationTest' > "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsPermissionDefinitionsTest::test_four_independent_exception_definitions_extend_only_the_full_catalogue' "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsActivationTest::test_legacy_and_full_profiles_require_the_independent_marker_and_prior_chain' "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsActivationTest::test_marker_on_legacy_or_partial_schema_fails_closed' "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsActivationTest::test_locked_readiness_requires_a_caller_owned_transaction' "$RUNNER_TEMP/f04-activation-tests.txt"
+          php artisan test --filter='ClassExceptionsPermissionDefinitionsTest|ClassExceptionsActivationTest'
+          vendor/bin/pint --test Modules/Activities/app/Support/ActivityPermissions.php Modules/Identity/app/Support/PermissionCatalogue.php Modules/Identity/app/Services/ActivitiesClassExceptionsActivation.php tests/Feature/ClassExceptionsPermissionDefinitionsTest.php tests/Feature/ClassExceptionsActivationTest.php
       - name: Verify independent native HTTP transport
         run: |
           set -euo pipefail
