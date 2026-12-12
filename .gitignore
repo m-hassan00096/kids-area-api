@@ -9,6 +9,8 @@
 /.vscode/
 /auth.json
 /vendor/
+/tools/pint/vendor/
+/tools/pint/auth.json
 /node_modules/
 /public/build/
 /public/hot

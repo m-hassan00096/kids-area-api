@@ -34,7 +34,7 @@ This document specifies **how PHP code is organized and written** across Kids Ar
 | Operating language | Arabic (`ar`) for system-owned messages and labels; future-language ready |
 | Currency | EGP; exact decimal money operations, no floating-point money accounting |
 | Test framework | **PHPUnit**: Feature and focused Unit/Integration tests |
-| Formatter | **Laravel Pint** |
+| Formatter | **Laravel Pint** in a separately locked development-only PHP 8.3 environment; application and PHPUnit remain PHP 8.2 |
 | CI | **GitHub Actions** on PRs targeting `develop`, with PHPUnit/MySQL 8 and Pint check as required checks |
 | Hosting | Shared Hosting / cPanel; avoid dependencies on long-running worker processes |
 
@@ -308,7 +308,7 @@ Expected business failures should throw focused business exceptions (or a shared
 - Use independent fixtures/factories; tests must not rely on execution order or production data.
 - Run **MySQL 8** for tests where locks, foreign keys, transactions, uniqueness or concurrency matter. SQLite is **not evidence** of MySQL locking correctness.
 - Add a regression test when fixing a business-rule or security bug.
-- Use `vendor/bin/pint --test` as a **required, non-mutating CI formatting check**. Developers may run `vendor/bin/pint` locally to fix formatting.
+- Use `bash tools/pint/run.sh --test` as a **required, non-mutating CI formatting check**. Install the separately locked Pint dependencies with actual PHP 8.3. The wrapper invokes `php8.3` explicitly and rejects any other minor version; Laravel and PHPUnit keep PHP 8.2. Developers may omit `--test` locally to fix formatting. Validate, install, verify platform requirements and run `composer audit --locked` for **both** independent locks; never bypass either audit or platform checks. This development-only separation was approved on 2026-12-12; no PHP 8.3 hosting requirement.
 - GitHub Actions must run relevant PHPUnit tests using MySQL 8 and Pint for PRs **targeting `develop`**. **Both must pass** before merge; enforce through a branch-protection/ruleset when configured.
 - A green test report can only be claimed for checks **actually executed**. Do not treat an unconfigured workflow or an unexecuted test as passed.
 - Static analysis tools may be evaluated later; **PHPStan/Rector or similar tools are not compulsory in V1** without a separate decision.
@@ -316,9 +316,19 @@ Expected business failures should throw focused business exceptions (or a shared
 Sample local commands (once the Laravel project and dependencies actually exist):
 
 ```bash
+# Application PHP 8.2
+composer validate --strict
+composer install
+composer check-platform-reqs
+composer audit --locked
 php artisan test
-vendor/bin/pint --test
-# Developers may use: vendor/bin/pint
+# Tool PHP 8.3; use the actual installed PHP 8.3 binary and Composer path
+php8.3 "$(command -v composer)" --working-dir=tools/pint --no-plugins validate --strict
+php8.3 "$(command -v composer)" --working-dir=tools/pint --no-plugins install --no-scripts
+php8.3 "$(command -v composer)" --working-dir=tools/pint --no-plugins check-platform-reqs
+php8.3 "$(command -v composer)" --working-dir=tools/pint --no-plugins audit --locked
+bash tools/pint/run.sh --test
+# Developers may use: bash tools/pint/run.sh
 ```
 
 ## 11. Security, Arabic Localization, Logging & Audit
