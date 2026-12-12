@@ -133,7 +133,7 @@ class RolesPerformanceTest extends AuthenticationHttpTestCase
             $options = $selects->json()['data'];
             $this->assertSame(array_values(array_map(static fn ($role) => ['value' => $role['roleId'], 'label' => $role['name']], array_filter($roleFixtures, static fn ($role) => $role['isActive']))), $options[0]['options']);
             $this->assertSame(array_values(array_map(static fn ($role) => ['value' => $role['roleId'], 'label' => $role['name']], $roleFixtures)), $options[1]['options']);
-            $this->assertCount(count(PermissionCatalogue::keys()), $options[2]['options']);
+            $this->assertCount(count(PermissionCatalogue::keys(includeClassExceptions: false)), $options[2]['options']);
             $this->emit('ROLES_SELECT_PERF', ['roles' => $roles, 'users' => $users, 'options' => array_map(static fn ($item) => count($item['options']), $options),
                 'provider_selects' => 3, 'response_bytes' => strlen($selects->body), 'http_ms' => round((hrtime(true) - $start) / 1000000, 3)]);
         }
