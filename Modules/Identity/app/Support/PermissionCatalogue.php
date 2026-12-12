@@ -35,11 +35,19 @@ final class PermissionCatalogue
         return array_keys(self::definitions($includeClassExceptions));
     }
 
+    // Earlier provisioning stages accept either exact historical definitions
+    // or the full definitions-only upgrade. Their callers still validate
+    // every name, guard, alias and count against this selected inventory.
+    public static function keysForPriorProvisioning(int $definitionCount): array
+    {
+        return self::keys(includeClassExceptions: $definitionCount === count(self::keys(includeClassExceptions: true)));
+    }
+
     // The alias is a fixed internal SQL identifier supplied only by our queries.
     // Both indexed candidates and exact binary membership are required.
     public static function constrain(Builder $query): Builder
     {
-        $keys = self::keys();
+        $keys = self::keys(includeClassExceptions: true);
         $placeholders = implode(', ', array_fill(0, count($keys), '?'));
 
         return $query->where('p.guard_name', 'web')->whereRaw('BINARY p.guard_name = ?', ['web'])

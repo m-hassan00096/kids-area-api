@@ -33,7 +33,7 @@ final class ActivityGroupsCatalogueGrants
             || $manager->id === $reception->id) {
             $this->invalid();
         }
-        $keys = PermissionCatalogue::keys();
+        $keys = PermissionCatalogue::keysForPriorProvisioning($definitions->count());
         if ($definitions->count() !== count($keys)
             || $definitions->contains(fn (Permission $permission) => $permission->guard_name !== 'web'
                 || ! in_array($permission->name, $keys, true)
@@ -67,7 +67,7 @@ final class ActivityGroupsCatalogueGrants
 
         $managerBefore = $stored->where('role_id', $manager->id)->pluck('permission_id')->map(fn ($id) => (int) $id)->all();
         $receptionBefore = $stored->where('role_id', $reception->id)->pluck('permission_id')->map(fn ($id) => (int) $id)->all();
-        $priorKeys = array_values(array_diff($keys, ActivityPermissions::groupKeys(), ActivityPermissions::classKeys()));
+        $priorKeys = array_values(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys()));
         $priorIds = collect($priorKeys)->map(fn (string $key) => (int) $byName->get($key)->id)->all();
         if ($users->isEmpty()) {
             // Founder-less upgrade requires the previous Manager defaults and
@@ -84,7 +84,8 @@ final class ActivityGroupsCatalogueGrants
             if ($fresh) {
                 $priorReception = [...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION];
                 $receptionIds = collect($priorReception)->map(fn (string $key) => (int) $byName->get($key)->id)->all();
-                if (array_diff($validIds, $managerBefore) !== [] || array_diff($managerBefore, $validIds) !== []
+                $freshManagerIds = collect(PermissionCatalogue::keys(includeClassExceptions: false))->map(fn (string $key) => (int) $byName->get($key)->id)->all();
+                if (array_diff($freshManagerIds, $managerBefore) !== [] || array_diff($managerBefore, $freshManagerIds) !== []
                     || array_diff($receptionIds, $receptionBefore) !== [] || array_diff($receptionBefore, $receptionIds) !== []) {
                     $this->invalid();
                 }

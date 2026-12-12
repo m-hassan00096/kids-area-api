@@ -1364,7 +1364,7 @@ jobs:
           grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_partial_forward_stages_fail_closed_and_complete_profiles_preserve_prior_readiness' "$RUNNER_TEMP/f04-schema-tests.txt"
           grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_full_profile_rejects_metadata_mismatch_without_cached_readiness' "$RUNNER_TEMP/f04-schema-tests.txt"
           grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_legacy_same_name_check_with_wrong_predicate_fails_closed' "$RUNNER_TEMP/f04-schema-tests.txt"
-          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_full_schema_allows_prior_fresh_seed_and_bootstrap_without_exception_marker' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_full_schema_preserves_prior_bootstrap_and_readiness_without_exception_marker' "$RUNNER_TEMP/f04-schema-tests.txt"
           php artisan test --filter='ClassExceptionsSchemaTest|ClassExceptionsForwardMigrationTest|ClassExceptionsSchemaProfileTest' | tee "$RUNNER_TEMP/f04-schema.log"
           grep -Fq 'F04_SCHEMA ' "$RUNNER_TEMP/f04-schema.log"
           grep -Fq 'F04_NATIVE_CONSTRAINTS ' "$RUNNER_TEMP/f04-schema.log"
@@ -1382,6 +1382,18 @@ jobs:
           grep -Fq 'Tests\Feature\ClassExceptionsActivationTest::test_locked_readiness_requires_a_caller_owned_transaction' "$RUNNER_TEMP/f04-activation-tests.txt"
           php artisan test --filter='ClassExceptionsPermissionDefinitionsTest|ClassExceptionsActivationTest'
           vendor/bin/pint --test Modules/Activities/app/Support/ActivityPermissions.php Modules/Identity/app/Support/PermissionCatalogue.php Modules/Identity/app/Services/ActivitiesClassExceptionsActivation.php tests/Feature/ClassExceptionsPermissionDefinitionsTest.php tests/Feature/ClassExceptionsActivationTest.php
+      - name: Verify guarded F04 additive provisioning and bootstrap
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassExceptionsProvisioningTest > "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_full_fresh_seed_and_bootstrap_add_only_four_manager_defaults' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_upgrade_adds_missing_manager_grants_only_and_never_regrants' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_founderless_upgrade_requires_reviewed_provision_before_bootstrap' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_native_marker_rejection_rolls_back_four_grants_and_cache' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_invalid_prerequisites_leave_grants_and_marker_unchanged' "$RUNNER_TEMP/f04-provision-tests.txt"
+          php artisan test --filter=ClassExceptionsProvisioningTest
+          vendor/bin/pint --test Modules/Identity/app/Actions/SeedIdentityCatalogueAction.php Modules/Identity/app/Actions/BootstrapManagerAction.php Modules/Identity/app/Actions/ProvisionActivityClassExceptionsCatalogueAction.php Modules/Identity/app/Services/ActivityClassExceptionsCatalogueGrants.php Modules/Identity/app/Services/ActivityCatalogueGrants.php Modules/Identity/app/Services/CustomerCatalogueGrants.php Modules/Identity/app/Services/FamilyCatalogueGrants.php Modules/Identity/app/Services/EmployeesCatalogueGrants.php Modules/Identity/app/Services/EmploymentContractsCatalogueGrants.php Modules/Identity/app/Services/ActivityGroupsCatalogueGrants.php Modules/Identity/app/Services/ActivityClassesCatalogueGrants.php Modules/Identity/app/Console/ProvisionActivityClassExceptionsCatalogueCommand.php Modules/Identity/app/Providers/IdentityServiceProvider.php Modules/Identity/app/Support/PermissionCatalogue.php Modules/Identity/app/Services/RoleMutationData.php Modules/Identity/app/Http/Requests/RoleMutationRequest.php lang/ar/identity.php tests/Feature/ClassExceptionsProvisioningTest.php
       - name: Verify independent native HTTP transport
         run: |
           set -euo pipefail

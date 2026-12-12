@@ -43,11 +43,10 @@ class ClassExceptionsSchemaProfileTest extends IdentityDatabaseTestCase
         fwrite(STDOUT, 'F04_SCHEMA_PROFILE '.json_encode(['legacy21' => true, 'partialStagesRejected' => 3, 'full25BeforeMarker' => true, 'full25WithSyntheticMarker' => true], JSON_THROW_ON_ERROR).PHP_EOL);
     }
 
-    public function test_full_schema_allows_prior_fresh_seed_and_bootstrap_without_exception_marker(): void
+    public function test_full_schema_preserves_prior_bootstrap_and_readiness_without_exception_marker(): void
     {
-        $this->assertSame(0, Artisan::call('migrate', ['--force' => true, '--path' => ClassExceptionFixtureMigrations::EXCEPTIONS]), Artisan::output());
         app(SeedIdentityCatalogueAction::class)->execute();
-        $this->assertReady(ActivitiesClassSchemaProfile::FULL);
+        $this->assertReady(ActivitiesClassSchemaProfile::LEGACY);
         $founder = app(BootstrapManagerAction::class)->execute([
             'name' => 'Synthetic founder',
             'username' => 'Founder.F04.Profile',
@@ -57,8 +56,13 @@ class ClassExceptionsSchemaProfileTest extends IdentityDatabaseTestCase
             'password_confirmation' => 'synthetic-founder-password',
         ]);
         $this->assertSame(1, (int) $founder->id);
-        $this->assertCount(52, PermissionCatalogue::keys());
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $founder->getAllPermissions()->pluck('name')->all());
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true, '--path' => ClassExceptionFixtureMigrations::EXCEPTIONS]), Artisan::output());
+        app(SeedIdentityCatalogueAction::class)->execute();
+        $this->assertReady(ActivitiesClassSchemaProfile::FULL);
+        $this->assertCount(52, PermissionCatalogue::keys(includeClassExceptions: false));
+        $this->assertCount(56, PermissionCatalogue::keys(includeClassExceptions: true));
+        $this->assertSame(56, DB::table('permissions')->count());
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $founder->fresh()->getAllPermissions()->pluck('name')->all());
         $this->assertSame(0, DB::table('identity_feature_provisions')->where('feature_key', ActivitiesClassSchemaProfile::EXCEPTION_FEATURE_KEY)->count());
         foreach (ClassExceptionFixtureMigrations::EXCEPTION_TABLES as $table) {
             $this->assertSame(0, DB::table($table)->count());
