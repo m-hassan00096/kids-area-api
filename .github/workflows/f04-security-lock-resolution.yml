@@ -50,7 +50,7 @@ jobs:
           php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
           cp composer.json "$RUNNER_TEMP/root-before.json"
           cp composer.lock "$RUNNER_TEMP/root-before.lock"
-          composer remove --dev laravel/pint --no-install --no-scripts --minimal-changes --no-interaction --prefer-dist --no-progress
+          composer remove --dev laravel/pint --no-install --no-scripts --minimal-changes --no-interaction --no-progress
           composer validate --strict
           composer install --no-scripts --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
