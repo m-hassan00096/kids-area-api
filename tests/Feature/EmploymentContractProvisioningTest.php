@@ -44,11 +44,11 @@ class EmploymentContractProvisioningTest extends IdentityDatabaseTestCase
             'employees.contracts.index', 'employees.contracts.show', 'employees.contracts.store',
             'employees.contracts.update', 'employees.contracts.delete', 'employees.contracts.terminate',
         ], EmployeesPermissions::contractKeys());
-        $this->assertCount(52, PermissionCatalogue::keys());
-        $this->assertEquals(PermissionCatalogue::definitions(), Permission::pluck('alias_name', 'name')->all());
+        $this->assertCount(52, PermissionCatalogue::keys(includeClassExceptions: false));
+        $this->assertEquals(PermissionCatalogue::definitions(includeClassExceptions: false), Permission::pluck('alias_name', 'name')->all());
         $manager = Role::findByName('manager', 'web');
         $reception = Role::findByName('reception', 'web');
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->keys($manager));
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $this->keys($manager));
         $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION, ...ActivityPermissions::CLASS_RECEPTION], $this->keys($reception));
         $this->assertSame(['activities.catalogue.v1', 'activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());
@@ -61,7 +61,7 @@ class EmploymentContractProvisioningTest extends IdentityDatabaseTestCase
         $this->assertSame($before, $this->fingerprint());
         $founder = $this->bootstrap();
         $this->assertSame(1, (int) $founder->id);
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $founder->getAllPermissions()->pluck('name')->all());
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $founder->getAllPermissions()->pluck('name')->all());
     }
 
     public function test_upgrade_adds_six_only_and_never_restores_revoked_grants(): void
@@ -122,14 +122,14 @@ class EmploymentContractProvisioningTest extends IdentityDatabaseTestCase
         }
         $this->assertSame(0, User::count());
         $this->assertTrue(app(ProvisionEmploymentContractsCatalogueAction::class)->execute());
-        $this->assertEqualsCanonicalizing(array_diff(PermissionCatalogue::keys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys()), $this->keys($manager));
+        $this->assertEqualsCanonicalizing(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys()), $this->keys($manager));
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $this->bootstrap());
         $this->assertTrue(app(ProvisionActivityGroupsCatalogueAction::class)->execute());
-        $this->assertEqualsCanonicalizing(array_diff(PermissionCatalogue::keys(), ActivityPermissions::classKeys()), $this->keys($manager));
+        $this->assertEqualsCanonicalizing(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::classKeys()), $this->keys($manager));
         $this->refuse('IDENTITY_SEED_REQUIRED', fn () => $this->bootstrap());
         $this->assertSame(0, User::count());
         $this->assertTrue(app(ProvisionActivityClassesCatalogueAction::class)->execute());
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->keys($manager));
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $this->keys($manager));
         $this->assertSame(1, (int) $this->bootstrap()->id);
     }
 

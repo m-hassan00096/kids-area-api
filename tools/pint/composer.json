@@ -1,0 +1,18 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "kids-area/pint-tooling",
+    "type": "project",
+    "description": "Isolated development-only Laravel Pint formatter",
+    "license": "proprietary",
+    "require": {
+        "php": "~8.3.0",
+        "laravel/pint": "^1.32.2"
+    },
+    "config": {
+        "allow-plugins": false,
+        "preferred-install": "dist",
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

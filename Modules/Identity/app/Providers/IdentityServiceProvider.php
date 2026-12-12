@@ -8,6 +8,7 @@ use Laravel\Sanctum\Sanctum;
 use Modules\Identity\Console\BootstrapManagerCommand;
 use Modules\Identity\Console\ProvisionActivityCatalogueCommand;
 use Modules\Identity\Console\ProvisionActivityClassesCatalogueCommand;
+use Modules\Identity\Console\ProvisionActivityClassExceptionsCatalogueCommand;
 use Modules\Identity\Console\ProvisionActivityGroupsCatalogueCommand;
 use Modules\Identity\Console\ProvisionCustomerCatalogueCommand;
 use Modules\Identity\Console\ProvisionEmployeesCatalogueCommand;
@@ -29,7 +30,7 @@ class IdentityServiceProvider extends ServiceProvider
         $registry->register('permissions', new PermissionOptionsProvider);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([BootstrapManagerCommand::class, ProvisionActivityCatalogueCommand::class, ProvisionCustomerCatalogueCommand::class, ProvisionFamilyCatalogueCommand::class, ProvisionEmployeesCatalogueCommand::class, ProvisionEmploymentContractsCatalogueCommand::class, ProvisionActivityGroupsCatalogueCommand::class, ProvisionActivityClassesCatalogueCommand::class]);
+            $this->commands([BootstrapManagerCommand::class, ProvisionActivityCatalogueCommand::class, ProvisionCustomerCatalogueCommand::class, ProvisionFamilyCatalogueCommand::class, ProvisionEmployeesCatalogueCommand::class, ProvisionEmploymentContractsCatalogueCommand::class, ProvisionActivityGroupsCatalogueCommand::class, ProvisionActivityClassesCatalogueCommand::class, ProvisionActivityClassExceptionsCatalogueCommand::class]);
         }
     }
 }

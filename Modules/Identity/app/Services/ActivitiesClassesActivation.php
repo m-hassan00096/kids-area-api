@@ -13,7 +13,7 @@ final class ActivitiesClassesActivation
     public function __construct(private readonly ActivitiesGroupsActivation $groups) {}
 
     // The caller owns the outer Identity transaction and permanent Manager lock.
-    public function completed(): bool
+    public function completed(?string $requiredProfile = null): bool
     {
         $this->requireTransaction();
         $marker = DB::table('identity_feature_provisions')->useWritePdo()
@@ -24,29 +24,29 @@ final class ActivitiesClassesActivation
         if ($marker->feature_key !== self::FEATURE_KEY) {
             $this->invalid();
         }
-        $this->assertPrerequisites();
+        $this->assertPrerequisites($requiredProfile);
 
         return true;
     }
 
-    public function assertPrerequisites(): void
+    public function assertPrerequisites(?string $requiredProfile = null): void
     {
         $this->requireTransaction();
-        // Groups already verifies all five table signatures and the
+        // Groups verifies the exact legacy21/full25 Activities profile and
         // independent Employees and Employment Contracts prerequisites.
-        $this->groups->requireCompleted();
+        $this->groups->requireCompleted($requiredProfile);
     }
 
-    public function requireCompleted(): void
+    public function requireCompleted(?string $requiredProfile = null): void
     {
-        if (! $this->completed()) {
+        if (! $this->completed($requiredProfile)) {
             $this->invalid();
         }
     }
 
     // Read admission follows current staff capability admission. Never cache
     // the marker, schema or earlier feature readiness between requests.
-    public function readyForRead(): bool
+    public function readyForRead(?string $requiredProfile = null): bool
     {
         $marker = DB::table('identity_feature_provisions')->useWritePdo()
             ->where('feature_key', self::FEATURE_KEY)->first();
@@ -56,14 +56,14 @@ final class ActivitiesClassesActivation
         if ($marker->feature_key !== self::FEATURE_KEY) {
             $this->invalid();
         }
-        $this->groups->requireReadyForRead();
+        $this->groups->requireReadyForRead($requiredProfile);
 
         return true;
     }
 
-    public function requireReadyForRead(): void
+    public function requireReadyForRead(?string $requiredProfile = null): void
     {
-        if (! $this->readyForRead()) {
+        if (! $this->readyForRead($requiredProfile)) {
             $this->invalid();
         }
     }

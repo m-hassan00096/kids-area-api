@@ -119,10 +119,10 @@ foreach ($parents as $parent) {
     requireContractPreflight($parent->type === 'bigint unsigned' && $parent->nullable === 'NO', 'Unexpected FK parent type.');
 }
 $providers = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
-requireContractPreflight(count(PermissionCatalogue::keys()) === 52
-    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::classKeys())) === 48
-    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43
-    && count(array_diff(PermissionCatalogue::keys(), EmployeesPermissions::contractKeys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 37
+requireContractPreflight(count(PermissionCatalogue::keys(includeClassExceptions: false)) === 52
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::classKeys())) === 48
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), EmployeesPermissions::contractKeys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 37
     && count(EmployeesPermissions::contractKeys()) === 6 && count($providers) === 20
     && isset($providers['compensationTypes'], $providers['contractStatuses'], $providers['groups'], $providers['activeGroups'], $providers['trainers'])
     && count($app->make('router')->getRoutes()) === 61, 'Unexpected current F03 runtime inventory.');

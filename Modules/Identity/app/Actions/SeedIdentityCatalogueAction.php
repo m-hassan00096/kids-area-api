@@ -6,8 +6,10 @@ use App\Exceptions\BusinessException;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Permission;
 use Modules\Identity\Models\Role;
+use Modules\Identity\Services\ActivitiesClassSchemaProfile;
 use Modules\Identity\Services\ActivityCatalogueGrants;
 use Modules\Identity\Services\ActivityClassesCatalogueGrants;
+use Modules\Identity\Services\ActivityClassExceptionsCatalogueGrants;
 use Modules\Identity\Services\ActivityGroupsCatalogueGrants;
 use Modules\Identity\Services\CustomerCatalogueGrants;
 use Modules\Identity\Services\EmployeesCatalogueGrants;
@@ -28,6 +30,8 @@ final class SeedIdentityCatalogueAction
         private readonly EmploymentContractsCatalogueGrants $contractsGrants,
         private readonly ActivityGroupsCatalogueGrants $groupsGrants,
         private readonly ActivityClassesCatalogueGrants $classesGrants,
+        private readonly ActivitiesClassSchemaProfile $schema,
+        private readonly ActivityClassExceptionsCatalogueGrants $classExceptionsGrants,
     ) {}
 
     public function execute(): void
@@ -53,8 +57,9 @@ final class SeedIdentityCatalogueAction
                     throw new BusinessException(__('identity.seed_prerequisites'), errorCode: 'IDENTITY_SEED_REQUIRED');
                 }
 
+                $full = $this->schema->detect(locked: true) === ActivitiesClassSchemaProfile::FULL;
                 $permissions = collect();
-                foreach (PermissionCatalogue::definitions() as $name => $alias) {
+                foreach (PermissionCatalogue::definitions(includeClassExceptions: $full) as $name => $alias) {
                     $permission = Permission::query()->createOrFirst(
                         ['name' => $name, 'guard_name' => 'web'],
                         ['alias_name' => $alias],
@@ -75,6 +80,9 @@ final class SeedIdentityCatalogueAction
                     $this->contractsGrants->complete($manager, $reception, $permissions, fresh: true);
                     $this->groupsGrants->complete($manager, $reception, $permissions, fresh: true);
                     $this->classesGrants->complete($manager, $reception, $permissions, fresh: true);
+                    if ($full) {
+                        $this->classExceptionsGrants->complete($manager, $reception, $permissions, fresh: true);
+                    }
                 }
             }, 3); // Only this entirely replay-safe additive transaction may retry a deadlock.
         } finally {

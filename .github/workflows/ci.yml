@@ -54,6 +54,21 @@ jobs:
       QUEUE_CONNECTION: sync
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -71,6 +86,11 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
           composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -193,7 +213,7 @@ jobs:
           bash -n tests/Support/native-crash-run.sh
           bash tests/Support/native-crash-run.sh php artisan test
       - name: Check Laravel Pint
-        run: vendor/bin/pint --test -v
+        run: bash tools/pint/run.sh --test -v
       - name: Verify modular package CLI and approved Identity, Activities, People and Employees only
         run: |
           php artisan module:list --no-ansi
@@ -249,6 +269,21 @@ jobs:
       ACTIVITY_PREFLIGHT_ISOLATED_JOB: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -256,7 +291,16 @@ jobs:
           extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
           coverage: none
       - name: Install locked dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+          composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -311,6 +355,21 @@ jobs:
       CUSTOMER_PREFLIGHT_ISOLATED_JOB: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -318,7 +377,16 @@ jobs:
           extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
           coverage: none
       - name: Install locked dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+          composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -433,6 +501,21 @@ jobs:
       FAMILY_PREFLIGHT_ISOLATED_JOB: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -444,6 +527,12 @@ jobs:
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
+          composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -532,7 +621,7 @@ jobs:
           php artisan test --filter=IdentityScopeTest
           php artisan route:clear
       - name: Verify formatting before advancing schema checkpoint
-        run: vendor/bin/pint --test -v
+        run: bash tools/pint/run.sh --test -v
 
   employee-preflight:
     name: Employees guarded MySQL preflight
@@ -567,6 +656,21 @@ jobs:
       EMPLOYEE_PREFLIGHT_ISOLATED_JOB: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -578,6 +682,12 @@ jobs:
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
+          composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -699,7 +809,7 @@ jobs:
           grep -Fq 'EMPLOYEE_CONTENTION_PERF ' "$RUNNER_TEMP/employee-performance.log"
           grep -Fq 'EMPLOYEE_IMAGE_PERF ' "$RUNNER_TEMP/employee-performance.log"
       - name: Verify formatting before advancing Employees schema checkpoint
-        run: vendor/bin/pint --test -v
+        run: bash tools/pint/run.sh --test -v
 
   contract-preflight:
     name: Employment Contracts guarded MySQL preflight
@@ -734,6 +844,21 @@ jobs:
       CONTRACT_PREFLIGHT_ISOLATED_JOB: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -745,6 +870,12 @@ jobs:
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
+          composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -850,7 +981,7 @@ jobs:
           done
       - name: Verify formatting
         if: ${{ !cancelled() && steps.contract_domain_gate.outcome == 'success' }}
-        run: vendor/bin/pint --test -v
+        run: bash tools/pint/run.sh --test -v
       - name: Isolate native socket curl and Laravel HTTP transport
         # Read-only diagnostic comparison, independent of domain test outcome.
         # Keep the existing six jobs and all failing steps mandatory.
@@ -935,6 +1066,21 @@ jobs:
       GROUPS_PREFLIGHT_ISOLATED_JOB: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -946,6 +1092,12 @@ jobs:
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
+          composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -961,7 +1113,7 @@ jobs:
           test "$(grep -c '^GROUPS_PREFLIGHT_COLLATION {' "$RUNNER_TEMP/groups-preflight.log")" -eq 18
           grep -q '^GROUPS_PREFLIGHT_RESULT {' "$RUNNER_TEMP/groups-preflight.log"
       - name: Verify candidate preflight formatting
-        run: vendor/bin/pint --test -v tests/Support/groups-preflight.php
+        run: bash tools/pint/run.sh --test -v tests/Support/groups-preflight.php
       - name: Verify registered Groups schema and model tests
         run: |
           vendor/bin/phpunit --list-tests --filter='GroupsSchemaTest|GroupsForwardMigrationTest' > "$RUNNER_TEMP/groups-schema-tests.txt"
@@ -1261,7 +1413,7 @@ jobs:
           grep -Fq 'GROUPS_MAX_PENDING_PERF ' "$RUNNER_TEMP/groups-performance.log"
           grep -Eq '^KIDS_TEST_PHP_RUNTIME mode=disabled opcache_loaded=[01] enable=0 enable_cli=0 jit_buffer_bytes=0 jit_mode=(disable|absent) cache_active=0 jit_enabled=0 jit_on=0 server_pid=' "$RUNNER_TEMP/groups-performance.log"
       - name: Verify Groups Actions API and cross-owner guard formatting
-        run: vendor/bin/pint --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/ClassesInputTest.php tests/Feature/ClassesReadTest.php tests/Feature/ClassesApiHttpTest.php tests/Feature/ClassesConcurrencyHttpTest.php tests/Feature/ClassesFaultHttpTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/ClassesCalendarTest.php tests/Feature/ClassesPermissionDefinitionsTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsCreateActionTest.php tests/Feature/GroupsApiHttpTest.php tests/Feature/GroupsConcurrencyHttpTest.php tests/Feature/GroupsFaultHttpTest.php tests/Feature/GroupsPerformanceTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Feature/IdentityScopeTest.php Modules/Employees/app/Providers/EmployeesServiceProvider.php Modules/Employees/app/Services/Select/TrainerOptionsProvider.php Modules/Employees/app/Services/TrainerEligibility.php Modules/Employees/app/Services/EmployeeMutation.php Modules/Employees/app/Services/EmployeeConstraintErrors.php Modules/Employees/app/Actions/UpdateEmployeeAction.php Modules/Employees/app/Actions/DeleteEmployeeAction.php lang/ar/employees.php bootstrap/app.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+        run: bash tools/pint/run.sh --test -v Modules/Activities Modules/Identity tests/Feature/GroupsSchemaTest.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsInputTest.php tests/Feature/ClassesInputTest.php tests/Feature/ClassesReadTest.php tests/Feature/ClassesApiHttpTest.php tests/Feature/ClassesConcurrencyHttpTest.php tests/Feature/ClassesFaultHttpTest.php tests/Feature/GroupsCalendarTest.php tests/Feature/ClassesCalendarTest.php tests/Feature/ClassesPermissionDefinitionsTest.php tests/Feature/GroupsConfigurationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsCreateActionTest.php tests/Feature/GroupsApiHttpTest.php tests/Feature/GroupsConcurrencyHttpTest.php tests/Feature/GroupsFaultHttpTest.php tests/Feature/GroupsPerformanceTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Feature/IdentityScopeTest.php Modules/Employees/app/Providers/EmployeesServiceProvider.php Modules/Employees/app/Services/Select/TrainerOptionsProvider.php Modules/Employees/app/Services/TrainerEligibility.php Modules/Employees/app/Services/EmployeeMutation.php Modules/Employees/app/Services/EmployeeConstraintErrors.php Modules/Employees/app/Actions/UpdateEmployeeAction.php Modules/Employees/app/Actions/DeleteEmployeeAction.php lang/ar/employees.php bootstrap/app.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Support/GroupsMutationProbe.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
 
   classes-preflight:
     name: Classes and Rolling Calendar guarded MySQL preflight
@@ -1296,6 +1448,21 @@ jobs:
       KIDS_TEST_HTTP_REPORT_PROFILE: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Setup isolated Pint PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, dom, simplexml, curl, zip
+          coverage: none
+      - name: Install and audit locked Pint tooling
+        run: |
+          set -euo pipefail
+          php -r 'exit(PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400 ? 0 : 1);'
+          test -s tools/pint/composer.lock
+          composer --working-dir=tools/pint --no-plugins validate --strict
+          composer --working-dir=tools/pint --no-plugins install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer --working-dir=tools/pint --no-plugins check-platform-reqs
+          composer --working-dir=tools/pint --no-plugins audit --locked
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
@@ -1308,6 +1475,11 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
           composer audit --locked
+      - name: Verify separated PHP runtimes
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          bash tools/pint/run.sh --version
+          test ! -e vendor/bin/pint
       - name: Set up isolated application key
         run: |
           cp .env.example .env
@@ -1354,6 +1526,55 @@ jobs:
           vendor/bin/phpunit --list-tests --filter=IdentityScopeTest > "$RUNNER_TEMP/classes-scope-tests.txt"
           grep -Fq 'Tests\Feature\IdentityScopeTest::test_deferred_features_remain_absent' "$RUNNER_TEMP/classes-scope-tests.txt"
           php artisan test --filter=IdentityScopeTest
+      - name: Verify guarded F04 forward DDL and native constraints (schema slice)
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter='ClassExceptionsSchemaTest|ClassExceptionsForwardMigrationTest|ClassExceptionsSchemaProfileTest' > "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaTest::test_fresh_schema_has_only_approved_additive_columns_tables_and_constraints' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaTest::test_native_revision_history_and_receipt_constraints_preserve_real_dependencies' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsForwardMigrationTest::test_populated_pre_f04_baseline_is_preserved_by_forward_only_migrations' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_partial_forward_stages_fail_closed_and_complete_profiles_preserve_prior_readiness' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_full_profile_rejects_metadata_mismatch_without_cached_readiness' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_legacy_same_name_check_with_wrong_predicate_fails_closed' "$RUNNER_TEMP/f04-schema-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsSchemaProfileTest::test_full_schema_preserves_prior_bootstrap_and_readiness_without_exception_marker' "$RUNNER_TEMP/f04-schema-tests.txt"
+          php artisan test --filter='ClassExceptionsSchemaTest|ClassExceptionsForwardMigrationTest|ClassExceptionsSchemaProfileTest' | tee "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_SCHEMA ' "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_NATIVE_CONSTRAINTS ' "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_FORWARD_MIGRATION ' "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_SCHEMA_PROFILE ' "$RUNNER_TEMP/f04-schema.log"
+          grep -Fq 'F04_PROFILE_CHECK_CLAUSES ' "$RUNNER_TEMP/f04-schema.log"
+          bash tools/pint/run.sh --test Modules/Activities/database/migrations tests/Support/ClassExceptionFixtureMigrations.php tests/Feature/IdentityDatabaseTestCase.php tests/Feature/ClassExceptionsSchemaTest.php tests/Feature/ClassExceptionsForwardMigrationTest.php tests/Feature/ClassExceptionsSchemaProfileTest.php Modules/Identity/app/Services/ActivitiesClassSchemaProfile.php Modules/Identity/app/Services/ActivitiesGroupsActivation.php Modules/Identity/app/Services/ActivitiesClassesActivation.php tests/Support/authentication-router.php tests/Feature/GroupsForwardMigrationTest.php tests/Feature/UsersManagementSchemaTest.php
+      - name: Verify independent F04 permission definitions and staged activation
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter='ClassExceptionsPermissionDefinitionsTest|ClassExceptionsActivationTest' > "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsPermissionDefinitionsTest::test_four_independent_exception_definitions_extend_only_the_full_catalogue' "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsActivationTest::test_legacy_and_full_profiles_require_the_independent_marker_and_prior_chain' "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsActivationTest::test_marker_on_legacy_or_partial_schema_fails_closed' "$RUNNER_TEMP/f04-activation-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsActivationTest::test_locked_readiness_requires_a_caller_owned_transaction' "$RUNNER_TEMP/f04-activation-tests.txt"
+          php artisan test --filter='ClassExceptionsPermissionDefinitionsTest|ClassExceptionsActivationTest'
+          bash tools/pint/run.sh --test Modules/Activities/app/Support/ActivityPermissions.php Modules/Identity/app/Support/PermissionCatalogue.php Modules/Identity/app/Services/ActivitiesClassExceptionsActivation.php tests/Feature/ClassExceptionsPermissionDefinitionsTest.php tests/Feature/ClassExceptionsActivationTest.php
+      - name: Verify guarded F04 additive provisioning and bootstrap
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassExceptionsProvisioningTest > "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_full_fresh_seed_and_bootstrap_add_only_four_manager_defaults' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_upgrade_adds_missing_manager_grants_only_and_never_regrants' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_founderless_upgrade_requires_reviewed_provision_before_bootstrap' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_native_marker_rejection_rolls_back_four_grants_and_cache' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_lost_commit_acknowledgement_is_uncertain_and_never_regrants' "$RUNNER_TEMP/f04-provision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_invalid_prerequisites_leave_grants_and_marker_unchanged' "$RUNNER_TEMP/f04-provision-tests.txt"
+          php artisan test --filter=ClassExceptionsProvisioningTest
+          bash tools/pint/run.sh --test Modules/Identity/app/Actions/SeedIdentityCatalogueAction.php Modules/Identity/app/Actions/BootstrapManagerAction.php Modules/Identity/app/Actions/ProvisionActivityClassExceptionsCatalogueAction.php Modules/Identity/app/Services/ActivityClassExceptionsCatalogueGrants.php Modules/Identity/app/Services/ActivityCatalogueGrants.php Modules/Identity/app/Services/CustomerCatalogueGrants.php Modules/Identity/app/Services/FamilyCatalogueGrants.php Modules/Identity/app/Services/EmployeesCatalogueGrants.php Modules/Identity/app/Services/EmploymentContractsCatalogueGrants.php Modules/Identity/app/Services/ActivityGroupsCatalogueGrants.php Modules/Identity/app/Services/ActivityClassesCatalogueGrants.php Modules/Identity/app/Console/ProvisionActivityClassExceptionsCatalogueCommand.php Modules/Identity/app/Providers/IdentityServiceProvider.php Modules/Identity/app/Support/PermissionCatalogue.php Modules/Identity/app/Services/RoleMutationData.php Modules/Identity/app/Http/Requests/RoleMutationRequest.php lang/ar/identity.php tests/Feature/ClassExceptionsProvisioningTest.php
+      - name: Verify F04 concurrent provisioning and shared native permission cache
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter='test_concurrent_first_full_seeders_create_one_exception_marker_and_exact_defaults|test_overlapping_class_exceptions_provision_and_seed_serialize_once|test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' > "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_concurrent_first_full_seeders_create_one_exception_marker_and_exact_defaults' "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_class_exceptions_provision_and_seed_serialize_once' "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          php artisan test --filter='test_concurrent_first_full_seeders_create_one_exception_marker_and_exact_defaults|test_overlapping_class_exceptions_provision_and_seed_serialize_once|test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted'
+          bash tools/pint/run.sh --test tests/Feature/IdentityConcurrencyTest.php tests/Support/identity-worker.php Modules/Identity/app/Support/PermissionCatalogue.php tests/Feature/ClassExceptionsPermissionDefinitionsTest.php
       - name: Verify independent native HTTP transport
         run: |
           set -euo pipefail
@@ -1596,7 +1817,7 @@ jobs:
       - name: Verify Classes source and shared test harness formatting
         run: |
           set -euo pipefail
-          vendor/bin/pint --test -v Modules/Activities Modules/Identity Modules/Employees/app/Services tests/Feature/Classes*Test.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/IdentityScopeTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Support/UsersMeasuredCommit.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
+          bash tools/pint/run.sh --test -v Modules/Activities Modules/Identity Modules/Employees/app/Services tests/Feature/Classes*Test.php tests/Feature/GroupsProvisioningTest.php tests/Feature/GroupsMutationBoundaryTest.php tests/Feature/GroupsClassGenerationTest.php tests/Feature/GroupsTrainerEligibilityTest.php tests/Feature/GroupsScheduleConflictTest.php tests/Feature/IdentityScopeTest.php tests/Support/AuthenticationRaceHarness.php tests/Support/UsersObservedStatement.php tests/Support/UsersMeasuredCommit.php tests/Support/authentication-router.php lang/ar/activities.php lang/ar/identity.php
       - name: Summarize safe Classes verification evidence
         if: always()
         run: |
