@@ -20,7 +20,7 @@ class IdentityCatalogueTest extends IdentityDatabaseTestCase
 
         $this->assertSame(['manager', 'reception'], Role::orderBy('name')->pluck('name')->all());
         $this->assertSame(2, Role::where('guard_name', 'web')->where('is_active', true)->count());
-        $this->assertEquals(PermissionCatalogue::definitions(), Permission::pluck('alias_name', 'name')->all());
+        $this->assertEquals(PermissionCatalogue::definitions(includeClassExceptions: false), Permission::pluck('alias_name', 'name')->all());
         $this->assertSame(52, Permission::where('guard_name', 'web')->count());
 
         $manager = Role::findByName('manager', 'web');
@@ -29,7 +29,7 @@ class IdentityCatalogueTest extends IdentityDatabaseTestCase
         $this->assertSame('reception', $reception->name);
         $this->assertArrayNotHasKey('alias_name', $manager->getAttributes());
         $this->assertArrayNotHasKey('alias_name', $reception->getAttributes());
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $manager->permissions()->pluck('name')->all());
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $manager->permissions()->pluck('name')->all());
         $this->assertEqualsCanonicalizing(['activities.classes.index', 'activities.classes.show', 'activities.classes.store', 'activities.classes.synchronize', 'activities.groups.index', 'activities.groups.show', 'activities.index', 'activities.show', 'people.children.index', 'people.children.show', 'people.children.store', 'people.children.update', 'people.customers.show', 'people.customers.store', 'people.customers.update', 'people.guardians.update'], $reception->permissions()->pluck('name')->all());
         $this->assertSame(['activities.catalogue.v1', 'activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());

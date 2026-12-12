@@ -67,7 +67,7 @@ class SelectRegistryHttpTest extends AuthenticationHttpTestCase
             ['name' => 'identity.unregistered', 'guard_name' => 'web', 'alias_name' => 'Unknown'],
         ]);
         $expected = DB::table('permissions')->whereRaw('BINARY guard_name = ?', ['web'])
-            ->whereIn('name', PermissionCatalogue::keys())->orderBy('name')
+            ->whereIn('name', PermissionCatalogue::keys(includeClassExceptions: false))->orderBy('name')
             ->get(['name', 'alias_name'])->map(fn ($row) => ['value' => $row->name, 'label' => $row->alias_name])->all();
         $this->assertCount(52, $expected);
         foreach (['index', 'show', 'store', 'update', 'delete'] as $capability) {

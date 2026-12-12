@@ -32,11 +32,11 @@ class EmployeeProvisioningTest extends IdentityDatabaseTestCase
     {
         app(SeedIdentityCatalogueAction::class)->execute();
         $this->assertCount(10, EmployeesPermissions::keys());
-        $this->assertCount(52, PermissionCatalogue::keys());
-        $this->assertEquals(PermissionCatalogue::definitions(), Permission::pluck('alias_name', 'name')->all());
+        $this->assertCount(52, PermissionCatalogue::keys(includeClassExceptions: false));
+        $this->assertEquals(PermissionCatalogue::definitions(includeClassExceptions: false), Permission::pluck('alias_name', 'name')->all());
         $manager = Role::findByName('manager', 'web');
         $reception = Role::findByName('reception', 'web');
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->keys($manager));
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $this->keys($manager));
         $this->assertEqualsCanonicalizing([...ActivityPermissions::RECEPTION, ...CustomerPermissions::keys(), ...FamilyPermissions::RECEPTION, ...ActivityPermissions::GROUP_RECEPTION, ...ActivityPermissions::CLASS_RECEPTION], $this->keys($reception));
         $this->assertSame(['activities.catalogue.v1', 'activities.classes.v1', 'activities.groups.v1', 'employees.contracts.v1', 'employees.core.v1', 'people.children_guardians.v1', 'people.customers.v1'], DB::table('identity_feature_provisions')->orderBy('feature_key')->pluck('feature_key')->all());
         $this->assertSame(0, User::count());
@@ -51,7 +51,7 @@ class EmployeeProvisioningTest extends IdentityDatabaseTestCase
             'password_confirmation' => 'synthetic-founder-password',
         ]);
         $this->assertSame(1, (int) $founder->id);
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $founder->getAllPermissions()->pluck('name')->all());
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $founder->getAllPermissions()->pluck('name')->all());
         $this->assertSame(0, DB::table('employees')->count());
 
         $manager->fresh()->revokePermissionTo('employees.jobs.delete');

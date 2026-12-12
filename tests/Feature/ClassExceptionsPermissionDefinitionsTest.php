@@ -25,6 +25,8 @@ final class ClassExceptionsPermissionDefinitionsTest extends TestCase
 
         $this->assertCount(52, $legacy);
         $this->assertCount(56, $full);
+        $this->assertSame($full, PermissionCatalogue::definitions());
+        $this->assertSame(array_keys($full), PermissionCatalogue::keys());
         $this->assertSame($expected, ActivityPermissions::EXCEPTION_CATALOGUE);
         $this->assertSame(array_keys($expected), ActivityPermissions::exceptionKeys());
         $this->assertSame($legacy + $expected, $full);

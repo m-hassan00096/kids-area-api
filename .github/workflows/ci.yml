@@ -1394,6 +1394,15 @@ jobs:
           grep -Fq 'Tests\Feature\ClassExceptionsProvisioningTest::test_invalid_prerequisites_leave_grants_and_marker_unchanged' "$RUNNER_TEMP/f04-provision-tests.txt"
           php artisan test --filter=ClassExceptionsProvisioningTest
           vendor/bin/pint --test Modules/Identity/app/Actions/SeedIdentityCatalogueAction.php Modules/Identity/app/Actions/BootstrapManagerAction.php Modules/Identity/app/Actions/ProvisionActivityClassExceptionsCatalogueAction.php Modules/Identity/app/Services/ActivityClassExceptionsCatalogueGrants.php Modules/Identity/app/Services/ActivityCatalogueGrants.php Modules/Identity/app/Services/CustomerCatalogueGrants.php Modules/Identity/app/Services/FamilyCatalogueGrants.php Modules/Identity/app/Services/EmployeesCatalogueGrants.php Modules/Identity/app/Services/EmploymentContractsCatalogueGrants.php Modules/Identity/app/Services/ActivityGroupsCatalogueGrants.php Modules/Identity/app/Services/ActivityClassesCatalogueGrants.php Modules/Identity/app/Console/ProvisionActivityClassExceptionsCatalogueCommand.php Modules/Identity/app/Providers/IdentityServiceProvider.php Modules/Identity/app/Support/PermissionCatalogue.php Modules/Identity/app/Services/RoleMutationData.php Modules/Identity/app/Http/Requests/RoleMutationRequest.php lang/ar/identity.php tests/Feature/ClassExceptionsProvisioningTest.php
+      - name: Verify F04 concurrent provisioning and shared native permission cache
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter='test_concurrent_first_full_seeders_create_one_exception_marker_and_exact_defaults|test_overlapping_class_exceptions_provision_and_seed_serialize_once|test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' > "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_concurrent_first_full_seeders_create_one_exception_marker_and_exact_defaults' "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_overlapping_class_exceptions_provision_and_seed_serialize_once' "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/f04-provision-race-tests.txt"
+          php artisan test --filter='test_concurrent_first_full_seeders_create_one_exception_marker_and_exact_defaults|test_overlapping_class_exceptions_provision_and_seed_serialize_once|test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted'
+          vendor/bin/pint --test tests/Feature/IdentityConcurrencyTest.php tests/Support/identity-worker.php Modules/Identity/app/Support/PermissionCatalogue.php tests/Feature/ClassExceptionsPermissionDefinitionsTest.php
       - name: Verify independent native HTTP transport
         run: |
           set -euo pipefail

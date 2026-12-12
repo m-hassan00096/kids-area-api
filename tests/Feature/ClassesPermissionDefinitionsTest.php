@@ -20,8 +20,8 @@ final class ClassesPermissionDefinitionsTest extends TestCase
         ];
 
         $this->assertSame($expected, ActivityPermissions::CLASS_CATALOGUE);
-        $this->assertCount(52, PermissionCatalogue::definitions());
-        $this->assertSame($expected, array_intersect_key(PermissionCatalogue::definitions(), $expected));
+        $this->assertCount(52, PermissionCatalogue::definitions(includeClassExceptions: false));
+        $this->assertSame($expected, array_intersect_key(PermissionCatalogue::definitions(includeClassExceptions: false), $expected));
         $this->assertSame(array_keys($expected), ActivityPermissions::classKeys());
         $this->assertSame(array_keys($expected), ActivityPermissions::CLASS_RECEPTION);
         $this->assertSame([], array_intersect(ActivityPermissions::classKeys(), [...ActivityPermissions::keys(), ...ActivityPermissions::groupKeys()]));

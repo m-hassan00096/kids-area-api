@@ -11,9 +11,9 @@ use Modules\People\Support\FamilyPermissions;
 
 final class PermissionCatalogue
 {
-    // Keep the legacy catalogue default until stage-aware seed and grant
-    // wiring is introduced. An explicit full profile includes F04.
-    public static function definitions(bool $includeClassExceptions = false): array
+    // The approved current catalogue includes F04. Historical fixture and
+    // earlier-stage grant checks explicitly select the previous 52 keys.
+    public static function definitions(bool $includeClassExceptions = true): array
     {
         $definitions = [];
         $catalogues = [IdentityPermissions::CATALOGUE, ActivityPermissions::CATALOGUE, CustomerPermissions::CATALOGUE, FamilyPermissions::CATALOGUE, EmployeesPermissions::CATALOGUE, EmployeesPermissions::CONTRACT_CATALOGUE, ActivityPermissions::GROUP_CATALOGUE, ActivityPermissions::CLASS_CATALOGUE];
@@ -30,7 +30,7 @@ final class PermissionCatalogue
         return $definitions;
     }
 
-    public static function keys(bool $includeClassExceptions = false): array
+    public static function keys(bool $includeClassExceptions = true): array
     {
         return array_keys(self::definitions($includeClassExceptions));
     }
