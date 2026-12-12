@@ -1,0 +1,74 @@
+# Temporary, PR #34 only: generate a real Composer lock on PHP 8.2.
+# Remove this workflow when the reviewed generated lock is committed.
+name: F04 approved security lock resolution
+
+on:
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - '.github/workflows/f04-security-lock-resolution.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    if: github.event.pull_request.number == 34 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/class-exceptions-schedule-adjustments'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, xml, dom, simplexml, pdo_mysql, intl, bcmath, curl, zip, fileinfo, gd
+          coverage: none
+      - name: Resolve approved security updates only
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -v
+          composer --version
+          php -r 'exit(PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1);'
+          # Read-only inventory on the exact checked-out candidate. Print only
+          # tracked source paths and matching catalogue expressions, not data.
+          echo F04_CATALOGUE_DEFAULT_CALLS_BEGIN
+          git grep -n -E 'PermissionCatalogue::(keys|definitions)\([[:space:]]*\)' -- '*.php' || test "$?" = 1
+          echo F04_CATALOGUE_DEFAULT_CALLS_END
+          composer validate --strict
+          cp composer.lock "$RUNNER_TEMP/f04-before.lock"
+          # Existing approved packages only; Composer may update their necessary
+          # dependencies. Minimal-changes keeps other locked versions where possible.
+          composer update 'laravel/pint:>=1.32.2 <2.0' --with-dependencies --minimal-changes --no-scripts --no-install --no-interaction --prefer-dist --no-progress
+          test "$(git diff --name-only)" = composer.lock
+          composer validate --strict
+          composer install --no-scripts --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+          composer audit --locked
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def packages(path):
+              lock = json.loads(Path(path).read_text())
+              return {p['name']: p for section in ('packages', 'packages-dev') for p in lock[section]}
+          before = packages(Path(os.environ['RUNNER_TEMP']) / 'f04-before.lock')
+          after = packages('composer.lock')
+          if before.keys() != after.keys():
+              raise SystemExit('Unapproved package addition/removal')
+          for name in sorted(before.keys() | after.keys()):
+              a, b = before.get(name), after.get(name)
+              if a != b:
+                  print('F04_LOCK_CHANGE', name, a['version'] if a else 'ABSENT', '->', b['version'] if b else 'ABSENT')
+          PY
+          echo F04_LOCK_SHA256
+          sha256sum composer.lock
+          echo F04_LOCK_GIT_BLOB
+          git hash-object composer.lock
+          echo F04_LOCK_PATCH_BEGIN
+          git diff --no-color --no-ext-diff -- composer.lock
+          echo F04_LOCK_PATCH_END
