@@ -7,6 +7,7 @@ use App\Http\Middleware\ProtectSensitiveQueries;
 use App\Http\Middleware\RequestId;
 use App\Support\ApiErrors;
 use Illuminate\Http\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -152,11 +153,13 @@ final class ClassExceptionsAdmissionTest extends IdentityDatabaseTestCase
             $this->app->instance('request', $request);
             $id = RequestId::id($request);
             $failure = new RuntimeException($private.' SELECT private_bindings');
-            Log::shouldReceive('error')->once()->with('API operation failed.', [
-                'request_id' => $id,
-                'exception_class' => RuntimeException::class,
-                'status' => 500,
-            ]);
+            // Observe the actual Laravel logger without requiring Mockery.
+            $errors = [];
+            Log::listen(static function (MessageLogged $event) use (&$errors): void {
+                if ($event->level === 'error') {
+                    $errors[] = ['message' => $event->message, 'context' => $event->context];
+                }
+            });
             try {
                 $middleware->handle($request, static function () use ($db, $private, $failure): never {
                     $db->selectOne('SELECT ? AS private_value', [$private]);
@@ -172,6 +175,14 @@ final class ClassExceptionsAdmissionTest extends IdentityDatabaseTestCase
                 $this->assertStringNotContainsString($private, $response->getContent());
                 $this->assertStringNotContainsString('private_bindings', $response->getContent());
             }
+            $this->assertSame([[
+                'message' => 'API operation failed.',
+                'context' => [
+                    'request_id' => $id,
+                    'exception_class' => RuntimeException::class,
+                    'status' => 500,
+                ],
+            ]], $errors);
             $this->assertTrue($db->logging());
             $this->assertSame($dispatcher, $db->getEventDispatcher());
             $this->assertSame([], $db->getQueryLog());
