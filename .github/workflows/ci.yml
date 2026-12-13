@@ -1575,6 +1575,15 @@ jobs:
           grep -Fq 'Tests\Feature\IdentityConcurrencyTest::test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted' "$RUNNER_TEMP/f04-provision-race-tests.txt"
           php artisan test --filter='test_concurrent_first_full_seeders_create_one_exception_marker_and_exact_defaults|test_overlapping_class_exceptions_provision_and_seed_serialize_once|test_class_exceptions_shared_native_permission_cache_repopulated_before_provision_outcome_is_evicted'
           bash tools/pint/run.sh --test tests/Feature/IdentityConcurrencyTest.php tests/Support/identity-worker.php Modules/Identity/app/Support/PermissionCatalogue.php tests/Feature/ClassExceptionsPermissionDefinitionsTest.php
+      - name: Verify F04 focused admission and sensitive query boundary
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassExceptionsAdmissionTest > "$RUNNER_TEMP/f04-admission-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsAdmissionTest::test_independent_capability_and_real_post_precede_readiness_and_target_lookup' "$RUNNER_TEMP/f04-admission-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsAdmissionTest::test_ready_admission_passes_only_canonical_scalars_without_domain_queries' "$RUNNER_TEMP/f04-admission-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsAdmissionTest::test_four_command_paths_keep_private_queries_and_errors_redacted' "$RUNNER_TEMP/f04-admission-tests.txt"
+          php artisan test --filter=ClassExceptionsAdmissionTest
+          bash tools/pint/run.sh --test Modules/Activities/app/Http/Middleware/RequireActivityClassExceptionsCapability.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Feature/ClassExceptionsAdmissionTest.php
       - name: Verify independent native HTTP transport
         run: |
           set -euo pipefail
