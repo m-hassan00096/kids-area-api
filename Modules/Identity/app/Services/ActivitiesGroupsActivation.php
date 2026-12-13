@@ -30,33 +30,55 @@ final class ActivitiesGroupsActivation
     // Called under the permanent Manager mutex in the caller-owned transaction.
     public function completed(?string $requiredProfile = null): bool
     {
+        return $this->completedProfile($requiredProfile) !== null;
+    }
+
+    private function completedProfile(?string $requiredProfile): ?string
+    {
         $this->requireTransaction();
         $marker = DB::table('identity_feature_provisions')->where('feature_key', self::FEATURE_KEY)->lockForUpdate()->first();
         if ($marker === null) {
-            return false;
+            return null;
         }
         if ($marker->feature_key !== self::FEATURE_KEY) {
             $this->invalid();
         }
-        $this->assertPrerequisites($requiredProfile);
 
-        return true;
+        return $this->prerequisiteProfile($requiredProfile);
     }
 
     public function assertPrerequisites(?string $requiredProfile = null): void
     {
+        $this->prerequisiteProfile($requiredProfile);
+    }
+
+    private function prerequisiteProfile(?string $requiredProfile): string
+    {
         $this->requireTransaction();
         $this->contracts->requireCompleted();
-        if (! $this->schemaPresent(locked: true, requiredProfile: $requiredProfile)) {
+        $profile = $this->schema->detect(locked: true);
+        if ($profile === null || ($requiredProfile !== null && $profile !== $requiredProfile)) {
             $this->invalid();
         }
+
+        return $profile;
     }
 
     public function requireCompleted(?string $requiredProfile = null): void
     {
-        if (! $this->completed($requiredProfile)) {
+        $this->requireCompletedProfile($requiredProfile);
+    }
+
+    // Carry the already-verified stage into the owner mutation, not another
+    // schema inspection or a cross-request readiness cache.
+    public function requireCompletedProfile(?string $requiredProfile = null): string
+    {
+        $profile = $this->completedProfile($requiredProfile);
+        if ($profile === null) {
             $this->invalid();
         }
+
+        return $profile;
     }
 
     // Call after capability admission and before reading feature data.

@@ -1584,6 +1584,15 @@ jobs:
           grep -Fq 'Tests\Feature\ClassExceptionsAdmissionTest::test_four_command_paths_keep_private_queries_and_errors_redacted' "$RUNNER_TEMP/f04-admission-tests.txt"
           php artisan test --filter=ClassExceptionsAdmissionTest
           bash tools/pint/run.sh --test Modules/Activities/app/Http/Middleware/RequireActivityClassExceptionsCapability.php app/Http/Middleware/ProtectSensitiveQueries.php tests/Feature/ClassExceptionsAdmissionTest.php
+      - name: Verify F04 revisioned generation and guarded bulk DML
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --list-tests --filter=ClassExceptionsRevisionGenerationTest > "$RUNNER_TEMP/f04-revision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsRevisionGenerationTest::test_full_profile_changes_once_for_trainer_only_same_second_aba_and_time_version_changes' "$RUNNER_TEMP/f04-revision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsRevisionGenerationTest::test_full_profile_guards_each_changed_revision_in_bounded_500_row_batches' "$RUNNER_TEMP/f04-revision-tests.txt"
+          grep -Fq 'Tests\Feature\ClassExceptionsRevisionGenerationTest::test_revision_cap_conflicts_before_any_class_write_and_retained_maximum_is_unchanged' "$RUNNER_TEMP/f04-revision-tests.txt"
+          php artisan test --filter=ClassExceptionsRevisionGenerationTest
+          bash tools/pint/run.sh --test Modules/Activities/app/Services/ClassGenerationService.php Modules/Activities/app/Services/ActivityMutation.php Modules/Activities/app/Actions/CreateActivityGroupAction.php Modules/Activities/app/Actions/UpdateActivityGroupAction.php Modules/Activities/app/Actions/MaterializeActivityClassAction.php Modules/Activities/app/Actions/SynchronizeActivityClassesAction.php Modules/Identity/app/Services/ActivitiesGroupsActivation.php Modules/Identity/app/Services/ActivitiesClassesActivation.php lang/ar/activities.php tests/Feature/ClassExceptionsRevisionGenerationTest.php
       - name: Verify independent native HTTP transport
         run: |
           set -euo pipefail

@@ -13,6 +13,7 @@ return [
     'class_created' => 'تم تسجيل الحصة بنجاح.',
     'class_already_materialized' => 'الحصة مسجلة بالفعل.',
     'classes_synchronized' => 'تمت مزامنة الحصص بنجاح.',
+    'class_revision_limit' => 'لا يمكن تعديل الحصة لأنها بلغت الحد الأقصى لإصدارات التعديل.',
     'class_occurrence_unavailable' => 'الموعد المطلوب غير متاح للتسجيل.',
     'class_calendar_limit' => 'تجاوز نطاق عرض الحصص الحد المسموح به. يرجى تضييق نطاق البحث.',
     'group_generation_limit' => 'تجاوز عدد الحصص أو التعيينات الحد المسموح به للعملية.',

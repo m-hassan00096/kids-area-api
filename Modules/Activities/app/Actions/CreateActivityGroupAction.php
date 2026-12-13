@@ -30,7 +30,7 @@ final readonly class CreateActivityGroupAction
     public function execute(Request $request, array $fields): void
     {
         $fields = ActivityGroupInput::validate($fields, false);
-        $this->mutation->execute($request, 'activities.groups.store', function () use ($fields): void {
+        $this->mutation->execute($request, 'activities.groups.store', function (string $profile) use ($fields): void {
             $activity = Activity::query()->useWritePdo()->whereKey($fields['activityId'])->lockForUpdate()->first();
             if ($activity === null) {
                 throw ValidationException::withMessages(['activityId' => ApiResponse::text('api.errors.validation')]);
@@ -127,7 +127,7 @@ final readonly class CreateActivityGroupAction
                     ?? throw new RuntimeException('Persisted schedule identity missing.');
             }
             unset($candidate);
-            $this->generation->persistLocked((int) $groupId, $plan, $clock);
+            $this->generation->persistLocked((int) $groupId, $plan, $clock, $profile);
         });
     }
 }

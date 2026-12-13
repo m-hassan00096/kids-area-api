@@ -35,7 +35,7 @@ final readonly class UpdateActivityGroupAction
     public function execute(Request $request, int $groupId, array $fields): void
     {
         $fields = ActivityGroupInput::validate($fields, true);
-        $this->mutation->execute($request, 'activities.groups.update', function () use ($groupId, $fields): void {
+        $this->mutation->execute($request, 'activities.groups.update', function (string $profile) use ($groupId, $fields): void {
             $state = $this->context->lock($groupId, $fields['trainerIds']);
             if (array_diff($fields['trainerIds'], $state['employeeIds']) !== []) {
                 throw ValidationException::withMessages(['trainerIds' => ApiResponse::text('api.errors.validation')]);
@@ -90,7 +90,7 @@ final readonly class UpdateActivityGroupAction
 
             $slots = $config['schedules']['rows'];
             $trainers = $config['trainers']['rows'];
-            $plan = $this->reconcileClasses($groupId, $state, $config, $fields, $clock, $cutoff);
+            $plan = $this->reconcileClasses($groupId, $state, $config, $fields, $clock, $cutoff, $profile);
             $this->eligibility->requireEligibleLocked(
                 $this->generation->requiredDates($clock, $start, $end, $slots, $trainers, $plan['required']),
                 $clock->today(),
@@ -131,7 +131,7 @@ final readonly class UpdateActivityGroupAction
                 unset($candidate);
             }
             unset($change);
-            $this->generation->persistLocked($groupId, $plan['diff'], $clock);
+            $this->generation->persistLocked($groupId, $plan['diff'], $clock, $profile);
             foreach (array_chunk($versionIds['remove'], 500) as $ids) {
                 if ($db->table('activity_group_schedules')->where('group_id', $groupId)->whereIn('id', $ids)->delete() !== count($ids)) {
                     throw new RuntimeException('Superseded schedule count mismatch.');
@@ -141,7 +141,7 @@ final readonly class UpdateActivityGroupAction
         });
     }
 
-    private function reconcileClasses(int $groupId, array $state, array $config, array $fields, GroupCalendar $clock, string $cutoff): array
+    private function reconcileClasses(int $groupId, array $state, array $config, array $fields, GroupCalendar $clock, string $cutoff, string $profile): array
     {
         $db = DB::connection();
         $group = $state['group'];
@@ -186,7 +186,7 @@ final readonly class UpdateActivityGroupAction
         $desired = $this->generation->candidates($clock, $start, $end, $slots, $trainers, $keys);
         $required = $desired;
         $keys += $desired;
-        $existing = $this->generation->loadLocked($groupId, $keys);
+        $existing = $this->generation->loadLocked($groupId, $keys, $profile);
         $oldAssignments = array_sum(array_map(static fn (array $row): int => count($row['trainerLinks']), $existing));
         $newAssignments = array_sum(array_map(static fn (array $row): int => count($row['trainerIds']), $desired));
         if (count($keys) > 1000 || $oldAssignments + $newAssignments > 20000) {

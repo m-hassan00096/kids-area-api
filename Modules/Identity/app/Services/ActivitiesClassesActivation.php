@@ -15,33 +15,50 @@ final class ActivitiesClassesActivation
     // The caller owns the outer Identity transaction and permanent Manager lock.
     public function completed(?string $requiredProfile = null): bool
     {
+        return $this->completedProfile($requiredProfile) !== null;
+    }
+
+    private function completedProfile(?string $requiredProfile): ?string
+    {
         $this->requireTransaction();
         $marker = DB::table('identity_feature_provisions')->useWritePdo()
             ->where('feature_key', self::FEATURE_KEY)->lockForUpdate()->first();
         if ($marker === null) {
-            return false;
+            return null;
         }
         if ($marker->feature_key !== self::FEATURE_KEY) {
             $this->invalid();
         }
-        $this->assertPrerequisites($requiredProfile);
 
-        return true;
+        return $this->prerequisiteProfile($requiredProfile);
     }
 
     public function assertPrerequisites(?string $requiredProfile = null): void
     {
+        $this->prerequisiteProfile($requiredProfile);
+    }
+
+    private function prerequisiteProfile(?string $requiredProfile): string
+    {
         $this->requireTransaction();
         // Groups verifies the exact legacy21/full25 Activities profile and
         // independent Employees and Employment Contracts prerequisites.
-        $this->groups->requireCompleted($requiredProfile);
+        return $this->groups->requireCompletedProfile($requiredProfile);
     }
 
     public function requireCompleted(?string $requiredProfile = null): void
     {
-        if (! $this->completed($requiredProfile)) {
+        $this->requireCompletedProfile($requiredProfile);
+    }
+
+    public function requireCompletedProfile(?string $requiredProfile = null): string
+    {
+        $profile = $this->completedProfile($requiredProfile);
+        if ($profile === null) {
             $this->invalid();
         }
+
+        return $profile;
     }
 
     // Read admission follows current staff capability admission. Never cache

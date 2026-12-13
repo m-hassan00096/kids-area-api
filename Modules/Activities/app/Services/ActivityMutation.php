@@ -34,7 +34,7 @@ final readonly class ActivityMutation
         private ActivitiesClassesActivation $classesActivation,
     ) {}
 
-    /** The class callback result is exposed only after a known commit; old callers remain void-compatible. */
+    /** Group/class callbacks receive the verified schema profile; class results are exposed only after a known commit. */
     public function execute(#[SensitiveParameter] Request $request, string $permission, #[SensitiveParameter] Closure $mutation): mixed
     {
         $this->mutex->ensureOuterTransactionAvailable();
@@ -62,15 +62,16 @@ final readonly class ActivityMutation
                 // Recheck live actor/capability and original session before
                 // obtaining a write target lock or touching the catalogue.
                 $this->currentStaff->lockPrepared($request, $permission, static fn () => null);
+                $profile = null;
                 if ($classWrite) {
                     // Includes the locked Groups and Employee prerequisites.
-                    $this->classesActivation->requireCompleted();
+                    $profile = $this->classesActivation->requireCompletedProfile();
                 } elseif ($groupWrite) {
                     // No group readiness or domain read before live authority
                     // and the initiating session are both established.
-                    $this->groupsActivation->requireCompleted();
+                    $profile = $this->groupsActivation->requireCompletedProfile();
                 }
-                $result = $mutation();
+                $result = $profile === null ? $mutation() : $mutation($profile);
                 $commitAttempted = true;
 
                 return $classWrite ? $result : null;
