@@ -87,6 +87,12 @@ requireGroupsPreflight((int) $db->selectOne('SELECT COUNT(*) AS total FROM infor
     'Groups preflight requires a new empty isolated service database; never resets one.');
 $packages = [];
 foreach (['laravel/framework', 'laravel/sanctum', 'nwidart/laravel-modules', 'spatie/laravel-permission', 'spatie/laravel-query-builder', 'phpunit/phpunit', 'laravel/pint'] as $package) {
+    if ($package === 'laravel/pint') {
+        $packages[$package] = require __DIR__.'/isolated-pint-version.php';
+
+        continue;
+    }
+
     $packages[$package] = InstalledVersions::getPrettyVersion($package);
 }
 emitGroupsPreflight('GROUPS_PREFLIGHT_ENV', ['php' => PHP_VERSION, 'mysql' => $server->version, 'engine' => $server->engine, 'strictMode' => $server->sql_mode, 'utcOffset' => $server->utc_offset, 'packages' => $packages]);
