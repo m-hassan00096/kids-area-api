@@ -41,6 +41,7 @@ final class ActivitiesClassesActivation
     private function prerequisiteProfile(?string $requiredProfile): string
     {
         $this->requireTransaction();
+
         // Groups verifies the exact legacy21/full25 Activities profile and
         // independent Employees and Employment Contracts prerequisites.
         return $this->groups->requireCompletedProfile($requiredProfile);
