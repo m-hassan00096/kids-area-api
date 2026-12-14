@@ -35,7 +35,7 @@ class AuthenticationBrowserTest extends AuthenticationHttpTestCase
         $this->assertFalse(str_contains($binding->payload, 'login_web_'));
         $this->assertFalse(str_contains($binding->payload, 'test-fixture-only-password'));
 
-        $keys = PermissionCatalogue::keys();
+        $keys = PermissionCatalogue::keys(includeClassExceptions: false);
         sort($keys, SORT_STRING);
         $this->assertSame([
             'success' => true,

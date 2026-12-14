@@ -17,7 +17,7 @@ class SelectRegistryGrowthTest extends AuthenticationHttpTestCase
         $this->assertSame(0, DB::table('activities')->count());
         $keys = ['activeActivities', 'roles', 'permissions', 'userFilterRoles', 'activities'];
         $uri = '/api/v1/selects?selects='.implode(',', $keys);
-        $permissions = PermissionCatalogue::keys();
+        $permissions = PermissionCatalogue::keys(includeClassExceptions: false);
         $previous = 0;
 
         foreach ([200, 201, 500, 501, 1000, 2000, 10000] as $size) {
@@ -128,7 +128,7 @@ class SelectRegistryGrowthTest extends AuthenticationHttpTestCase
         $activityOptions = static fn (bool $active): array => DB::table('activities')->when($active, fn ($query) => $query->where('is_active', true))
             ->orderBy('name')->orderBy('id')->get(['id', 'name'])->map($project)->all();
         $permissionOptions = DB::table('permissions')->whereRaw('BINARY guard_name = ?', ['web'])
-            ->whereIn('name', PermissionCatalogue::keys())->orderBy('name')->get(['name', 'alias_name'])
+            ->whereIn('name', PermissionCatalogue::keys(includeClassExceptions: false))->orderBy('name')->get(['name', 'alias_name'])
             ->map(static fn ($row) => ['value' => $row->name, 'label' => $row->alias_name])->all();
         $options = [
             'roles' => $roleOptions(true), 'userFilterRoles' => $roleOptions(false),

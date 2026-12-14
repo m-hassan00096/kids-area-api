@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\Identity\Actions\ProvisionActivityCatalogueAction;
 use Modules\Identity\Actions\ProvisionActivityClassesCatalogueAction;
+use Modules\Identity\Actions\ProvisionActivityClassExceptionsCatalogueAction;
 use Modules\Identity\Actions\ProvisionCustomerCatalogueAction;
 use Modules\Identity\Actions\ProvisionEmployeesCatalogueAction;
 use Modules\Identity\Actions\ProvisionEmploymentContractsCatalogueAction;
@@ -60,8 +61,19 @@ try {
 
     $input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     $mode = $input['mode'];
-    if (in_array($mode, ['provision', 'provision-cache-probe', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision'], true) && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1' || (string) $connection->getConfig('port') !== '3306' || ! empty($connection->getConfig('unix_socket')) || ! str_starts_with($server->principal, 'kids_area_ci@'))) {
+    if (in_array($mode, ['provision', 'provision-cache-probe', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision', 'class-exceptions-provision'], true) && (getenv('GITHUB_ACTIONS') !== 'true' || $connection->getConfig('host') !== '127.0.0.1' || (string) $connection->getConfig('port') !== '3306' || ! empty($connection->getConfig('unix_socket')) || ! str_starts_with($server->principal, 'kids_area_ci@'))) {
         throw new RuntimeException('Unsafe provisioning worker.');
+    }
+    if ($mode === 'class-exceptions-provision') {
+        $guard = $connection->selectOne('SELECT @@SESSION.sql_mode AS sql_mode, TIMEDIFF(NOW(), UTC_TIMESTAMP()) AS utc_offset, @@SESSION.foreign_key_checks AS fk_checks');
+        if (getenv('RUNNER_ENVIRONMENT') !== 'github-hosted'
+            || ! empty($connection->getConfig('url')) || (string) $connection->getConfig('prefix') !== ''
+            || $connection->transactionLevel() !== 0
+            || ! (str_contains($guard->sql_mode, 'STRICT_TRANS_TABLES') || str_contains($guard->sql_mode, 'STRICT_ALL_TABLES'))
+            || ! str_contains($guard->sql_mode, 'NO_ZERO_DATE') || ! str_contains($guard->sql_mode, 'NO_ZERO_IN_DATE')
+            || $guard->utc_offset !== '00:00:00' || (int) $guard->fk_checks !== 1) {
+            throw new RuntimeException('Unsafe F04 provisioning worker.');
+        }
     }
     $barrier = $input['barrier'];
     if (dirname($barrier) !== sys_get_temp_dir() || ! str_starts_with(basename($barrier), 'identity-race-')) {
@@ -103,7 +115,7 @@ try {
     };
 
     // Warm each independent process's package cache before the serialized write.
-    if (in_array($mode, ['seed', 'bootstrap', 'access', 'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision'], true)) {
+    if (in_array($mode, ['seed', 'bootstrap', 'access', 'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision', 'class-exceptions-provision'], true)) {
         app(PermissionRegistrar::class)->getPermissions();
     }
 
@@ -114,7 +126,7 @@ try {
         $managerLock = str_contains($sql, 'from roles') && str_contains($sql, 'for update');
         $attempt = match ($mode) {
             'seed' => str_starts_with($sql, 'insert into roles'),
-            'bootstrap', 'access', 'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision' => $managerLock,
+            'bootstrap', 'access', 'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision', 'class-exceptions-provision' => $managerLock,
             'unique' => str_starts_with($sql, 'insert into users'),
             'provision-cache-probe' => false,
         };
@@ -127,20 +139,21 @@ try {
         $holdPoint = match ($mode) {
             'seed' => str_starts_with($sql, 'insert into permissions'),
             'bootstrap' => str_starts_with($sql, 'insert into users'),
-            'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision' => str_starts_with($sql, 'insert into identity_feature_provisions'),
+            'provision', 'customer-provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision', 'class-exceptions-provision' => str_starts_with($sql, 'insert into identity_feature_provisions'),
             default => false,
         };
 
         if ($input['hold'] && $holdPoint && ! $held) {
             $held = true;
             $pause();
-            if (in_array($mode, ['provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision'], true) && ($input['fault_marker'] ?? false)) {
+            if (in_array($mode, ['provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision', 'class-exceptions-provision'], true) && ($input['fault_marker'] ?? false)) {
                 $stmt = $connection->getPdo()->prepare('INSERT INTO identity_feature_provisions(feature_key, completed_at) VALUES (?, ?)');
                 $stmt->execute([match ($mode) {
                     'family-provision' => 'people.children_guardians.v1',
                     'employees-provision' => 'employees.core.v1',
                     'contracts-provision' => 'employees.contracts.v1',
                     'classes-provision' => 'activities.classes.v1',
+                    'class-exceptions-provision' => 'activities.class-exceptions.v1',
                     default => 'activities.catalogue.v1',
                 }, '2026-11-26 00:00:00']);
             }
@@ -175,6 +188,10 @@ try {
             exit(0);
         case 'contracts-provision':
             $applied = app(ProvisionEmploymentContractsCatalogueAction::class)->execute();
+            identityWorkerEvent('result', ['code' => 'ok', 'applied' => $applied]);
+            exit(0);
+        case 'class-exceptions-provision':
+            $applied = app(ProvisionActivityClassExceptionsCatalogueAction::class)->execute();
             identityWorkerEvent('result', ['code' => 'ok', 'applied' => $applied]);
             exit(0);
         case 'classes-provision':
@@ -243,7 +260,7 @@ try {
     }
 
     identityWorkerEvent('result', ['code' => $index === null ? 'unexpected-query' : 'duplicate', 'index' => $index]
-        + (in_array($mode ?? null, ['provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision'], true) ? ['native_code' => (int) ($exception->errorInfo[1] ?? 0)] : []));
+        + (in_array($mode ?? null, ['provision', 'family-provision', 'employees-provision', 'contracts-provision', 'classes-provision', 'class-exceptions-provision'], true) ? ['native_code' => (int) ($exception->errorInfo[1] ?? 0)] : []));
     exit(10);
 } catch (Throwable $exception) {
     identityWorkerEvent('result', ['code' => 'unexpected', 'class' => $exception::class]);

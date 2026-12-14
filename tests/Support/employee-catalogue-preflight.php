@@ -96,6 +96,12 @@ $collations = $db->table('information_schema.COLLATIONS')->whereIn('COLLATION_NA
 requireEmployeePreflight($collations->pluck('charset', 'name')->all() === ['ascii_bin' => 'ascii', 'utf8mb4_unicode_ci' => 'utf8mb4'], 'Candidate collations unavailable.');
 $packages = [];
 foreach (['laravel/framework', 'laravel/sanctum', 'nwidart/laravel-modules', 'spatie/laravel-permission', 'spatie/laravel-query-builder', 'laravel/pint', 'phpunit/phpunit'] as $package) {
+    if ($package === 'laravel/pint') {
+        $packages[$package] = require __DIR__.'/isolated-pint-version.php';
+
+        continue;
+    }
+
     $packages[$package] = InstalledVersions::getPrettyVersion($package);
 }
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_ENV', [
@@ -158,7 +164,7 @@ foreach ($baselineTables as $table) {
 emitEmployeePreflight('EMPLOYEE_PREFLIGHT_BASELINE', ['migrations' => $migrations, 'engines' => $engines, 'businessRows' => 0]);
 
 $baselineDefinitions = IdentityPermissions::CATALOGUE + ActivityPermissions::CATALOGUE + CustomerPermissions::CATALOGUE + FamilyPermissions::CATALOGUE;
-requireEmployeePreflight(PermissionCatalogue::definitions() === $baselineDefinitions + EmployeesPermissions::CATALOGUE + EmployeesPermissions::CONTRACT_CATALOGUE + ActivityPermissions::GROUP_CATALOGUE + ActivityPermissions::CLASS_CATALOGUE, 'Unexpected actual permission catalogue.');
+requireEmployeePreflight(PermissionCatalogue::definitions(includeClassExceptions: false) === $baselineDefinitions + EmployeesPermissions::CATALOGUE + EmployeesPermissions::CONTRACT_CATALOGUE + ActivityPermissions::GROUP_CATALOGUE + ActivityPermissions::CLASS_CATALOGUE, 'Unexpected actual permission catalogue.');
 $registered = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
 $providerKeys = array_keys($registered);
 sort($providerKeys, SORT_STRING);
@@ -166,7 +172,7 @@ requireEmployeePreflight(count($baselineDefinitions) === 27 && $providerKeys ===
     'activeActivities', 'activeGroups', 'activities', 'attendanceTypes', 'childFilterGuardians', 'compensationTypes', 'contractStatuses', 'customers', 'employeeStatuses', 'genders', 'groups', 'guardianRelationships',
     'guardians', 'jobStatuses', 'jobs', 'peopleStatuses', 'permissions', 'roles', 'trainers', 'userFilterRoles',
 ], 'Unexpected historical permission definitions or current Select providers.');
-emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'currentDefinitions' => count(PermissionCatalogue::keys()), 'selectProviders' => $providerKeys]);
+emitEmployeePreflight('EMPLOYEE_PREFLIGHT_CATALOGUE', ['definitions' => count($baselineDefinitions), 'currentDefinitions' => count(PermissionCatalogue::keys(includeClassExceptions: false)), 'selectProviders' => $providerKeys]);
 
 // Candidate DDL from the reviewed plan; isolated service only, never registered as migrations.
 $db->statement(<<<'SQL'

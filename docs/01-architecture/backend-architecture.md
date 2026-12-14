@@ -39,7 +39,7 @@ The architecture optimizes for **straightforward reception workflows**, correct 
 | Background processing | **Disallowed in V1:** queues, queued jobs, Redis, scheduled/cron tasks |
 | Frontend | Separate later phase; **Sanctum stateful Cookie/Session is approved** for staff browser auth; actual origin/domain settings remain to be configured |
 
-Composer dependencies are version-locked through `composer.lock`. New libraries must justify their purpose, PHP-extension requirements, shared-hosting compatibility, and maintenance cost.
+Application Composer dependencies are version-locked through `composer.lock`. The approved development-only Pint tool is separately locked in `tools/pint/composer.lock` and runs under PHP 8.3; the application and native tests remain on PHP 8.2. Both locks require actual platform checks and locked security audits. This is not a hosting or application runtime upgrade. New libraries must justify their purpose, PHP-extension requirements, shared-hosting compatibility, and maintenance cost.
 
 ## 3. Project Structure & Module Ownership
 

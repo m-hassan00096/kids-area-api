@@ -38,7 +38,7 @@ final class ActivityCatalogueGrants
             $this->invalid();
         }
 
-        $keys = PermissionCatalogue::keys();
+        $keys = PermissionCatalogue::keysForPriorProvisioning($definitions->count());
         if ($definitions->count() !== count($keys)
             || $definitions->contains(fn (Permission $permission) => $permission->guard_name !== 'web'
                 || ! in_array($permission->name, $keys, true)
@@ -63,10 +63,10 @@ final class ActivityCatalogueGrants
             return false;
         }
 
-        // Only the atomic fresh seed may grant the full current catalogue.
+        // The atomic earlier-stage seed grants only the fixed pre-F04 catalogue.
         // Historical explicit upgrades retain the original Activity grant set.
         $defaults = [
-            [$manager, $fresh ? $keys : ActivityPermissions::keys()],
+            [$manager, $fresh ? PermissionCatalogue::keys(includeClassExceptions: false) : ActivityPermissions::keys()],
             [$reception, ActivityPermissions::RECEPTION],
         ];
         foreach ($defaults as [$role, $required]) {

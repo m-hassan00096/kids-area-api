@@ -22,7 +22,7 @@ final readonly class MaterializeActivityClassAction
     /** @return array{id: int, created: bool} */
     public function execute(Request $request, array $identity): array
     {
-        return $this->mutation->execute($request, 'activities.classes.store', function () use ($identity): array {
+        return $this->mutation->execute($request, 'activities.classes.store', function (string $profile) use ($identity): array {
             $group = $this->context->lockOwner($identity['groupId']);
             $prepared = $this->context->prepareLocked($group, $identity);
             if ($prepared['replayedId'] !== null) {
@@ -37,7 +37,7 @@ final readonly class MaterializeActivityClassAction
                 throw new LogicException('Unexpected single class materialization plan.');
             }
             $this->conflicts->assertMissingLocked($group, $candidates, $clock);
-            $ids = $this->generation->insertMissingLocked($identity['groupId'], $candidates, $clock);
+            $ids = $this->generation->insertMissingLocked($identity['groupId'], $candidates, $clock, $profile);
             if (count($ids) !== 1 || ! isset($ids[$key])) {
                 throw new LogicException('Missing verified single class identity.');
             }

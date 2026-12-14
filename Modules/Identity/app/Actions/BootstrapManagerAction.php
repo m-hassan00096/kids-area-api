@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\DB;
 use Modules\Identity\Models\Role;
 use Modules\Identity\Models\User;
 use Modules\Identity\Services\ActivitiesClassesActivation;
+use Modules\Identity\Services\ActivitiesClassExceptionsActivation;
+use Modules\Identity\Services\ActivitiesClassSchemaProfile;
 use Modules\Identity\Services\ActivitiesGroupsActivation;
 use Modules\Identity\Services\ActivityCatalogueGrants;
 use Modules\Identity\Services\CustomerCatalogueGrants;
@@ -34,6 +36,8 @@ final class BootstrapManagerAction
         private readonly EmploymentContractsActivation $contractsActivation,
         private readonly ActivitiesGroupsActivation $groupsActivation,
         private readonly ActivitiesClassesActivation $classesActivation,
+        private readonly ActivitiesClassSchemaProfile $schema,
+        private readonly ActivitiesClassExceptionsActivation $classExceptionsActivation,
     ) {}
 
     public function execute(#[SensitiveParameter] array $credentials): User
@@ -51,7 +55,7 @@ final class BootstrapManagerAction
         try {
             return DB::transaction(function () use ($attributes): User {
                 $manager = $this->mutex->lock();
-                $this->assertCatalogue($manager);
+                $keys = $this->assertCatalogue($manager);
 
                 if (DB::table('users')->orderBy('id')->lockForUpdate()->first() !== null) {
                     throw new BusinessException(__('identity.users_exist'), errorCode: 'IDENTITY_USERS_EXIST');
@@ -65,7 +69,7 @@ final class BootstrapManagerAction
                 }
 
                 $user->syncRoles([$manager]);
-                if (! $this->access->currentHasAll(PermissionCatalogue::keys(), (int) $user->id)) {
+                if (! $this->access->currentHasAll($keys, (int) $user->id)) {
                     throw new BusinessException(__('identity.bootstrap_failed'), errorCode: 'IDENTITY_BOOTSTRAP_INCOMPLETE');
                 }
 
@@ -81,15 +85,18 @@ final class BootstrapManagerAction
         }
     }
 
-    private function assertCatalogue(Role $manager): void
+    private function assertCatalogue(Role $manager): array
     {
+        $full = $this->schema->detect(locked: true) === ActivitiesClassSchemaProfile::FULL;
+        $keys = PermissionCatalogue::keys(includeClassExceptions: $full);
+
         $reception = DB::table('roles')->where('name', 'reception')->where('guard_name', 'web')
             ->lockForUpdate()->first();
 
         $permissions = DB::table('permissions')
-            ->whereIn('name', PermissionCatalogue::keys())->where('guard_name', 'web')
+            ->whereIn('name', $keys)->where('guard_name', 'web')
             ->orderBy('id')->lockForUpdate()->get(['id', 'name', 'guard_name', 'alias_name'])
-            ->filter(fn ($permission) => $permission->guard_name === 'web' && in_array($permission->name, PermissionCatalogue::keys(), true)
+            ->filter(fn ($permission) => $permission->guard_name === 'web' && in_array($permission->name, $keys, true)
                 && is_string($permission->alias_name) && trim($permission->alias_name) !== '');
 
         $ids = $permissions->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -99,12 +106,15 @@ final class BootstrapManagerAction
 
         if (! $manager->is_active || $reception === null || $reception->name !== 'reception'
             || $reception->guard_name !== 'web' || ! (bool) $reception->is_active
-            || $permissions->pluck('name')->unique()->count() !== count(PermissionCatalogue::keys())
+            || $permissions->pluck('name')->unique()->count() !== count($keys)
             || array_diff($ids, $granted) !== [] || array_diff($granted, $ids) !== []
             || ! $this->activityGrants->completed() || ! $this->customerGrants->completed() || ! $this->familyGrants->completed()
             || ! $this->employeesActivation->completed() || ! $this->contractsActivation->completed()
-            || ! $this->groupsActivation->completed() || ! $this->classesActivation->completed()) {
+            || ! $this->groupsActivation->completed() || ! $this->classesActivation->completed()
+            || ($full && ! $this->classExceptionsActivation->completed())) {
             throw new BusinessException(__('identity.seed_prerequisites'), errorCode: 'IDENTITY_SEED_REQUIRED');
         }
+
+        return $keys;
     }
 }

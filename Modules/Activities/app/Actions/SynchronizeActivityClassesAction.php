@@ -22,7 +22,7 @@ final readonly class SynchronizeActivityClassesAction
     /** @return array{groupId: int, dateFrom: ?string, dateTo: ?string, expectedCount: int, existingCount: int, createdCount: int} */
     public function execute(Request $request, int $groupId): array
     {
-        return $this->mutation->execute($request, 'activities.classes.synchronize', function () use ($groupId): array {
+        return $this->mutation->execute($request, 'activities.classes.synchronize', function (string $profile) use ($groupId): array {
             $group = $this->context->lockOwner($groupId);
             $prepared = $this->context->prepareLocked($group);
             $clock = $prepared['clock'];
@@ -37,7 +37,7 @@ final readonly class SynchronizeActivityClassesAction
             $created = 0;
             if ($candidates !== []) {
                 $this->conflicts->assertMissingLocked($group, $candidates, $clock);
-                $ids = $this->generation->insertMissingLocked($groupId, $candidates, $clock);
+                $ids = $this->generation->insertMissingLocked($groupId, $candidates, $clock, $profile);
                 $created = count($ids);
                 if ($created !== count($candidates)) {
                     throw new LogicException('Missing verified synchronized class identities.');

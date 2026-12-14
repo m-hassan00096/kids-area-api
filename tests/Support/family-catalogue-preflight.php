@@ -85,6 +85,12 @@ $collations = $db->table('information_schema.COLLATIONS')->whereIn('COLLATION_NA
 requireFamilyPreflight($collations->pluck('charset', 'name')->all() === ['ascii_bin' => 'ascii', 'utf8mb4_unicode_ci' => 'utf8mb4'], 'Candidate collations unavailable.');
 $packages = [];
 foreach (['laravel/framework', 'laravel/sanctum', 'nwidart/laravel-modules', 'spatie/laravel-permission', 'spatie/laravel-query-builder', 'laravel/pint', 'phpunit/phpunit'] as $package) {
+    if ($package === 'laravel/pint') {
+        $packages[$package] = require __DIR__.'/isolated-pint-version.php';
+
+        continue;
+    }
+
     $packages[$package] = InstalledVersions::getPrettyVersion($package);
 }
 emitFamilyPreflight('FAMILY_PREFLIGHT_ENV', [

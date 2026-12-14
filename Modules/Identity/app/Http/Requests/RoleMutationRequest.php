@@ -71,11 +71,11 @@ abstract class RoleMutationRequest extends FormRequest
                 $invalid('isActive');
             }
             $permissions = $data['permissions'] ?? null;
-            if (! is_array($permissions) || ! array_is_list($permissions) || count($permissions) > count(PermissionCatalogue::keys())) {
+            if (! is_array($permissions) || ! array_is_list($permissions) || count($permissions) > count(PermissionCatalogue::keys(includeClassExceptions: true))) {
                 $invalid('permissions');
             } else {
                 foreach ($permissions as $permission) {
-                    if (! is_string($permission) || ! in_array($permission, PermissionCatalogue::keys(), true)) {
+                    if (! is_string($permission) || ! in_array($permission, PermissionCatalogue::keys(includeClassExceptions: true), true)) {
                         $invalid('permissions');
 
                         break;

@@ -33,7 +33,7 @@ final class EmployeesCatalogueGrants
             || $manager->id === $reception->id) {
             $this->invalid();
         }
-        $keys = PermissionCatalogue::keys();
+        $keys = PermissionCatalogue::keysForPriorProvisioning($definitions->count());
         if ($definitions->count() !== count($keys)
             || $definitions->contains(fn (Permission $permission) => $permission->guard_name !== 'web'
                 || ! in_array($permission->name, $keys, true)
@@ -60,7 +60,7 @@ final class EmployeesCatalogueGrants
             }
             if ($users->isEmpty()) {
                 // F01 readiness is independent of the later contract defaults.
-                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys(), ...ActivityPermissions::classKeys()], true))
+                $coreIds = $definitions->reject(fn (Permission $permission) => in_array($permission->name, [...EmployeesPermissions::contractKeys(), ...ActivityPermissions::groupKeys(), ...ActivityPermissions::classKeys(), ...ActivityPermissions::exceptionKeys()], true))
                     ->pluck('id')->map(fn ($id) => (int) $id)->all();
                 $this->assertFresh($users, $employees, array_values(array_intersect($managerBefore, $coreIds)), $coreIds);
             } else {
@@ -72,8 +72,10 @@ final class EmployeesCatalogueGrants
         }
 
         if ($fresh) {
-            // Earlier fresh-only provisioning already grants the full catalogue.
-            $this->assertFresh($users, $employees, $managerBefore, $validIds);
+            // Earlier fresh-only provisioning grants the fixed pre-F04 catalogue.
+            $priorIds = $definitions->filter(fn (Permission $permission) => in_array($permission->name, PermissionCatalogue::keys(includeClassExceptions: false), true))
+                ->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $this->assertFresh($users, $employees, $managerBefore, $priorIds);
         } else {
             $this->assertSafeUpgrade($users, $linked);
             if (! $this->access->currentHasAll(IdentityPermissions::ESSENTIAL)) {

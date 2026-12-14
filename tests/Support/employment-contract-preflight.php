@@ -85,6 +85,12 @@ requireContractPreflight((int) $db->selectOne('SELECT COUNT(*) AS total FROM inf
     'Contract preflight requires a new empty isolated service database; never resets one.');
 $packages = [];
 foreach (['laravel/framework', 'laravel/sanctum', 'nwidart/laravel-modules', 'spatie/laravel-permission', 'spatie/laravel-query-builder', 'phpunit/phpunit', 'laravel/pint'] as $package) {
+    if ($package === 'laravel/pint') {
+        $packages[$package] = require __DIR__.'/isolated-pint-version.php';
+
+        continue;
+    }
+
     $packages[$package] = InstalledVersions::getPrettyVersion($package);
 }
 emitContractPreflight('CONTRACT_PREFLIGHT_ENV', ['php' => PHP_VERSION, 'mysql' => $server->version, 'engine' => $server->engine, 'strictMode' => $server->sql_mode, 'utcOffset' => $server->utc_offset, 'packages' => $packages]);
@@ -119,10 +125,10 @@ foreach ($parents as $parent) {
     requireContractPreflight($parent->type === 'bigint unsigned' && $parent->nullable === 'NO', 'Unexpected FK parent type.');
 }
 $providers = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
-requireContractPreflight(count(PermissionCatalogue::keys()) === 52
-    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::classKeys())) === 48
-    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43
-    && count(array_diff(PermissionCatalogue::keys(), EmployeesPermissions::contractKeys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 37
+requireContractPreflight(count(PermissionCatalogue::keys(includeClassExceptions: false)) === 52
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::classKeys())) === 48
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), EmployeesPermissions::contractKeys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 37
     && count(EmployeesPermissions::contractKeys()) === 6 && count($providers) === 20
     && isset($providers['compensationTypes'], $providers['contractStatuses'], $providers['groups'], $providers['activeGroups'], $providers['trainers'])
     && count($app->make('router')->getRoutes()) === 61, 'Unexpected current F03 runtime inventory.');

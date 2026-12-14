@@ -128,7 +128,7 @@ class GroupsForwardMigrationTest extends IdentityDatabaseTestCase
         $this->assertCount(1, $before['rows']['sessions']);
         $this->assertNotEmpty($before['rows']['role_has_permissions']);
 
-        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true, '--path' => self::MIGRATIONS]));
         $after = $this->snapshot();
         $this->assertCount(21, $after['rows']['migrations']);
         $this->assertEquals($before['rows']['migrations'], array_slice($after['rows']['migrations'], 0, 16));
@@ -152,7 +152,7 @@ class GroupsForwardMigrationTest extends IdentityDatabaseTestCase
             $newSchema[$table] = (array) DB::selectOne('SHOW CREATE TABLE '.chr(96).$table.chr(96));
         }
         $this->assertSame($beforeDigests, $digests());
-        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true, '--path' => self::MIGRATIONS]));
         $this->assertEquals($after, $this->snapshot());
         foreach (self::NEW_TABLES as $table) {
             $this->assertSame($newSchema[$table], (array) DB::selectOne('SHOW CREATE TABLE '.chr(96).$table.chr(96)));

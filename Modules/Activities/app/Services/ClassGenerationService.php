@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 use Modules\Activities\Enums\ClassStatus;
 use Modules\Activities\Support\GroupCalendar;
+use Modules\Identity\Services\ActivitiesClassSchemaProfile;
 use RuntimeException;
 
 final class ClassGenerationService
@@ -20,7 +21,12 @@ final class ClassGenerationService
 
     private const CHUNK = 500;
 
-    public function __construct(private readonly ClassOccurrenceLookup $occurrences = new ClassOccurrenceLookup) {}
+    private const MAX_REVISION = 9007199254740991;
+
+    public function __construct(
+        private readonly ClassOccurrenceLookup $occurrences = new ClassOccurrenceLookup,
+        private readonly ActivitiesClassSchemaProfile $schema = new ActivitiesClassSchemaProfile,
+    ) {}
 
     /**
      * Build an in-memory candidate set from the final canonical configuration.
@@ -246,10 +252,19 @@ final class ClassGenerationService
     }
 
     /** Exact, bounded identity reads; no whole-history scan. Caller locks group and employees first. */
-    public function loadLocked(int $groupId, array $identities): array
+    public function loadLocked(int $groupId, array $identities, ?string $profile = null): array
     {
         $this->requireTransaction();
         $this->assertLimits(count($identities), 0);
+        if ($identities === []) {
+            return [];
+        }
+
+        $revisioned = $this->profile($profile) === ActivitiesClassSchemaProfile::FULL;
+        $columns = ['id', 'schedule_id', 'slot_key', 'occurrence_week', 'starts_at', 'ends_at', 'status'];
+        if ($revisioned) {
+            $columns[] = 'revision';
+        }
         $db = DB::connection();
         $rows = [];
         foreach (array_chunk(array_values($identities), self::CHUNK) as $chunk) {
@@ -258,7 +273,7 @@ final class ClassGenerationService
                     foreach ($chunk as $identity) {
                         $query->orWhere(fn ($pair) => $pair->where('slot_key', $identity['slotKey'])->where('occurrence_week', $identity['occurrenceWeek']));
                     }
-                })->orderBy('id')->lockForUpdate()->get(['id', 'schedule_id', 'slot_key', 'occurrence_week', 'starts_at', 'ends_at', 'status']);
+                })->orderBy('id')->lockForUpdate()->get($columns);
             foreach ($found as $row) {
                 $value = [
                     'id' => (int) $row->id,
@@ -270,6 +285,13 @@ final class ClassGenerationService
                     'status' => (int) $row->status,
                     'trainerLinks' => [],
                 ];
+                if ($revisioned) {
+                    $revision = filter_var($row->revision, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => self::MAX_REVISION]]);
+                    if ($revision === false) {
+                        throw new RuntimeException('Invalid persisted class revision.');
+                    }
+                    $value['revision'] = $revision;
+                }
                 $rows[self::key($value)] = $value;
             }
         }
@@ -302,7 +324,7 @@ final class ClassGenerationService
      * IDs must already be resolved to retained/new real version rows.
      * Inserts use unique logical keys, never inferred auto-increment IDs.
      */
-    public function persistLocked(int $groupId, array $plan, GroupCalendar $clock): void
+    public function persistLocked(int $groupId, array $plan, GroupCalendar $clock, ?string $profile = null): void
     {
         $this->requireTransaction();
         $db = DB::connection();
@@ -316,7 +338,12 @@ final class ClassGenerationService
             + array_sum(array_map(static fn (array $row): int => count($row['trainerIds']), $after))
             + array_sum(array_map(static fn (array $row): int => count($row['trainerLinks']), $plan['retained']));
         $this->assertLimits(count($keys), $assignments);
-        $current = $this->loadLocked($groupId, $keys);
+        if ($keys === []) {
+            return;
+        }
+        $profile = $this->profile($profile);
+        $revisioned = $profile === ActivitiesClassSchemaProfile::FULL;
+        $current = $this->loadLocked($groupId, $keys, $profile);
         if ($current !== $plan['before']) {
             throw new LogicException('Class facts changed before persistence.');
         }
@@ -340,8 +367,17 @@ final class ClassGenerationService
                 $addLinks[] = ['class_id' => $old['id'], 'employee_id' => $id, 'created_at' => $stamp, 'updated_at' => $stamp];
             }
             $attributes = $this->classAttributes($new);
-            if ($attributes !== ['schedule_id' => $old['scheduleId'], 'starts_at' => $old['startsAt'], 'ends_at' => $old['endsAt']]) {
-                $changes[$old['id']] = $attributes;
+            // In full25, trainer-only changes also change the class revision.
+            // A resolved schedule ID and sorted trainer set decide actual change,
+            // not timestamps or an unresolved candidate's provisional ID.
+            $changed = $revisioned
+                ? ! $this->same($old, $new)
+                : $attributes !== ['schedule_id' => $old['scheduleId'], 'starts_at' => $old['startsAt'], 'ends_at' => $old['endsAt']];
+            if ($changed) {
+                if ($revisioned && $old['revision'] >= self::MAX_REVISION) {
+                    throw new BusinessException(ApiResponse::text('activities.class_revision_limit'), 409, 'CLASS_REVISION_CONFLICT');
+                }
+                $changes[$old['id']] = ['attributes' => $attributes, 'revision' => $old['revision'] ?? null];
             }
         }
         foreach (array_chunk($removeLinks, self::CHUNK) as $ids) {
@@ -360,20 +396,32 @@ final class ClassGenerationService
             $bindings = [];
             foreach (['schedule_id', 'starts_at', 'ends_at'] as $column) {
                 $case = 'CASE id';
-                foreach ($chunk as $id => $attributes) {
+                foreach ($chunk as $id => $change) {
                     $case .= ' WHEN ? THEN ?';
-                    array_push($bindings, $id, $attributes[$column]);
+                    array_push($bindings, $id, $change['attributes'][$column]);
                 }
                 $sets[] = $column.' = '.$case.' ELSE '.$column.' END';
             }
             $sets[] = 'updated_at = ?';
-            array_push($bindings, $stamp, $groupId, ...array_keys($chunk));
-            $sql = 'UPDATE activity_classes SET '.implode(', ', $sets).' WHERE group_id = ? AND id IN ('.implode(', ', array_fill(0, count($chunk), '?')).')';
+            array_push($bindings, $stamp, $groupId);
+            if ($revisioned) {
+                $sets[] = 'revision = revision + 1';
+                $guards = [];
+                foreach ($chunk as $id => $change) {
+                    $guards[] = '(id = ? AND revision = ?)';
+                    array_push($bindings, $id, $change['revision']);
+                }
+                $where = '('.implode(' OR ', $guards).')';
+            } else {
+                array_push($bindings, ...array_keys($chunk));
+                $where = 'id IN ('.implode(', ', array_fill(0, count($chunk), '?')).')';
+            }
+            $sql = 'UPDATE activity_classes SET '.implode(', ', $sets).' WHERE group_id = ? AND '.$where;
             if ($db->update($sql, $bindings) !== count($chunk)) {
                 throw new RuntimeException('Class update count mismatch.');
             }
         }
-        $inserted = $this->insertClassRowsLocked($groupId, $plan['insert'], $stamp);
+        $inserted = $this->insertClassRowsLocked($groupId, $plan['insert'], $stamp, $profile);
         foreach ($plan['insert'] as $key => $candidate) {
             $id = $inserted[$key]['id'];
             foreach ($candidate['trainerIds'] as $employeeId) {
@@ -382,7 +430,7 @@ final class ClassGenerationService
         }
         $this->insertTrainerLinksLocked($addLinks);
 
-        $final = $this->loadLocked($groupId, $keys);
+        $final = $this->loadLocked($groupId, $keys, $profile);
         if (count($final) !== count($after) + count($plan['retained'])) {
             throw new RuntimeException('Final class count mismatch.');
         }
@@ -391,6 +439,20 @@ final class ClassGenerationService
                 || $final[$key]['status'] !== ClassStatus::SCHEDULED->value
                 || (isset($plan['update'][$key]) && $final[$key]['id'] !== $plan['update'][$key]['before']['id'])) {
                 throw new RuntimeException('Final class identity or assignment mismatch.');
+            }
+            $old = $plan['update'][$key]['before'] ?? null;
+            if ($revisioned) {
+                $expected = $old === null ? 1 : $old['revision'] + (int) isset($changes[$old['id']]);
+                if ($final[$key]['revision'] !== $expected) {
+                    throw new RuntimeException('Final class revision mismatch.');
+                }
+            }
+            if ($old !== null) {
+                foreach (array_intersect_key($old['trainerLinks'], $final[$key]['trainerLinks']) as $employeeId => $linkId) {
+                    if ($final[$key]['trainerLinks'][$employeeId] !== $linkId) {
+                        throw new RuntimeException('Retained class trainer identity changed.');
+                    }
+                }
             }
         }
         foreach ($plan['retained'] as $key => $row) {
@@ -408,7 +470,7 @@ final class ClassGenerationService
      *
      * @return array<string, int> Group-local identity to verified actual ID.
      */
-    public function insertMissingLocked(int $groupId, array $candidates, GroupCalendar $clock): array
+    public function insertMissingLocked(int $groupId, array $candidates, GroupCalendar $clock, ?string $profile = null): array
     {
         $this->requireTransaction();
         if ($groupId < 1) {
@@ -451,6 +513,7 @@ final class ClassGenerationService
             return [];
         }
 
+        $profile = $this->profile($profile);
         ksort($candidates, SORT_STRING);
         $this->validateSchedulesLocked($groupId, $candidates, $clock);
         if ($this->occurrences->find($identities, locked: true) !== []) {
@@ -460,7 +523,7 @@ final class ClassGenerationService
         }
 
         $stamp = $clock->nowUtc()->format('Y-m-d H:i:s');
-        $inserted = $this->insertClassRowsLocked($groupId, $candidates, $stamp);
+        $inserted = $this->insertClassRowsLocked($groupId, $candidates, $stamp, $profile);
         $links = [];
         foreach ($candidates as $key => $candidate) {
             $row = $inserted[$key] ?? null;
@@ -472,14 +535,15 @@ final class ClassGenerationService
             }
         }
         $this->insertTrainerLinksLocked($links);
-        $final = $this->loadLocked($groupId, $candidates);
+        $final = $this->loadLocked($groupId, $candidates, $profile);
         if (count($final) !== count($candidates)) {
             throw new RuntimeException('Final inserted class count mismatch.');
         }
         $ids = [];
         foreach ($candidates as $key => $candidate) {
             if (! isset($final[$key]) || $final[$key]['id'] !== $inserted[$key]['id']
-                || $final[$key]['status'] !== ClassStatus::SCHEDULED->value || ! $this->same($final[$key], $candidate)) {
+                || $final[$key]['status'] !== ClassStatus::SCHEDULED->value || ! $this->same($final[$key], $candidate)
+                || ($profile === ActivitiesClassSchemaProfile::FULL && $final[$key]['revision'] !== 1)) {
                 throw new RuntimeException('Final inserted class identity or assignment mismatch.');
             }
             $ids[$key] = $final[$key]['id'];
@@ -521,7 +585,7 @@ final class ClassGenerationService
         }
     }
 
-    private function insertClassRowsLocked(int $groupId, array $candidates, string $stamp): array
+    private function insertClassRowsLocked(int $groupId, array $candidates, string $stamp, string $profile): array
     {
         $db = DB::connection();
         $inserts = [];
@@ -541,9 +605,16 @@ final class ClassGenerationService
                 throw new RuntimeException('Class insertion failed.');
             }
         }
-        $inserted = $this->loadLocked($groupId, $candidates);
+        $inserted = $this->loadLocked($groupId, $candidates, $profile);
         if (count($inserted) !== count($candidates)) {
             throw new RuntimeException('Class identity lookup count mismatch.');
+        }
+        if ($profile === ActivitiesClassSchemaProfile::FULL) {
+            foreach ($inserted as $row) {
+                if ($row['revision'] !== 1) {
+                    throw new RuntimeException('Inserted class revision mismatch.');
+                }
+            }
         }
 
         return $inserted;
@@ -600,6 +671,19 @@ final class ClassGenerationService
         if ($keys > self::MAX_KEYS || $assignments > self::MAX_ASSIGNMENTS) {
             throw new BusinessException(ApiResponse::text('activities.group_generation_limit'), 409, 'GROUP_GENERATION_LIMIT');
         }
+    }
+
+    // Registered owner actions pass the stage already verified under
+    // Manager. Standalone guarded callers can inspect the exact profile once;
+    // never infer full25 from a lone column or the F04 grant marker.
+    private function profile(?string $profile): string
+    {
+        $profile ??= $this->schema->detect(locked: false);
+        if (! in_array($profile, [ActivitiesClassSchemaProfile::LEGACY, ActivitiesClassSchemaProfile::FULL], true)) {
+            throw new LogicException('Class generation requires a complete Activities schema profile.');
+        }
+
+        return $profile;
     }
 
     private function requireTransaction(): void

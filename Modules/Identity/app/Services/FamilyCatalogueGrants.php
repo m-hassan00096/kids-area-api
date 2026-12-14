@@ -43,7 +43,7 @@ final class FamilyCatalogueGrants
             $this->invalid();
         }
 
-        $keys = PermissionCatalogue::keys();
+        $keys = PermissionCatalogue::keysForPriorProvisioning($definitions->count());
         if ($definitions->count() !== count($keys)
             || $definitions->contains(fn (Permission $permission) => $permission->guard_name !== 'web'
                 || ! in_array($permission->name, $keys, true)

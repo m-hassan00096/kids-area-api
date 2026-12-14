@@ -14,8 +14,23 @@ fi
 
 # Runner-only diagnostic utility, not an application dependency.
 if ! command -v gdb >/dev/null 2>&1; then
-    sudo -n apt-get update -qq
-    sudo -n apt-get install -y --no-install-recommends gdb
+    # Retry only runner package setup, not application commands or requests.
+    # Treat an incomplete apt refresh as failure instead of using stale indexes.
+    for attempt in 1 2 3; do
+        if sudo -n apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update -qq \
+            && sudo -n apt-get -o Acquire::Retries=2 install -y --no-install-recommends gdb \
+            && command -v gdb >/dev/null 2>&1; then
+            break
+        fi
+        echo "NATIVE_CRASH_CAPTURE gdb_setup_attempt=$attempt failed."
+        if [[ "$attempt" -lt 3 ]]; then
+            sleep "$((attempt * 2))"
+        fi
+    done
+    if ! command -v gdb >/dev/null 2>&1; then
+        echo 'NATIVE_CRASH_CAPTURE required gdb setup failed.'
+        exit 1
+    fi
 fi
 php_bin="$(readlink -f "$(command -v php)")"
 frames="$(pwd)/tests/Support/native-crash-frames.gdb"

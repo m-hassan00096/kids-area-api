@@ -39,7 +39,7 @@ class IdentityBootstrapTest extends IdentityDatabaseTestCase
         $this->assertSame(1, $founder->id);
         $this->assertTrue($founder->is_active);
         $this->assertSame(['manager'], $founder->roles()->pluck('name')->all());
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $founder->getAllPermissions()->pluck('name')->all());
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $founder->getAllPermissions()->pluck('name')->all());
         $this->assertSame(0, $founder->permissions()->count());
         $this->assertTrue(Hash::check($password, $founder->password));
         $this->assertNull($founder->email);

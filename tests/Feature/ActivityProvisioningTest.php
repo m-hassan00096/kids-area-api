@@ -50,9 +50,9 @@ class ActivityProvisioningTest extends IdentityDatabaseTestCase
         $seed->execute();
         $this->assertCount(10, IdentityPermissions::keys());
         $this->assertCount(6, IdentityPermissions::ESSENTIAL);
-        $this->assertCount(52, PermissionCatalogue::keys());
-        $this->assertEquals(PermissionCatalogue::definitions()['activities.index'], Permission::findByName('activities.index', 'web')->alias_name);
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), Permission::pluck('name')->all());
+        $this->assertCount(52, PermissionCatalogue::keys(includeClassExceptions: false));
+        $this->assertEquals(PermissionCatalogue::definitions(includeClassExceptions: false)['activities.index'], Permission::findByName('activities.index', 'web')->alias_name);
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), Permission::pluck('name')->all());
         $this->assertSame($oldManager, $this->grantKeys($manager));
         $this->assertSame($oldReception, $this->grantKeys($reception));
         $this->assertSame(0, DB::table('identity_feature_provisions')->count());
@@ -95,7 +95,7 @@ class ActivityProvisioningTest extends IdentityDatabaseTestCase
         app(SeedIdentityCatalogueAction::class)->execute();
         $manager = Role::findByName('manager', 'web');
         $reception = Role::findByName('reception', 'web');
-        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), $this->grantKeys($manager));
+        $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), $this->grantKeys($manager));
         $this->assertEqualsCanonicalizing(['activities.classes.index', 'activities.classes.show', 'activities.classes.store', 'activities.classes.synchronize', 'activities.groups.index', 'activities.groups.show', 'activities.index', 'activities.show', 'people.children.index', 'people.children.show', 'people.children.store', 'people.children.update', 'people.customers.show', 'people.customers.store', 'people.customers.update', 'people.guardians.update'], $this->grantKeys($reception));
         $manager->revokePermissionTo(Permission::findByName('activities.store', 'web'));
         $reception->revokePermissionTo(Permission::findByName('activities.index', 'web'));
@@ -253,7 +253,7 @@ class ActivityProvisioningTest extends IdentityDatabaseTestCase
             $this->assertSame(ActivityPermissions::RECEPTION, $staff->me()->json()['data']['permissions']);
             $options = $admin->request('GET', '/api/v1/selects?selects=permissions');
             $this->assertSame(200, $options->status);
-            $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(), array_column($options->json()['data'][0]['options'], 'value'));
+            $this->assertEqualsCanonicalizing(PermissionCatalogue::keys(includeClassExceptions: false), array_column($options->json()['data'][0]['options'], 'value'));
 
             // Preserve the pre-cutover Activity session assertions above, then
             // exercise the actual target Role-write gate and reviewed upgrade.

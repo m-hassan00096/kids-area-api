@@ -197,7 +197,7 @@ class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
     public function test_last_viable_nine_permission_admin_survives_concurrent_employee_stop_and_role_revocation(): void
     {
         $founderRole = Role::create(['name' => 'founder-custom-nine', 'guard_name' => 'web', 'is_active' => true]);
-        $founderRole->syncPermissions(PermissionCatalogue::keys());
+        $founderRole->syncPermissions(PermissionCatalogue::keys(includeClassExceptions: false));
         $backupRole = Role::create(['name' => 'backup-custom-nine', 'guard_name' => 'web', 'is_active' => true]);
         $backupRole->syncPermissions(EmployeesActivation::targetEssential());
         $founder = $this->user('Employees.LastAdmin.Founder', $founderRole->name);
@@ -213,7 +213,7 @@ class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
         $generation = $backup->auth_version;
         $path = '/api/v1/employees/'.$id;
         $rolePath = '/api/v1/roles/'.$founderRole->id;
-        $reduced = array_values(array_diff(PermissionCatalogue::keys(), ['employees.employees.store']));
+        $reduced = array_values(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ['employees.employees.store']));
         $roleUpdate = ['name' => 'founder-custom-reduced', 'isActive' => true, 'permissions' => $reduced];
         $stop = $this->employeeFields($job, $backup->name) + ['isActive' => 0];
         [$first, $second] = $this->race(
@@ -227,7 +227,7 @@ class EmployeeRaceHttpTest extends AuthenticationHttpTestCase
         $this->assertSame($generation, $backup->fresh()->auth_version);
         $this->assertSame(1, DB::table('employees')->where('id', $id)->value('is_active'));
         $this->assertSame(200, $staff->me()->status);
-        $this->assertSame(200, $a->request('PUT', $rolePath, ['name' => 'founder-custom-nine', 'isActive' => true, 'permissions' => PermissionCatalogue::keys()])->status);
+        $this->assertSame(200, $a->request('PUT', $rolePath, ['name' => 'founder-custom-nine', 'isActive' => true, 'permissions' => PermissionCatalogue::keys(includeClassExceptions: false)])->status);
         [$first, $second] = $this->race(
             $a->prepare('PUT', $path, $stop, $this->employeeMode('employees-real-hold-update', 'first')),
             $b->prepare('PUT', $rolePath, $roleUpdate, $this->employeeMode('employees-real-observe', 'second')),

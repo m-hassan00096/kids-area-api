@@ -87,6 +87,12 @@ requireGroupsPreflight((int) $db->selectOne('SELECT COUNT(*) AS total FROM infor
     'Groups preflight requires a new empty isolated service database; never resets one.');
 $packages = [];
 foreach (['laravel/framework', 'laravel/sanctum', 'nwidart/laravel-modules', 'spatie/laravel-permission', 'spatie/laravel-query-builder', 'phpunit/phpunit', 'laravel/pint'] as $package) {
+    if ($package === 'laravel/pint') {
+        $packages[$package] = require __DIR__.'/isolated-pint-version.php';
+
+        continue;
+    }
+
     $packages[$package] = InstalledVersions::getPrettyVersion($package);
 }
 emitGroupsPreflight('GROUPS_PREFLIGHT_ENV', ['php' => PHP_VERSION, 'mysql' => $server->version, 'engine' => $server->engine, 'strictMode' => $server->sql_mode, 'utcOffset' => $server->utc_offset, 'packages' => $packages]);
@@ -122,9 +128,9 @@ foreach ($parents as $parent) {
     requireGroupsPreflight($parent->type === 'bigint unsigned' && $parent->nullable === 'NO', 'Unexpected FK parent type.');
 }
 $providers = (new ReflectionProperty(SelectRegistry::class, 'providers'))->getValue(app(SelectRegistry::class));
-requireGroupsPreflight(count(PermissionCatalogue::keys()) === 52
-    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::classKeys())) === 48
-    && count(array_diff(PermissionCatalogue::keys(), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43 && count($providers) === 20
+requireGroupsPreflight(count(PermissionCatalogue::keys(includeClassExceptions: false)) === 52
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::classKeys())) === 48
+    && count(array_diff(PermissionCatalogue::keys(includeClassExceptions: false), ActivityPermissions::groupKeys(), ActivityPermissions::classKeys())) === 43 && count($providers) === 20
     && isset($providers['groups'], $providers['activeGroups'], $providers['trainers'])
     && count(EmployeesActivation::targetEssential()) === 9 && count($app->make('router')->getRoutes()) === 61, 'Unexpected groups baseline runtime inventory.');
 $snapshot = static function () use ($db, $baselineTables): array {

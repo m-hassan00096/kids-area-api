@@ -1047,7 +1047,7 @@ $connection->beforeExecuting(static function (string $query, array $bindings) us
             $authorityShapeReads++;
         }
     }
-    if (str_starts_with($sql, 'select migration from migrations where migration in (?, ?, ?, ?, ?)')) {
+    if (str_starts_with($sql, 'select migration from migrations order by migration asc')) {
         $groupReadyChecks++;
     }
     $activitySelect = str_starts_with($sql, 'select') && str_contains($sql, ' from activities');
